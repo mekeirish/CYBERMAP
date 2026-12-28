@@ -27,7 +27,7 @@ nav{flex:none;background:var(--barre);border-top:1px solid var(--ligne);padding:
 
 #zone{flex:1;position:relative;min-height:0;overflow:hidden}
 #bascules{display:flex;gap:4px;flex:none;padding:5px 6px;background:var(--barre);border-bottom:1px solid var(--ligne)}
-#bascules button{flex:1;min-width:0;padding:5px 0;border-radius:20px;font:10px system-ui,sans-serif;opacity:.55}
+#bascules button{flex:auto;min-width:0;padding:5px 2px;border-radius:20px;font:10px system-ui,sans-serif;opacity:.55}
 #bascules button.on{opacity:1}
 canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #mode{position:absolute;left:10px;top:10px;display:none}
@@ -90,6 +90,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 </header>
 
 <div id="bascules">
+  <button data-b="focus">Focus</button>
   <button data-b="leg">Légendes</button>
   <button data-b="tex">Textures</button>
   <button data-b="relief">Relief</button>
@@ -187,8 +188,9 @@ let historique = [];
 let outil = 'b';
 let selection = new Set();
 let parBloc = false;
-const options = { leg: true, tex: true, relief: true, ico: true, neon: true, grille: true };
+const options = { leg: true, tex: true, relief: true, ico: true, neon: true, grille: true, focus: true };
 try { Object.assign(options, JSON.parse(localStorage.getItem('ma-carte-options'))); } catch (e) {}
+let focusExport = true;              // mise en avant des légendes dans le PNG
 
 const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: [...murs] });
 const instantane = () => JSON.stringify(contenu());
@@ -632,6 +634,30 @@ function peindreElements(g, ox, oy, t, l, h) {
   peindreMurs(g, ox, oy, t);
   peindreIcones(g, ox, oy, t);
 }
+// Focus : tout est voilé, puis les éléments à légende sont repeints en pleine lumière
+function peindreCarte(g, ox, oy, t, l, h, focus) {
+  peindreElements(g, ox, oy, t, l, h);
+  if (!focus) return;
+  const vedettes = new Set(zonesVivantes().filter(z => z.on)
+    .flatMap(cellules).flatMap(k => ensemble(k)));   // le bâtiment entier
+  if (!vedettes.size) return;        // aucune légende : la carte reste normale
+
+  g.fillStyle = '#04070eb8';
+  g.fillRect(0, 0, l, h);
+
+  const toutesCases = cases, tousMurs = murs;
+  cases = new Map([...toutesCases].filter(([cle]) => vedettes.has(cle)));
+  murs = new Set([...tousMurs].filter(mur => {   // les murs qui bordent ces éléments
+    const [x, y, sens] = mur.split(',');
+    return vedettes.has(`${x},${y}`) || vedettes.has(sens === 'h' ? `${x},${y - 1}` : `${x - 1},${y}`);
+  }));
+  try {
+    peindreElements(g, ox, oy, t, l, h);
+  } finally {
+    cases = toutesCases;
+    murs = tousMurs;
+  }
+}
 function peindreCadre(g, ox, oy, t) {
   if (!cadre) return;
   const x1 = ox + cadre.x * t, y1 = oy + cadre.y * t;
@@ -693,7 +719,7 @@ function afficher() {
   ctx.setTransform(r, 0, 0, r, 0, 0);
   peindreFond(ctx, l, h);
   if (options.grille) peindreGrille(ctx, vue.x, vue.y, vue.t, l, h);
-  peindreElements(ctx, vue.x, vue.y, vue.t, l, h);
+  peindreCarte(ctx, vue.x, vue.y, vue.t, l, h, options.focus);
   peindreSelection();
   peindreCadre(ctx, vue.x, vue.y, vue.t);
   if (options.leg) peindreLegendes(ctx, vue.x, vue.y, vue.t, legendesEcran());
@@ -1141,7 +1167,7 @@ function imageExport() {
   const ox = -x1 * t, oy = -y1 * t;
   peindreFond(g, img.width, img.height);
   if (options.grille) peindreGrille(g, ox, oy, t, img.width, img.height);
-  peindreElements(g, ox, oy, t, img.width, img.height);
+  peindreCarte(g, ox, oy, t, img.width, img.height, focusExport);
   peindreCadre(g, ox, oy, t);
   peindreLegendes(g, ox, oy, t, poses);
 
@@ -1284,6 +1310,21 @@ function remplirListe() {
 function ouvrirPanneau(titre) {
   $('titrePanneau').textContent = titre;
   remplirListe();
+  let option = $('optionFocus');
+  if (!option) {                     // case « focus » du PNG, créée une seule fois
+    option = document.createElement('label');
+    option.id = 'optionFocus';
+    option.className = 'ligne';
+    const coche = document.createElement('input');
+    coche.type = 'checkbox';
+    coche.checked = focusExport;
+    coche.onchange = () => { focusExport = coche.checked; };
+    const texte = document.createElement('span');
+    texte.textContent = 'Focus sur les éléments à légende';
+    option.append(coche, texte);
+    $('liste').after(option);
+  }
+  option.style.display = titre === 'LÉGENDES À AFFICHER' ? '' : 'none';
   $('panneau').classList.add('ouvert');
 }
 
@@ -1316,7 +1357,7 @@ $('fermerNom').onclick = () => finDialogue('fermer');
 $('nom').onkeydown = e => { if (e.key === 'Enter') finDialogue('valider'); };
 
 $('legendes').onclick = () => ouvrirPanneau('LÉGENDES');
-$('exporter').onclick = () => options.leg && zonesVivantes().length ? ouvrirPanneau('LÉGENDES À AFFICHER') : exporter();
+$('exporter').onclick = () => zonesVivantes().length ? ouvrirPanneau('LÉGENDES À AFFICHER') : exporter();
 $('lancer').onclick = () => { $('panneau').classList.remove('ouvert'); exporter(); };
 $('fermerListe').onclick = () => { $('panneau').classList.remove('ouvert'); afficher(); };
 const cocher = valeur => { zones.forEach(z => z.on = valeur); sauver(); remplirListe(); };
