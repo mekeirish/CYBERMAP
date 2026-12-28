@@ -298,12 +298,32 @@ function hasard(x, y, i) {           // toujours le même détail pour un même 
   const v = Math.sin(x * 127.1 + y * 311.7 + i * 74.7) * 43758.5453;
   return v - Math.floor(v);
 }
+// Rond-point : 9 carreaux de route en carré 3×3, reliés par des rues d'un carreau
+function rondsPoints() {
+  const r = (x, y) => cases.get(`${x},${y}`) === 'r';
+  const liste = [];
+  for (const [cle, type] of cases) {
+    if (type !== 'r') continue;
+    const [x, y] = xy(cle);
+    let plein = true;
+    for (let i = 0; i < 9 && plein; i++) plein = r(x + i % 3, y + Math.floor(i / 3));
+    if (!plein) continue;
+    const large = [i => r(x + i, y - 1), i => r(x + i, y + 3), i => r(x - 1, y + i), i => r(x + 3, y + i)]
+      .some(cote => (cote(0) && cote(1)) || (cote(1) && cote(2)));
+    if (!large) liste.push({ x, y });
+  }
+  return liste;
+}
 function peindreSol(g, t, liste) {   // routes et espaces verts
   const bords = { r: new Path2D(), v: new Path2D() };
   const marquage = new Path2D();
   const arbres = [];
+  const dansRond = new Set();
+  for (const p of rondsPoints())
+    for (let i = 0; i < 9; i++) dansRond.add(`${p.x + i % 3},${p.y + Math.floor(i / 3)}`);
   for (const { x, y, x1, y1, type } of liste) {
     if (type !== 'r' && type !== 'v') continue;
+    if (dansRond.has(`${x},${y}`)) continue;     // dessiné en rond plus loin
     tracerContour(bords[type], x, y, type, x1, y1, t, 0);
     g.fillStyle = type === 'r' ? '#171d2a' : '#0d3a24';
     g.fillRect(x1, y1, t + .5, t + .5);
@@ -318,7 +338,8 @@ function peindreSol(g, t, liste) {   // routes et espaces verts
       }
       if (estEsplanade(x, y)) continue;          // traits : route d'un seul carreau
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        if (cases.get(`${x + dx},${y + dy}`) !== 'r' || estEsplanade(x + dx, y + dy)) continue;
+        if (cases.get(`${x + dx},${y + dy}`) !== 'r') continue;
+        if (!dansRond.has(`${x + dx},${y + dy}`) && estEsplanade(x + dx, y + dy)) continue;
         marquage.moveTo(x1 + t / 2, y1 + t / 2);
         marquage.lineTo(x1 + t / 2 + dx * t / 2, y1 + t / 2 + dy * t / 2);
       }
@@ -341,22 +362,108 @@ function peindreSol(g, t, liste) {   // routes et espaces verts
   g.shadowBlur = options.neon ? t / 5 : 0;
   g.stroke(bords.v);
   g.shadowBlur = 0;
-  for (const [x, y, r] of arbres.sort((a, b) => a[1] - b[1])) {
-    g.fillStyle = '#00000070';
-    g.beginPath(); g.arc(x + r * .4, y + r * .5, r, 0, 7); g.fill();
-    const boule = g.createRadialGradient(x - r * .35, y - r * .4, r * .1, x, y, r);
-    boule.addColorStop(0, '#8dffc0');
-    boule.addColorStop(.5, '#22b866');
-    boule.addColorStop(1, '#0b5a34');
-    g.fillStyle = boule;
-    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-  }
+  for (const [x, y, r] of arbres.sort((a, b) => a[1] - b[1])) peindreArbre(g, x, y, r);
   g.strokeStyle = '#e6f6ffd0';
   g.lineWidth = Math.max(.8, t / 18);
   g.setLineDash([t / 4, t / 4]);
   g.lineDashOffset = t / 8;
   g.stroke(marquage);
   g.restore();
+}
+function peindreArbre(g, x, y, r) {
+  g.fillStyle = '#00000070';
+  g.beginPath(); g.arc(x + r * .4, y + r * .5, r, 0, 7); g.fill();
+  const boule = g.createRadialGradient(x - r * .35, y - r * .4, r * .1, x, y, r);
+  boule.addColorStop(0, '#8dffc0');
+  boule.addColorStop(.5, '#22b866');
+  boule.addColorStop(1, '#0b5a34');
+  g.fillStyle = boule;
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+}
+function peindreRondsPoints(g, ox, oy, t) {
+  const rond = (r, fond, trait, largeur) => {
+    g.beginPath();
+    g.arc(0, 0, r * t, 0, 7);
+    if (fond) { g.fillStyle = fond; g.fill(); }
+    if (trait) { g.strokeStyle = trait; g.lineWidth = largeur; g.stroke(); }
+  };
+  for (const { x, y } of rondsPoints()) {
+    const entrees = [];              // rues raccordées : [angle du côté, décalage]
+    for (let i = -1; i <= 1; i++)
+      for (const [angle, cx, cy] of [[0, x + 3, y + 1 + i], [2, x - 1, y + 1 - i], [1, x + 1 - i, y + 3], [3, x + 1 + i, y - 1]])
+        if (cases.get(`${cx},${cy}`) === 'r') entrees.push([angle * Math.PI / 2, i]);
+
+    g.save();
+    g.translate(ox + (x + 1.5) * t, oy + (y + 1.5) * t);
+    const trottoir = Math.max(1, t / 20);
+    for (const [angle, i] of entrees) {
+      g.save(); g.rotate(angle);
+      g.fillStyle = '#171d2a';
+      g.fillRect(t * .6, (i - .5) * t, t * .9 + .5, t);
+      g.strokeStyle = '#7289b3';
+      g.lineWidth = trottoir;
+      g.beginPath();
+      for (const b of [i - .5, i + .5]) { g.moveTo(t * .6, b * t); g.lineTo(t * 1.5, b * t); }
+      g.stroke();
+      g.restore();
+    }
+    g.shadowColor = NEON;
+    g.shadowBlur = options.neon ? t / 3 : 0;
+    rond(1.47, '#171d2a', '#8fb4e8', trottoir * 1.4);
+    g.shadowBlur = 0;
+    for (const [angle, i] of entrees) {            // ouvre la bordure devant chaque rue
+      g.save(); g.rotate(angle);
+      g.fillStyle = '#171d2a';
+      g.fillRect(t * .9, (i - .5) * t + trottoir, t * .62, t - 2 * trottoir);
+      g.setLineDash([t / 10, t / 10]);             // passage piéton
+      g.strokeStyle = '#e6f6ffb0';
+      g.lineWidth = t * .14;
+      g.beginPath(); g.moveTo(t * 1.38, (i - .5) * t + trottoir); g.lineTo(t * 1.38, (i + .5) * t - trottoir); g.stroke();
+      g.restore();
+    }
+    if (options.tex && t >= 12) {                  // grain du goudron
+      for (let i = 0; i < 110; i++) {
+        const a = hasard(x, y, i) * 7, d = (.75 + hasard(y, x, i + 50) * .65) * t;
+        g.fillStyle = i % 2 ? '#9fb2d530' : '#00000070';
+        g.fillRect(Math.cos(a) * d, Math.sin(a) * d, Math.max(1, t / 30), Math.max(1, t / 30));
+      }
+    }
+    g.setLineDash([t / 4, t / 4]);
+    rond(1.07, null, '#e6f6ffd0', Math.max(.8, t / 18));
+    g.setLineDash([]);
+
+    g.strokeStyle = '#e6f6ff';                     // flèches du sens de circulation
+    g.lineWidth = Math.max(1, t / 16);
+    g.lineCap = g.lineJoin = 'round';
+    for (let i = 0; i < 4; i++) {
+      g.save(); g.rotate(Math.PI / 4 + i * Math.PI / 2);
+      g.beginPath();
+      g.moveTo(t * 1.19, t * .09); g.lineTo(t * 1.27, -t * .05); g.lineTo(t * 1.35, t * .09);
+      g.stroke();
+      g.restore();
+    }
+
+    rond(.76, '#05080f', '#e6f6ff', trottoir);     // îlot central
+    g.shadowColor = '#2ee66b';
+    g.shadowBlur = options.neon ? t / 3 : 0;
+    rond(.66, '#0d3a24', '#2ee66b', trottoir);
+    g.shadowBlur = 0;
+    if (options.tex && t >= 12)
+      for (let i = 0; i < 8; i++)
+        peindreArbre(g, Math.cos(i * Math.PI / 4) * t * .48, Math.sin(i * Math.PI / 4) * t * .48, t * .11);
+
+    g.shadowColor = NEON;                          // monument
+    g.shadowBlur = options.neon ? t / 2 : 0;
+    rond(.27, '#0b111e', NEON, trottoir);
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = (i % 2 ? .07 : .22) * t;
+      g.lineTo(r * Math.sin(i * Math.PI / 4), -r * Math.cos(i * Math.PI / 4));
+    }
+    g.fillStyle = '#e9fdff';
+    g.fill();
+    g.restore();
+  }
 }
 function peindreBatiments(g, t, liste) {
   const bati = liste.filter(e => e.type !== 'r' && e.type !== 'v').sort((a, b) => a.y - b.y);
@@ -520,6 +627,7 @@ function peindreElements(g, ox, oy, t, l, h) {
     liste.push({ x, y, x1, y1, type });
   }
   peindreSol(g, t, liste);
+  peindreRondsPoints(g, ox, oy, t);
   peindreBatiments(g, t, liste);
   peindreMurs(g, ox, oy, t);
   peindreIcones(g, ox, oy, t);
@@ -684,14 +792,19 @@ canvas.addEventListener('pointerdown', e => {
   if (doigts.size === 2) {           // deux doigts : déplacer et zoomer
     if (geste && geste.avant) {      // annule ce que le premier doigt a commencé
       const s = JSON.parse(geste.avant);
-      cases = new Map(s.c); cadre = s.f; murs = new Set(s.m);
+      cases = new Map(s.c); cadre = s.f; murs = new Set(s.m); zones = s.z;
       selection = geste.selectionAvant;
     }
     geste = { mode: 'pince', m: milieu() };
   } else if (doigts.size === 1) {
     const commun = { avant: instantane(), selectionAvant: new Set(selection) };
     const c = carreau(p);
+    const pose = legendeSous(p);
     if (outil === 'main' || e.button === 1) geste = { mode: 'main', p };
+    else if (pose) geste = {         // on attrape une étiquette
+      mode: 'legende', zone: pose.zone, large: pose.large, bouge: false,
+      centre: [(pose.boite[0] + pose.boite[2]) / 2, pose.bout[1]], c, p, ...commun
+    };
     else if (outil === 'cadre') geste = { ...debutCadre(p), ...commun };
     else if (outil === 'select') {
       const cle = `${c.x},${c.y}`;
@@ -716,6 +829,15 @@ canvas.addEventListener('pointermove', e => {
     vue.y += m.y - geste.m.y;
     zoomer(m, m.d / geste.m.d);
     geste.m = m;
+  } else if (geste.mode === 'legende') {
+    if (geste.bouge || Math.hypot(p.x - geste.p.x, p.y - geste.p.y) > 8) {
+      geste.bouge = true;
+      const x = geste.centre[0] + (p.x - geste.p.x) / vue.t;
+      const y = geste.centre[1] + (p.y - geste.p.y) / vue.t;
+      const elements = elementsZone(geste.zone);
+      const s = x >= elements.reduce((n, el) => n + el.a[0], 0) / elements.length ? 1 : -1;
+      geste.zone.pos = { x: x - s * geste.large / 2, y, s };   // le trait suit
+    }
   } else if (geste.mode === 'toucher') {
     // le doigt glisse : ce n'est plus un toucher, on déplace la carte
     if (Math.hypot(p.x - geste.p.x, p.y - geste.p.y) > 10) geste = { mode: 'main', p };
@@ -738,9 +860,12 @@ canvas.addEventListener('pointermove', e => {
 function fin(e) {
   if (!doigts.delete(e.pointerId)) return;
   if (doigts.size === 0) {
-    if (geste && geste.mode === 'toucher' && e.type === 'pointerup') poser(geste.c, geste.p);
-    if (geste && geste.avant) memoriser(geste.avant);
+    const touche = geste && (geste.mode === 'toucher' ||     // simple toucher, même sur une étiquette
+      (geste.mode === 'legende' && !geste.bouge && !['select', 'cadre'].includes(outil)));
+    if (touche && e.type === 'pointerup') poser(geste.c, geste.p);
+    const avant = geste && geste.avant;
     geste = null;
+    if (avant) memoriser(avant);
     sauver();
   } else if (geste && geste.mode === 'pince' && doigts.size >= 2) {
     geste.m = milieu();
@@ -759,16 +884,71 @@ canvas.addEventListener('wheel', e => {
 
 
 const RATIO = .38;                   // taille du texte par rapport à un carreau
+function elementsZone(zone) {        // les éléments séparés d'une même légende
+  const reste = new Set(cellules(zone));
+  const elements = [];
+  for (const depart of reste) {
+    const type = cases.get(depart);
+    const bloc = [depart];
+    reste.delete(depart);
+    for (const cle of bloc) {        // la liste grandit pendant le parcours
+      const [x, y] = xy(cle);
+      for (const voisin of [`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`])
+        if (cases.get(voisin) === type && reste.delete(voisin)) bloc.push(voisin);
+    }
+    const pts = bloc.map(xy);
+    const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const centre = pts.reduce((a, b) => Math.hypot(b[0] - mx, b[1] - my) < Math.hypot(a[0] - mx, a[1] - my) ? b : a);
+    elements.push({ type, pts, a: [centre[0] + .5, centre[1] + .5] });
+  }
+  return elements;
+}
+function sousTitre(zone) {
+  const elements = elementsZone(zone);
+  const noms = [...new Set(elements.map(e => CATEGORIES[e.type][0]))].join(' + ').toUpperCase();
+  return elements.length > 1 ? `${noms} ×${elements.length}` : noms;
+}
+function largeurLegende(zone) {      // en carreaux
+  ctx.save();
+  ctx.font = `bold 100px ${POLICE_TEXTE}`;
+  const titre = ctx.measureText(zone.nom.toUpperCase()).width / 100;
+  ctx.font = `100px ${POLICE_TEXTE}`;
+  const sous = ctx.measureText(sousTitre(zone)).width * .62 / 100;
+  ctx.restore();
+  return Math.max(titre, sous, 4) * RATIO + RATIO;
+}
+function chemin(a, b) {              // trait droit puis incliné à 45°, ou incliné puis droit
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const d = Math.min(Math.abs(dx), Math.abs(dy));
+  const coin = Math.abs(dy) > Math.abs(dx)
+    ? [a[0], b[1] - Math.sign(dy) * d]
+    : [a[0] + Math.sign(dx) * d, a[1] + Math.sign(dy) * d];
+  return [a, coin, b];
+}
+function composerLegende(zone, elements, hub, debut, sens, large) {
+  const y = hub[1], bout = debut + sens * large;
+  return {
+    zone, elements, hub, sens, large,
+    bout: [bout, y],
+    boite: [Math.min(debut, bout), y - RATIO * 1.7, Math.max(debut, bout), y + RATIO * 1.2],
+    traces: [...elements.map(e => chemin(e.a, hub)), [hub, [bout, y]]]
+  };
+}
+function legendeFixe(zone) {         // étiquette placée à la main
+  const hub = [zone.pos.x, zone.pos.y];
+  return composerLegende(zone, elementsZone(zone), hub, hub[0], zone.pos.s, largeurLegende(zone));
+}
 // Cherche pour chaque légende le chemin le plus court vers le vide (unités : carreaux)
 function placerLegendes() {
   const actives = zonesVivantes().filter(z => z.on);
   if (!actives.length) return [];
   const pris = [...cases.keys()].map(xy);
   const xs = pris.map(p => p[0]), ys = pris.map(p => p[1]);
-  const portee = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 4 + actives.length * 1.5;
-  const bords = z => Math.min(...cellules(z).map(xy).map(([x, y]) =>
-    Math.min(x - Math.min(...xs), Math.max(...xs) - x, y - Math.min(...ys), Math.max(...ys) - y)));
-  const poses = [];
+  const gauche = Math.min(...xs), droite = Math.max(...xs), haut = Math.min(...ys), bas = Math.max(...ys);
+  const portee = Math.max(droite - gauche, bas - haut) + 4 + actives.length * 1.5;
+  const bords = z => Math.min(...cellules(z).map(xy).map(([x, y]) => Math.min(x - gauche, droite - x, y - haut, bas - y)));
+  const poses = actives.filter(z => z.pos).map(legendeFixe);   // les fixes d'abord
 
   const croise = (a, b, c, d) => {   // deux segments se coupent-ils ?
     const s = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
@@ -781,74 +961,115 @@ function placerLegendes() {
         if (cases.has(`${x},${y}`)) return false;
     return !poses.some(q => b[0] < q.boite[2] && b[2] > q.boite[0] && b[1] < q.boite[3] && b[3] > q.boite[1]);
   };
-  const points = (a, b) => {
+  const segments = trace => trace.slice(1).map((q, i) => [trace[i], q]);
+  const points = ([a, b]) => {
     const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .25);
     return Array.from({ length: n + 1 }, (_, i) => [a[0] + (b[0] - a[0]) * i / (n || 1), a[1] + (b[1] - a[1]) * i / (n || 1)]);
   };
+  const gene = (pose, siens) => {    // pénalité : ce que les traits traversent
+    let note = 0;
+    const genes = new Set();
+    const miens = pose.traces.flatMap(segments);
+    for (const s of miens) for (const pt of points(s)) {
+      const k = `${Math.floor(pt[0])},${Math.floor(pt[1])}`;
+      if (cases.has(k) && !siens.has(k)) genes.add(k);
+    }
+    for (const k of genes)           // rue : gêne légère ; rond-point ou esplanade : plus forte
+      note += cases.get(k) !== 'r' ? 14 : estEsplanade(...xy(k)) ? 10 : 3;
+    for (const trace of pose.traces.slice(0, -1))                    // pas à travers son texte
+      if (segments(trace).some(s => points(s).some(pt => dans(pt, pose.boite)))) note += 40;
+    for (const autre of poses) {
+      const siennes = autre.traces.flatMap(segments);
+      for (const s of miens) {
+        for (const u of siennes) if (croise(s[0], s[1], u[0], u[1])) note += 25;
+        if (points(s).some(pt => dans(pt, autre.boite))) note += 60;
+      }
+      if (siennes.some(u => points(u).some(pt => dans(pt, pose.boite)))) note += 60;
+    }
+    return note;
+  };
 
-  ctx.save();
-  ctx.font = `bold 100px ${POLICE_TEXTE}`;
-  for (const zone of actives.sort((a, b) => bords(a) - bords(b))) {
+  for (const zone of actives.filter(z => !z.pos).sort((a, b) => bords(a) - bords(b))) {
     const siens = new Set(cellules(zone));
-    const liste = [...siens].map(xy);
-    const mx = liste.reduce((s, p) => s + p[0], 0) / liste.length;
-    const my = liste.reduce((s, p) => s + p[1], 0) / liste.length;
-    const extreme = f => liste.reduce((a, b) => f(b) < f(a) ? b : a);
-    const ancres = [...new Set([
-      extreme(p => Math.hypot(p[0] - mx, p[1] - my)),
-      extreme(p => p[0]), extreme(p => -p[0]), extreme(p => p[1]), extreme(p => -p[1])
-    ])];
-    const large = Math.max(ctx.measureText(zone.nom.toUpperCase()).width / 100, 4) * RATIO + RATIO;
+    const elements = elementsZone(zone);
+    const large = largeurLegende(zone);
     let mieux = null;
-    for (const [cx, cy] of ancres) for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      const a = [cx + .5, cy + .5];
-      for (let d = .75; d <= portee; d += .25) {
-        if (mieux && d * 1.4 >= mieux.note) break;
-        const coude = [a[0] + sx * d, a[1] + sy * d];
-        for (let h = 0; h <= portee; h += .25) {
-          const debut = coude[0] + sx * h, bout = debut + sx * large;
-          const boite = [Math.min(debut, bout), coude[1] - RATIO * 1.7, Math.max(debut, bout), coude[1] + RATIO * 1.2];
-          if (!libre(boite)) continue;
-          let note = d * 1.4 + h;
-          if (mieux && note >= mieux.note) break;
-          const traces = [[a, coude], [coude, [bout, coude[1]]]];
-          const genes = new Set();
-          for (const [p, q] of traces) for (const pt of points(p, q)) {
-            const k = `${Math.floor(pt[0])},${Math.floor(pt[1])}`;
-            if (cases.has(k) && !siens.has(k)) genes.add(k);
-          }
-          for (const k of genes) note += cases.get(k) === 'r' ? 3 : 14;   // une route gêne moins
-          for (const autre of poses) {
-            for (const [p, q] of traces) {
-              for (const [u, v] of autre.traces) if (croise(p, q, u, v)) note += 25;
-              if (points(p, q).some(pt => dans(pt, autre.boite))) note += 60;
-            }
-            if (autre.traces.some(([u, v]) => points(u, v).some(pt => dans(pt, boite)))) note += 60;
-          }
-          if (!mieux || note < mieux.note) mieux = { zone, note, a, coude, bout: [bout, coude[1]], sens: sx, large, boite, traces };
-          break;
+    const essayer = (els, hub, sens, longueur) => {   // décale le texte jusqu'au vide
+      for (let h = 0; h <= portee; h += .25) {
+        if (mieux && longueur + h >= mieux.note) return;
+        const pose = composerLegende(zone, els, hub, hub[0] + sens * h, sens, large);
+        if (!libre(pose.boite)) continue;
+        pose.note = longueur + h + gene(pose, siens);
+        if (!mieux || pose.note < mieux.note) mieux = pose;
+        return;
+      }
+    };
+
+    if (elements.length === 1) {     // un seul élément : incliné puis horizontal
+      const liste = elements[0].pts;
+      const extreme = f => liste.reduce((a, b) => f(b) < f(a) ? b : a);
+      const ancres = [...new Set([
+        [elements[0].a[0] - .5, elements[0].a[1] - .5].join(),
+        ...[p => p[0], p => -p[0], p => p[1], p => -p[1]].map(f => extreme(f).join())
+      ])].map(s => s.split(',').map(n => +n + .5));
+      for (const a of ancres) for (const sx of [-1, 1]) for (const sy of [-1, 1])
+        for (let d = .75; d <= portee; d += .25)
+          essayer([{ ...elements[0], a }], [a[0] + sx * d, a[1] + sy * d], sx, d * 1.4);
+    } else {                         // plusieurs : un point de jonction commun
+      const jonctions = [];          // points libres, les plus proches d'abord
+      for (let x = gauche - 4; x <= droite + 5; x += .5)
+        for (let y = haut - 4; y <= bas + 5; y += .5) {
+          if (cases.has(`${Math.floor(x)},${Math.floor(y)}`)) continue;
+          const longueur = elements.reduce((s, e) => {
+            const dx = Math.abs(x - e.a[0]), dy = Math.abs(y - e.a[1]);
+            return s + Math.max(dx, dy) + .4 * Math.min(dx, dy);
+          }, 0);
+          jonctions.push([longueur, x, y]);
         }
+      let essais = 0;
+      for (const [longueur, x, y] of jonctions.sort((a, b) => a[0] - b[0])) {
+        if (mieux && (longueur >= mieux.note || ++essais > 1500)) break;
+        for (const sens of [-1, 1]) essayer(elements, [x, y], sens, longueur);
       }
     }
     if (mieux) poses.push(mieux);
   }
-  ctx.restore();
   return poses;
 }
 let memoireLegendes = { cle: '', poses: [] };
 function legendesEcran() {           // recalculé seulement si la carte change
+  if (geste?.mode === 'legende' && geste.bouge)   // pendant le déplacement : fluide
+    return memoireLegendes.poses.map(e => e.zone === geste.zone ? legendeFixe(e.zone) : e);
   const cle = instantane();
   if (cle !== memoireLegendes.cle) memoireLegendes = { cle, poses: placerLegendes() };
   return memoireLegendes.poses;
 }
+function legendeSous(p) {            // l'étiquette sous le doigt
+  if (!options.leg) return null;
+  const x = (p.x - vue.x) / vue.t, y = (p.y - vue.y) / vue.t;
+  return memoireLegendes.poses.find(e => x > e.boite[0] && x < e.boite[2] && y > e.boite[1] && y < e.boite[3]);
+}
 function peindreLegendes(g, ox, oy, t, poses) {
   const f = t * RATIO;
   const P = ([x, y]) => [ox + x * t, oy + y * t];
+  const neon = (trace, couleur) => { // liseré sombre puis trait lumineux
+    for (const [trait, largeur] of [['#02040a', f * .3], [couleur, Math.max(1, f * .1)]]) {
+      g.strokeStyle = trait;
+      g.lineWidth = largeur;
+      g.shadowColor = couleur;
+      g.shadowBlur = options.neon && trait === couleur ? f / 2 : 0;
+      g.beginPath();
+      for (const point of trace) g.lineTo(...P(point));
+      g.stroke();
+    }
+    g.shadowBlur = 0;
+  };
   for (const e of poses) {
     const couleur = couleurZone(e.zone);
-    const [ax, ay] = P(e.a), [cx, cy] = P(e.coude), [bx] = P(e.bout);
+    const [bx, cy] = P(e.bout);
     const debut = bx - e.sens * e.large * t;
     g.save();
+    g.lineJoin = 'round';
 
     const fondu = g.createLinearGradient(bx, 0, debut, 0);
     fondu.addColorStop(0, couleur + '66');
@@ -858,23 +1079,34 @@ function peindreLegendes(g, ox, oy, t, poses) {
       g.fillRect(Math.min(bx, debut), cy - f * 1.6, e.large * t, f * 1.45);
     }
 
-    g.lineJoin = 'miter';
-    for (const [trait, largeur] of [['#02040a', f * .3], [couleur, Math.max(1, f * .1)]]) {
-      g.strokeStyle = trait;
-      g.lineWidth = largeur;
-      g.shadowColor = couleur;
-      g.shadowBlur = options.neon && trait === couleur ? f / 2 : 0;
-      g.beginPath();
-      g.moveTo(ax, ay); g.lineTo(cx, cy); g.lineTo(bx, cy);
-      g.stroke();
+    e.elements.forEach((element, i) => neon(e.traces[i], CATEGORIES[element.type][1]));
+    neon(e.traces[e.elements.length], couleur);
+
+    for (const element of e.elements) {            // une cible sur chaque élément
+      const [ax, ay] = P(element.a);
+      g.fillStyle = g.strokeStyle = CATEGORIES[element.type][1];
+      g.beginPath(); g.arc(ax, ay, f * .2, 0, 7); g.fill();
+      g.lineWidth = Math.max(1, f * .08);
+      g.beginPath(); g.arc(ax, ay, f * .48, 0, 7); g.stroke();
     }
-    g.shadowBlur = 0;
-    g.fillStyle = g.strokeStyle = couleur;
+    if (e.elements.length > 1) {                   // losange de jonction
+      const [hx, hy] = P(e.hub);
+      g.fillStyle = '#05080f';
+      g.strokeStyle = g.shadowColor = couleur;
+      g.lineWidth = Math.max(1, f * .12);
+      g.shadowBlur = options.neon ? f / 2 : 0;
+      g.beginPath();
+      g.moveTo(hx, hy - f * .5); g.lineTo(hx + f * .5, hy); g.lineTo(hx, hy + f * .5); g.lineTo(hx - f * .5, hy);
+      g.closePath();
+      g.fill(); g.stroke();
+      g.shadowBlur = 0;
+      g.fillStyle = '#fff';
+      g.beginPath(); g.arc(hx, hy, f * .13, 0, 7); g.fill();
+    }
+
+    g.fillStyle = couleur;
     g.fillRect(bx - (e.sens > 0 ? f * .18 : 0), cy - f * .6, f * .18, f * .6);     // taquet
     for (let i = 0; i < 3; i++) g.fillRect(bx - e.sens * (i * f * .35 + f * .2) - f * .1, cy + f * .18, f * .2, f * .1);
-    g.beginPath(); g.arc(ax, ay, f * .2, 0, 7); g.fill();
-    g.lineWidth = Math.max(1, f * .08);
-    g.beginPath(); g.arc(ax, ay, f * .48, 0, 7); g.stroke();
 
     const x = bx - e.sens * f * .35;
     g.textAlign = e.sens > 0 ? 'right' : 'left';
@@ -884,7 +1116,7 @@ function peindreLegendes(g, ox, oy, t, poses) {
     g.fillText(e.zone.nom.toUpperCase(), x, cy - f * .5);
     g.fillStyle = couleur;
     g.font = `${f * .62}px ${POLICE_TEXTE}`;
-    g.fillText(CATEGORIES[cases.get(cellules(e.zone)[0])][0].toUpperCase(), x, cy + f * .95);
+    g.fillText(sousTitre(e.zone), x, cy + f * .95);
     g.restore();
   }
 }
@@ -1035,6 +1267,16 @@ function remplirListe() {
     modifier.textContent = '✎';
     modifier.onclick = () => ouvrirNom(zone);
     ligne.append(coche, point, nom, modifier);
+    if (zone.pos) {                  // revenir au placement automatique
+      const auto = document.createElement('button');
+      auto.textContent = '↺ Auto';
+      auto.onclick = () => {
+        const avant = instantane();
+        delete zone.pos;
+        memoriser(avant); remplirListe(); afficher();
+      };
+      ligne.append(auto);
+    }
     liste.append(ligne);
   }
 }
