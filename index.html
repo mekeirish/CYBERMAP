@@ -726,14 +726,23 @@ function afficher() {
   placerBoutons();
 }
 
+// Les 4 voisins d'un carreau, chacun avec le mur qui peut l'en séparer
+function passages(x, y) {
+  return [
+    [`${x + 1},${y}`, `${x + 1},${y},v`],
+    [`${x - 1},${y}`, `${x},${y},v`],
+    [`${x},${y + 1}`, `${x},${y + 1},h`],
+    [`${x},${y - 1}`, `${x},${y},h`]
+  ];
+}
 /* ---------- Sélection intelligente ---------- */
 function ensemble(depart) {          // tous les blocs collés de même catégorie
   const type = cases.get(depart);
   const vus = new Set([depart]);
-  for (const cle of vus) {           // le Set grandit pendant le parcours
+  for (const cle of vus) {           // le Set grandit pendant le parcours, sans traverser les murs
     const [x, y] = xy(cle);
-    for (const voisin of [`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`])
-      if (cases.get(voisin) === type) vus.add(voisin);
+    for (const [voisin, cloison] of passages(x, y))
+      if (cases.get(voisin) === type && !murs.has(cloison)) vus.add(voisin);
   }
   return [...vus];
 }
@@ -910,7 +919,7 @@ canvas.addEventListener('wheel', e => {
 
 
 const RATIO = .38;                   // taille du texte par rapport à un carreau
-function elementsZone(zone) {        // les éléments séparés d'une même légende
+function elementsZone(zone) {        // les éléments séparés (vide ou mur) d'une même légende
   const reste = new Set(cellules(zone));
   const elements = [];
   for (const depart of reste) {
@@ -919,8 +928,8 @@ function elementsZone(zone) {        // les éléments séparés d'une même lé
     reste.delete(depart);
     for (const cle of bloc) {        // la liste grandit pendant le parcours
       const [x, y] = xy(cle);
-      for (const voisin of [`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`])
-        if (cases.get(voisin) === type && reste.delete(voisin)) bloc.push(voisin);
+      for (const [voisin, cloison] of passages(x, y))
+        if (cases.get(voisin) === type && !murs.has(cloison) && reste.delete(voisin)) bloc.push(voisin);
     }
     const pts = bloc.map(xy);
     const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
@@ -1146,6 +1155,134 @@ function peindreLegendes(g, ox, oy, t, poses) {
     g.restore();
   }
 }
+function equerres(g, x, y, l, h, bras, epaisseur) {   // les quatre coins d'un rectangle
+  g.save();
+  g.strokeStyle = g.shadowColor = NEON;
+  g.shadowBlur = epaisseur * 4;
+  g.lineWidth = epaisseur;
+  g.beginPath();
+  for (const [a, b, sx, sy] of [[x, y, 1, 1], [x + l, y, -1, 1], [x, y + h, 1, -1], [x + l, y + h, -1, -1]]) {
+    g.moveTo(a + sx * bras, b); g.lineTo(a, b); g.lineTo(a, b + sy * bras);
+  }
+  g.stroke();
+  g.restore();
+}
+// Dessine une partie de la carte ; « decoupe » ne garde que ce qui est dans le cadre
+function rendreVue(zone, t, poses, decoupe) {
+  const img = document.createElement('canvas');
+  img.width = Math.round((zone.x2 - zone.x1) * t);
+  img.height = Math.round((zone.y2 - zone.y1) * t);
+  const g = img.getContext('2d');
+  const ox = -zone.x1 * t, oy = -zone.y1 * t;
+  peindreFond(g, img.width, img.height);
+  if (options.grille) peindreGrille(g, ox, oy, t, img.width, img.height);
+  g.save();
+  if (decoupe) {
+    g.beginPath();
+    g.rect(ox + decoupe.x * t, oy + decoupe.y * t, decoupe.l * t, decoupe.h * t);
+    g.clip();
+  }
+  peindreCarte(g, ox, oy, t, img.width, img.height, focusExport);
+  g.restore();
+  if (!decoupe) peindreCadre(g, ox, oy, t);
+  peindreLegendes(g, ox, oy, t, poses);
+  return img;
+}
+function legendesCadre() {           // légendes recalculées pour le contenu du cadre seul
+  if (!options.leg) return [];
+  const toutesCases = cases, toutesZones = zones;
+  cases = new Map([...toutesCases].filter(([cle]) => {
+    const [x, y] = xy(cle);
+    return x >= cadre.x && x < cadre.x + cadre.l && y >= cadre.y && y < cadre.y + cadre.h;
+  }));
+  zones = toutesZones.map(z => ({ ...z, pos: undefined }));   // placement automatique dans le zoom
+  try {
+    return placerLegendes();
+  } finally {
+    cases = toutesCases;
+    zones = toutesZones;
+  }
+}
+// Planche de présentation : la carte complète, et à côté le cadre agrandi
+function composerZoom(carte, poses) {
+  const zoom = legendesCadre();
+  const vueZoom = { x1: cadre.x, y1: cadre.y, x2: cadre.x + cadre.l, y2: cadre.y + cadre.h };
+  for (const { boite: [a, b, c, d] } of zoom) {
+    vueZoom.x1 = Math.min(vueZoom.x1, a); vueZoom.y1 = Math.min(vueZoom.y1, b);
+    vueZoom.x2 = Math.max(vueZoom.x2, c); vueZoom.y2 = Math.max(vueZoom.y2, d);
+  }
+  vueZoom.x1 -= .8; vueZoom.y1 -= .8; vueZoom.x2 += .8; vueZoom.y2 += .8;
+
+  // tailles en carreaux de la carte
+  const cl = carte.x2 - carte.x1, ch = carte.y2 - carte.y1;
+  const zl = vueZoom.x2 - vueZoom.x1, zh = vueZoom.y2 - vueZoom.y1;
+  const k = Math.max(1.6, Math.min(ch / zh, cl / zl));     // agrandissement
+  const grand = Math.max(cl, ch, zl * k, zh * k);
+  const ecart = grand * .06, marge = grand * .035, titre = grand * .045;
+  const haut = Math.max(ch, zh * k);
+  const L = marge * 2 + cl + ecart + zl * k, H = marge * 2 + titre + haut;
+  const t = Math.min(80, 6000 / L, 6000 / H, Math.sqrt(15e6 / (L * H)));
+
+  const img = document.createElement('canvas');
+  img.width = Math.round(L * t);
+  img.height = Math.round(H * t);
+  const g = img.getContext('2d');
+  peindreFond(g, img.width, img.height);
+
+  const a = rendreVue(carte, t, poses);
+  const b = rendreVue(vueZoom, t * k, zoom, cadre);
+  const ax = marge * t, ay = (marge + titre + (haut - ch) / 2) * t;
+  const bx = (marge + cl + ecart) * t, by = (marge + titre + (haut - zh * k) / 2) * t;
+  const trait = Math.max(2, grand * t / 900);
+  g.drawImage(a, ax, ay);
+  g.drawImage(b, bx, by);
+  g.strokeStyle = '#00e5ff33';       // deux volets de même hauteur
+  g.lineWidth = trait / 2;
+  g.strokeRect(ax, (marge + titre) * t, cl * t, haut * t);
+  g.strokeRect(bx, (marge + titre) * t, zl * k * t, haut * t);
+  const source = [ax + (cadre.x - carte.x1) * t, ay + (cadre.y - carte.y1) * t, cadre.l * t, cadre.h * t];
+  const cible = [bx + (cadre.x - vueZoom.x1) * t * k, by + (cadre.y - vueZoom.y1) * t * k, cadre.l * t * k, cadre.h * t * k];
+
+  // faisceau de loupe entre le cadre et son agrandissement
+  const [sx, sy, sl, sh] = source, [cx, cy, , ch2] = cible;
+  const lueur = g.createLinearGradient(sx + sl, 0, cx, 0);
+  lueur.addColorStop(0, '#00e5ff22');
+  lueur.addColorStop(1, '#00e5ff08');
+  g.fillStyle = lueur;
+  g.beginPath();
+  g.moveTo(sx + sl, sy); g.lineTo(cx, cy); g.lineTo(cx, cy + ch2); g.lineTo(sx + sl, sy + sh);
+  g.closePath();
+  g.fill();
+  g.strokeStyle = '#00e5ffaa';
+  g.lineWidth = trait * .7;
+  g.setLineDash([trait * 5, trait * 4]);
+  g.beginPath();
+  g.moveTo(sx + sl, sy); g.lineTo(cx, cy);
+  g.moveTo(sx + sl, sy + sh); g.lineTo(cx, cy + ch2);
+  g.stroke();
+  g.setLineDash([]);
+
+  g.strokeStyle = '#00e5ff66';        // le cadre source a déjà ses coins
+  g.lineWidth = trait / 2;
+  g.strokeRect(...cible);
+  const [x, y, l, h] = cible;
+  equerres(g, x, y, l, h, Math.min(l, h) * .14, trait * 1.5);
+
+  const taille = titre * t * .46;
+  g.font = `bold ${taille}px ${POLICE_TEXTE}`;
+  g.textBaseline = 'middle';
+  for (const [texte, x, large] of [['VUE D’ENSEMBLE', ax, cl * t], [`ZOOM ×${k.toFixed(1).replace('.', ',')}`, bx, zl * k * t]]) {
+    const y = (marge + titre * .4) * t;
+    g.fillStyle = NEON;
+    g.fillRect(x, y - taille * .55, taille * .22, taille * 1.1);
+    g.fillStyle = '#eafcff';
+    g.fillText(texte, x + taille * .6, y);
+    g.fillStyle = '#00e5ff40';
+    g.fillRect(x, y + taille * .85, large, trait / 2);
+  }
+  equerres(g, marge * t * .35, marge * t * .35, img.width - marge * t * .7, img.height - marge * t * .7, marge * t * 1.6, trait);
+  return img;
+}
 function imageExport() {
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
   const inclure = (a, b, c, d, marge) => {
@@ -1159,25 +1296,11 @@ function imageExport() {
   const poses = options.leg ? placerLegendes() : [];
   for (const e of poses) inclure(...e.boite, .8);
 
-  const t = Math.min(64, 4096 / (x2 - x1), 4096 / (y2 - y1));
-  const img = document.createElement('canvas');
-  img.width = Math.round((x2 - x1) * t);
-  img.height = Math.round((y2 - y1) * t);
-  const g = img.getContext('2d');
-  const ox = -x1 * t, oy = -y1 * t;
-  peindreFond(g, img.width, img.height);
-  if (options.grille) peindreGrille(g, ox, oy, t, img.width, img.height);
-  peindreCarte(g, ox, oy, t, img.width, img.height, focusExport);
-  peindreCadre(g, ox, oy, t);
-  peindreLegendes(g, ox, oy, t, poses);
+  if (cadre) return composerZoom({ x1, y1, x2, y2 }, poses);
 
-  g.strokeStyle = '#00e5ff99';       // équerres aux quatre coins
-  g.lineWidth = 2;
-  g.beginPath();
-  for (const [x, y, sx, sy] of [[10, 10, 1, 1], [img.width - 10, 10, -1, 1], [10, img.height - 10, 1, -1], [img.width - 10, img.height - 10, -1, -1]]) {
-    g.moveTo(x + sx * 40, y); g.lineTo(x, y); g.lineTo(x, y + sy * 40);
-  }
-  g.stroke();
+  const t = Math.min(64, 4096 / (x2 - x1), 4096 / (y2 - y1));
+  const img = rendreVue({ x1, y1, x2, y2 }, t, poses);
+  equerres(img.getContext('2d'), 10, 10, img.width - 20, img.height - 20, 40, 2);
   return img;
 }
 // La carte est rangée à l'intérieur du PNG : on peut la rouvrir sans autre fichier.
