@@ -26,6 +26,9 @@ nav{flex:none;background:var(--barre);border-top:1px solid var(--ligne);padding:
 #outils button{flex:1;padding:12px 2px;font-size:12px}
 
 #zone{flex:1;position:relative;min-height:0;overflow:hidden}
+#bascules{display:flex;gap:4px;flex:none;padding:5px 6px;background:var(--barre);border-bottom:1px solid var(--ligne)}
+#bascules button{flex:1;min-width:0;padding:5px 0;border-radius:20px;font:10px system-ui,sans-serif;opacity:.55}
+#bascules button.on{opacity:1}
 canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #mode{position:absolute;left:10px;top:10px;display:none}
 #retirer{position:absolute;right:10px;bottom:10px;display:none}
@@ -86,6 +89,14 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <button id="exporter">Export</button>
 </header>
 
+<div id="bascules">
+  <button data-b="leg">Légendes</button>
+  <button data-b="tex">Textures</button>
+  <button data-b="relief">Relief</button>
+  <button data-b="ico">Icônes</button>
+  <button data-b="neon">Néon</button>
+  <button data-b="grille">Grille</button>
+</div>
 <div id="zone">
   <canvas id="c"></canvas>
   <button id="mode">Sélection : ensemble</button>
@@ -99,6 +110,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 <nav>
   <div id="palette"></div>
   <div id="outils">
+    <button data-o="mur">Mur</button>
     <button data-o="gomme">Gomme</button>
     <button data-o="main">Déplacer</button>
     <button data-o="select">Sélection</button>
@@ -166,6 +178,7 @@ const POLICE_TEXTE = 'ui-monospace, Menlo, Consolas, monospace';
 const CLE = 'ma-carte';
 const $ = id => document.getElementById(id);
 let cases = new Map();               // "x,y" -> catégorie
+let murs = new Set();                // "x,y,h" (haut du carreau) ou "x,y,v" (gauche)
 let cadre = null;                    // {x, y, l, h} en carreaux
 let zones = [];                      // légendes : {nom, cases:[...], on}
 let numero = 1;
@@ -174,8 +187,10 @@ let historique = [];
 let outil = 'b';
 let selection = new Set();
 let parBloc = false;
+const options = { leg: true, tex: true, relief: true, ico: true, neon: true, grille: true };
+try { Object.assign(options, JSON.parse(localStorage.getItem('ma-carte-options'))); } catch (e) {}
 
-const contenu = () => ({ c: [...cases], f: cadre, z: zones });
+const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: [...murs] });
 const instantane = () => JSON.stringify(contenu());
 const projet = () => ({ ...contenu(), n: numero, vue });
 const xy = cle => cle.split(',').map(Number);
@@ -185,6 +200,7 @@ const couleurZone = z => CATEGORIES[cases.get(cellules(z)[0])][1];
 
 function charger(p) {
   cases = new Map(p.c.filter(([, type]) => CATEGORIES[type]));
+  murs = new Set(p.m || []);
   cadre = p.f || null;
   zones = p.z || [];
   numero = p.n || numero;
@@ -263,120 +279,251 @@ function tracerContour(p, x, y, type, x1, y1, t, d) {
     p.lineTo(...bout(1));
   }
 }
-function peindreCases(g, ox, oy, t, l, h) {
-  const contours = {}, interieurs = {}, trames = {};   // un tracé par catégorie
+
+const ICONES = {                     // dessins sur une base de 24×24
+  fac:    'M2 9L12 4l10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',
+  cite:   'M3 5v14M3 14h18v5M21 14v-2a3 3 0 0 0-3-3h-7v5M7 11.5h.1',
+  foyer:  'M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5',
+  resto:  'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M18 3c-3 2-4 8-1 11h1zv18',
+  cafe:   'M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2.5 2.5 0 0 1 0 5h-2M9 3v3M13 3v3',
+  tv:     'M3 8h18v12H3zM8 3l4 5 4-5',
+  police: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM12 8v8M8 12h8',
+  biblio: 'M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14',
+  shop:   'M5 8h14l-1 13H6zM9 10V6a3 3 0 0 1 6 0v4',
+  sante:  'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
+  sport:  'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c-4 5-4 13 0 18M12 3c4 5 4 13 0 18',
+  mosq:   'M5 21v-7c0-5 5-5 7-9 2 4 7 4 7 9v7zM12 5V2M10 21v-4a2 2 0 0 1 4 0v4'
+};
+function hasard(x, y, i) {           // toujours le même détail pour un même carreau
+  const v = Math.sin(x * 127.1 + y * 311.7 + i * 74.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+function peindreSol(g, t, liste) {   // routes et espaces verts
+  const bords = { r: new Path2D(), v: new Path2D() };
   const marquage = new Path2D();
-  const feuilles = new Path2D();
-  const gravier = [new Path2D(), new Path2D()];
-  const hasard = (x, y, i) => {      // toujours le même grain pour un même carreau
-    const v = Math.sin(x * 127.1 + y * 311.7 + i * 74.7) * 43758.5453;
-    return v - Math.floor(v);
-  };
-  for (const [cle, type] of cases) {
-    const [x, y] = xy(cle);
-    const x1 = ox + x * t, y1 = oy + y * t;
-    if (x1 > l || y1 > h || x1 + t < 0 || y1 + t < 0) continue;
-    const couleur = CATEGORIES[type][1];
-    const p = contours[type] || (contours[type] = new Path2D());
-    tracerContour(p, x, y, type, x1, y1, t, 0);
-
-    if (type === 'r') {              // goudron
-      g.fillStyle = '#161c28';
-      g.fillRect(x1, y1, t + .5, t + .5);
-      if (t >= 12) {
-        for (let i = 0; i < 14; i++) {
-          const taille = Math.max(1, t / 28);
-          gravier[i % 2].rect(x1 + hasard(x, y, i) * (t - taille), y1 + hasard(y, x, i + 20) * (t - taille), taille, taille);
+  const arbres = [];
+  for (const { x, y, x1, y1, type } of liste) {
+    if (type !== 'r' && type !== 'v') continue;
+    tracerContour(bords[type], x, y, type, x1, y1, t, 0);
+    g.fillStyle = type === 'r' ? '#171d2a' : '#0d3a24';
+    g.fillRect(x1, y1, t + .5, t + .5);
+    const detail = options.tex && t >= 12;
+    if (type === 'r') {
+      if (detail) {
+        for (let i = 0; i < 16; i++) {
+          g.fillStyle = i % 2 ? '#9fb2d530' : '#00000070';
+          const c = Math.max(1, t / 30);
+          g.fillRect(x1 + hasard(x, y, i) * (t - c), y1 + hasard(y, x, i + 20) * (t - c), c, c);
         }
       }
-      if (!estEsplanade(x, y)) {     // traits discontinus : route d'un seul carreau
-        const cx = x1 + t / 2, cy = y1 + t / 2;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          if (cases.get(`${x + dx},${y + dy}`) !== 'r' || estEsplanade(x + dx, y + dy)) continue;
-          marquage.moveTo(cx, cy);
-          marquage.lineTo(cx + dx * t / 2, cy + dy * t / 2);
-        }
+      if (estEsplanade(x, y)) continue;          // traits : route d'un seul carreau
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (cases.get(`${x + dx},${y + dy}`) !== 'r' || estEsplanade(x + dx, y + dy)) continue;
+        marquage.moveTo(x1 + t / 2, y1 + t / 2);
+        marquage.lineTo(x1 + t / 2 + dx * t / 2, y1 + t / 2 + dy * t / 2);
       }
-      continue;
-    }
-
-    const degrade = g.createLinearGradient(x1, y1, x1 + t, y1 + t);
-    degrade.addColorStop(0, couleur + '3d');
-    degrade.addColorStop(.5, couleur + '2a');
-    degrade.addColorStop(1, couleur + '3d');
-    g.fillStyle = '#070b14';
-    g.fillRect(x1, y1, t + .5, t + .5);
-    g.fillStyle = degrade;
-    g.fillRect(x1, y1, t + .5, t + .5);
-    if (t < 12) continue;
-
-    if (type === 'v') {              // végétation
-      for (let i = 0; i < 5; i++) {
-        const r = t * (.05 + hasard(x, y, i) * .07);
-        const fx = x1 + t * (.15 + hasard(x, y, i + 5) * .7);
-        const fy = y1 + t * (.15 + hasard(y, x, i + 9) * .7);
-        feuilles.moveTo(fx + r, fy);
-        feuilles.arc(fx, fy, r, 0, 7);
+    } else if (detail) {
+      for (let i = 0; i < 18; i++) {             // brins d'herbe
+        g.fillStyle = i % 2 ? '#4dff9a40' : '#00000045';
+        g.fillRect(x1 + hasard(x, y, i + 40) * (t - 2), y1 + hasard(y, x, i + 60) * (t - 3), Math.max(1, t / 40), Math.max(2, t / 18));
       }
-    } else {                         // hachures techniques et contour intérieur
-      const trame = trames[type] || (trames[type] = new Path2D());
-      for (let c = t / 6; c < 2 * t; c += t / 3) {
-        trame.moveTo(x1 + Math.max(0, c - t), y1 + Math.min(c, t));
-        trame.lineTo(x1 + Math.min(c, t), y1 + Math.max(0, c - t));
-      }
-      const q = interieurs[type] || (interieurs[type] = new Path2D());
-      tracerContour(q, x, y, type, x1, y1, t, t * .17);
+      for (let i = 0; i < 2; i++)
+        if (hasard(x, y, i + 3) > .25)
+          arbres.push([x1 + t * (.22 + i * .3 + hasard(x, y, i) * .26), y1 + t * (.25 + hasard(y, x, i + 7) * .5), t * (.13 + hasard(x, y, i + 11) * .09)]);
     }
   }
   g.save();
-  g.lineCap = 'round';
-  g.fillStyle = '#8fa4c833';
-  g.fill(gravier[0]);
-  g.fillStyle = '#00000080';
-  g.fill(gravier[1]);
-  g.lineWidth = 1;
-  for (const [type, p] of Object.entries(trames)) {
-    g.strokeStyle = CATEGORIES[type][1] + '24';
-    g.stroke(p);
+  g.lineWidth = Math.max(1, t / 20);
+  g.strokeStyle = '#7289b3';
+  g.stroke(bords.r);
+  g.strokeStyle = '#2ee66b';
+  g.shadowColor = '#2ee66b';
+  g.shadowBlur = options.neon ? t / 5 : 0;
+  g.stroke(bords.v);
+  g.shadowBlur = 0;
+  for (const [x, y, r] of arbres.sort((a, b) => a[1] - b[1])) {
+    g.fillStyle = '#00000070';
+    g.beginPath(); g.arc(x + r * .4, y + r * .5, r, 0, 7); g.fill();
+    const boule = g.createRadialGradient(x - r * .35, y - r * .4, r * .1, x, y, r);
+    boule.addColorStop(0, '#8dffc0');
+    boule.addColorStop(.5, '#22b866');
+    boule.addColorStop(1, '#0b5a34');
+    g.fillStyle = boule;
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
   }
-  for (const [type, p] of Object.entries(interieurs)) {
-    g.strokeStyle = CATEGORIES[type][1] + '80';
-    g.stroke(p);
-  }
-  g.fillStyle = '#2ee66b55';
-  g.strokeStyle = '#2ee66b99';
-  g.fill(feuilles);
-  g.stroke(feuilles);
-  for (const [type, p] of Object.entries(contours)) {
-    const couleur = CATEGORIES[type][1];
-    if (type === 'r') {              // bordure de trottoir, discrète
-      g.strokeStyle = '#6f84aa';
-      g.lineWidth = Math.max(1, t / 22);
-      g.shadowBlur = 0;
-      g.stroke(p);
-      continue;
-    }
-    g.shadowColor = couleur;         // halo large puis cœur lumineux
-    g.shadowBlur = t / 2;
-    g.strokeStyle = couleur + '99';
-    g.lineWidth = Math.max(1.5, t / 11);
-    g.stroke(p);
-    g.shadowBlur = t / 8;
-    g.strokeStyle = couleur;
-    g.lineWidth = Math.max(1, t / 22);
-    g.stroke(p);
-  }
-  g.shadowColor = NEON;
-  g.shadowBlur = t / 8;
-  g.strokeStyle = '#dff3ffcc';
+  g.strokeStyle = '#e6f6ffd0';
   g.lineWidth = Math.max(.8, t / 18);
-  g.lineCap = 'butt';
   g.setLineDash([t / 4, t / 4]);
   g.lineDashOffset = t / 8;
   g.stroke(marquage);
   g.restore();
 }
+function peindreBatiments(g, t, liste) {
+  const bati = liste.filter(e => e.type !== 'r' && e.type !== 'v').sort((a, b) => a.y - b.y);
+  const contours = {}, interieurs = {};
+  const h = options.relief ? t * .16 : 0;
+  for (const { x, y, x1, y1, type } of bati) {
+    const couleur = CATEGORIES[type][1];
+    const meme = (dx, dy) => cases.get(`${x + dx},${y + dy}`) === type;
+    tracerContour(contours[type] || (contours[type] = new Path2D()), x, y, type, x1, y1, t, 0);
 
+    if (h && !meme(0, 1)) {          // façade visible sous le toit
+      g.fillStyle = '#00000066';
+      g.fillRect(x1 + h, y1 + t + h, t, h * .8);
+      g.fillStyle = '#05080f';
+      g.fillRect(x1, y1 + t, t + .5, h);
+      g.fillStyle = couleur + '55';
+      g.fillRect(x1, y1 + t, t + .5, h);
+      if (options.tex && t >= 16) {  // fenêtres éclairées
+        for (let i = 0; i < 4; i++) {
+          g.fillStyle = hasard(x, y, i + 30) > .45 ? '#ffe9a8' : '#00000090';
+          g.fillRect(x1 + t * (.1 + i * .23), y1 + t + h * .28, t * .11, h * .45);
+        }
+      }
+    }
+
+    g.fillStyle = '#080d18';
+    g.fillRect(x1, y1, t + .5, t + .5);
+    g.fillStyle = couleur + (options.tex ? '38' : '70');
+    g.fillRect(x1, y1, t + .5, t + .5);
+    if (!options.tex || t < 12) continue;
+
+    const lumiere = g.createLinearGradient(x1, y1, x1 + t, y1 + t);
+    lumiere.addColorStop(0, '#ffffff12');
+    lumiere.addColorStop(1, '#00000030');
+    g.fillStyle = lumiere;
+    g.fillRect(x1, y1, t, t);
+    g.strokeStyle = couleur + '1f';  // dalles du toit
+    g.lineWidth = 1;
+    g.strokeRect(x1 + t * .08, y1 + t * .08, t * .84, t * .84);
+
+    const tirage = hasard(x, y, 1);  // équipements sur le toit
+    if (tirage < .22) {              // climatiseur
+      g.fillStyle = '#00000070';
+      g.fillRect(x1 + t * .34, y1 + t * .36, t * .38, t * .34);
+      g.fillStyle = couleur + '70';
+      g.fillRect(x1 + t * .3, y1 + t * .3, t * .38, t * .34);
+      g.fillStyle = '#05080f';
+      for (let i = 0; i < 3; i++) g.fillRect(x1 + t * .34, y1 + t * (.35 + i * .09), t * .3, t * .035);
+    } else if (tirage < .36) {       // lanterneau
+      g.fillStyle = couleur + 'aa';
+      g.fillRect(x1 + t * .36, y1 + t * .28, t * .1, t * .44);
+      g.fillRect(x1 + t * .54, y1 + t * .28, t * .1, t * .44);
+    } else if (tirage < .44) {       // antenne
+      g.strokeStyle = couleur;
+      g.beginPath();
+      g.arc(x1 + t / 2, y1 + t / 2, t * .16, 0, 7);
+      g.moveTo(x1 + t / 2, y1 + t / 2);
+      g.lineTo(x1 + t * .74, y1 + t * .26);
+      g.stroke();
+    }
+    tracerContour(interieurs[type] || (interieurs[type] = new Path2D()), x, y, type, x1, y1, t, t * .15);
+  }
+
+  g.save();
+  g.lineCap = 'round';
+  for (const [type, p] of Object.entries(interieurs)) {
+    g.strokeStyle = CATEGORIES[type][1] + '75';
+    g.lineWidth = Math.max(1, t / 40);
+    g.stroke(p);
+  }
+  for (const [type, p] of Object.entries(contours)) {
+    const couleur = CATEGORIES[type][1];
+    g.shadowColor = couleur;
+    if (options.neon) {              // halo large
+      g.shadowBlur = t / 2;
+      g.strokeStyle = couleur + '80';
+      g.lineWidth = Math.max(1.5, t / 11);
+      g.stroke(p);
+    }
+    g.shadowBlur = options.neon ? t / 8 : 0;
+    g.strokeStyle = couleur;
+    g.lineWidth = Math.max(1, t / 22);
+    g.stroke(p);
+  }
+  g.restore();
+}
+function peindreMurs(g, ox, oy, t) {
+  if (!murs.size) return;
+  const p = new Path2D();
+  const poteaux = new Map();
+  for (const cle of murs) {
+    const [x, y, sens] = cle.split(',');
+    const a = [+x, +y], b = sens === 'h' ? [+x + 1, +y] : [+x, +y + 1];
+    p.moveTo(ox + a[0] * t, oy + a[1] * t);
+    p.lineTo(ox + b[0] * t, oy + b[1] * t);
+    poteaux.set(a.join(), a).set(b.join(), b);
+  }
+  g.save();
+  g.lineCap = 'square';
+  g.strokeStyle = '#02040a';
+  g.lineWidth = Math.max(3, t * .22);
+  g.stroke(p);
+  g.shadowColor = '#ffb454';
+  g.shadowBlur = options.neon ? t / 4 : 0;
+  g.strokeStyle = '#ffc978';
+  g.lineWidth = Math.max(1.5, t * .11);
+  g.stroke(p);
+  g.shadowBlur = 0;
+  if (options.tex && t >= 16) {      // joints des pierres
+    g.strokeStyle = '#7a4a12';
+    g.lineCap = 'butt';
+    g.setLineDash([1.5, t / 5]);
+    g.stroke(p);
+    g.setLineDash([]);
+  }
+  const c = Math.max(3, t * .18);
+  for (const [x, y] of poteaux.values()) {
+    g.fillStyle = '#fff1d6';
+    g.fillRect(ox + x * t - c / 2, oy + y * t - c / 2, c, c);
+  }
+  g.restore();
+}
+function peindreIcones(g, ox, oy, t) {
+  if (!options.ico || t < 16) return;
+  const vus = new Set();
+  for (const [cle, type] of cases) { // une icône par bâtiment entier
+    if (vus.has(cle) || !ICONES[type]) continue;
+    const bloc = ensemble(cle).map(k => { vus.add(k); return xy(k); });
+    const mx = bloc.reduce((s, p) => s + p[0], 0) / bloc.length;
+    const my = bloc.reduce((s, p) => s + p[1], 0) / bloc.length;
+    bloc.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my));
+    const cx = ox + (bloc[0][0] + .5) * t, cy = oy + (bloc[0][1] + .5) * t;
+    const r = t * (bloc.length > 3 ? .56 : .4);
+    g.save();
+    g.translate(cx, cy);
+    g.fillStyle = '#05080fe6';
+    g.strokeStyle = g.shadowColor = CATEGORIES[type][1];
+    g.shadowBlur = options.neon ? t / 5 : 0;
+    g.lineWidth = Math.max(1, t / 30);
+    g.beginPath();
+    for (let i = 0; i < 6; i++) g.lineTo(r * Math.cos(i * Math.PI / 3), r * Math.sin(i * Math.PI / 3));
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.scale(r / 17, r / 17);
+    g.translate(-12, -12);
+    g.lineWidth = 1.9;
+    g.lineCap = g.lineJoin = 'round';
+    g.strokeStyle = '#f4faff';
+    g.shadowBlur = 0;
+    g.stroke(new Path2D(ICONES[type]));
+    g.restore();
+  }
+}
+function peindreElements(g, ox, oy, t, l, h) {
+  const liste = [];                  // seulement les carreaux visibles
+  for (const [cle, type] of cases) {
+    const [x, y] = xy(cle);
+    const x1 = ox + x * t, y1 = oy + y * t;
+    if (x1 > l || y1 > h || x1 + t < 0 || y1 + t * 1.4 < 0) continue;
+    liste.push({ x, y, x1, y1, type });
+  }
+  peindreSol(g, t, liste);
+  peindreBatiments(g, t, liste);
+  peindreMurs(g, ox, oy, t);
+  peindreIcones(g, ox, oy, t);
+}
 function peindreCadre(g, ox, oy, t) {
   if (!cadre) return;
   const x1 = ox + cadre.x * t, y1 = oy + cadre.y * t;
@@ -437,10 +584,11 @@ function afficher() {
   }
   ctx.setTransform(r, 0, 0, r, 0, 0);
   peindreFond(ctx, l, h);
-  peindreGrille(ctx, vue.x, vue.y, vue.t, l, h);
-  peindreCases(ctx, vue.x, vue.y, vue.t, l, h);
+  if (options.grille) peindreGrille(ctx, vue.x, vue.y, vue.t, l, h);
+  peindreElements(ctx, vue.x, vue.y, vue.t, l, h);
   peindreSelection();
   peindreCadre(ctx, vue.x, vue.y, vue.t);
+  if (options.leg) peindreLegendes(ctx, vue.x, vue.y, vue.t, legendesEcran());
   placerBoutons();
 }
 
@@ -477,7 +625,17 @@ const position = e => {
 };
 const carreau = p => ({ x: Math.floor((p.x - vue.x) / vue.t), y: Math.floor((p.y - vue.y) / vue.t) });
 
-function poser(c) {                  // un toucher pose, un second toucher retire
+function poser(c, p) {               // un toucher pose, un second toucher retire
+  const fx = (p.x - vue.x) / vue.t, fy = (p.y - vue.y) / vue.t;
+  const dx = Math.abs(fx - Math.round(fx)), dy = Math.abs(fy - Math.round(fy));
+  const bord = dx < dy               // la ligne la plus proche du doigt
+    ? `${Math.round(fx)},${Math.floor(fy)},v`
+    : `${Math.floor(fx)},${Math.round(fy)},h`;
+  if (outil === 'mur') {
+    if (!murs.delete(bord)) murs.add(bord);
+    return;
+  }
+  if (outil === 'gomme' && Math.min(dx, dy) < .22 && murs.delete(bord)) return;
   const cle = `${c.x},${c.y}`;
   if (outil === 'gomme' || cases.get(cle) === outil) cases.delete(cle);
   else cases.set(cle, outil);
@@ -526,7 +684,7 @@ canvas.addEventListener('pointerdown', e => {
   if (doigts.size === 2) {           // deux doigts : déplacer et zoomer
     if (geste && geste.avant) {      // annule ce que le premier doigt a commencé
       const s = JSON.parse(geste.avant);
-      cases = new Map(s.c); cadre = s.f;
+      cases = new Map(s.c); cadre = s.f; murs = new Set(s.m);
       selection = geste.selectionAvant;
     }
     geste = { mode: 'pince', m: milieu() };
@@ -580,7 +738,7 @@ canvas.addEventListener('pointermove', e => {
 function fin(e) {
   if (!doigts.delete(e.pointerId)) return;
   if (doigts.size === 0) {
-    if (geste && geste.mode === 'toucher' && e.type === 'pointerup') poser(geste.c);
+    if (geste && geste.mode === 'toucher' && e.type === 'pointerup') poser(geste.c, geste.p);
     if (geste && geste.avant) memoriser(geste.avant);
     geste = null;
     sauver();
@@ -598,134 +756,172 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 
 
-function ancre(zone) {               // le bloc le plus proche du centre de la zone
-  const pts = cellules(zone).map(xy);
-  const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
-  const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-  pts.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my));
-  return { x: pts[0][0] + .5, y: pts[0][1] + .5 };
-}
 
-function imageCarte() {
-  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-  const inclure = (x, y, l, h) => {
-    x1 = Math.min(x1, x); y1 = Math.min(y1, y);
-    x2 = Math.max(x2, x + l); y2 = Math.max(y2, y + h);
+
+const RATIO = .38;                   // taille du texte par rapport à un carreau
+// Cherche pour chaque légende le chemin le plus court vers le vide (unités : carreaux)
+function placerLegendes() {
+  const actives = zonesVivantes().filter(z => z.on);
+  if (!actives.length) return [];
+  const pris = [...cases.keys()].map(xy);
+  const xs = pris.map(p => p[0]), ys = pris.map(p => p[1]);
+  const portee = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 4 + actives.length * 1.5;
+  const bords = z => Math.min(...cellules(z).map(xy).map(([x, y]) =>
+    Math.min(x - Math.min(...xs), Math.max(...xs) - x, y - Math.min(...ys), Math.max(...ys) - y)));
+  const poses = [];
+
+  const croise = (a, b, c, d) => {   // deux segments se coupent-ils ?
+    const s = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+    return s(a, b, c) !== s(a, b, d) && s(c, d, a) !== s(c, d, b);
   };
-  for (const cle of cases.keys()) inclure(...xy(cle), 1, 1);
-  if (cadre) inclure(cadre.x, cadre.y, cadre.l, cadre.h);
-  if (x1 === Infinity) return null;
-  x1 -= 2; y1 -= 2; x2 += 2; y2 += 2;
+  const dans = (p, b) => p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3];
+  const libre = b => {
+    for (let x = Math.floor(b[0] - .05); x <= Math.floor(b[2] + .05); x++)
+      for (let y = Math.floor(b[1] - .05); y <= Math.floor(b[3] + .05); y++)
+        if (cases.has(`${x},${y}`)) return false;
+    return !poses.some(q => b[0] < q.boite[2] && b[2] > q.boite[0] && b[1] < q.boite[3] && b[3] > q.boite[1]);
+  };
+  const points = (a, b) => {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .25);
+    return Array.from({ length: n + 1 }, (_, i) => [a[0] + (b[0] - a[0]) * i / (n || 1), a[1] + (b[1] - a[1]) * i / (n || 1)]);
+  };
 
-  const img = document.createElement('canvas');
-  const g = img.getContext('2d');
-  const choisies = zonesVivantes().filter(z => z.on).map(z => ({ zone: z, a: ancre(z) }));
-
-  // taille du texte et largeur des colonnes de légendes
-  const f = Math.round(Math.max(20, Math.min(34, (x2 - x1) * 1.4)));
-  let lTexte = 0;
-  for (const e of choisies) {
-    g.font = `bold ${f}px ${POLICE_TEXTE}`;
-    lTexte = Math.max(lTexte, g.measureText(e.zone.nom.toUpperCase()).width, f * 7);
-  }
-  const colonne = choisies.length ? lTexte + f * 3 : 0;
-
-  // répartition moitié à gauche, moitié à droite, selon la position
-  choisies.sort((a, b) => a.a.x - b.a.x);
-  const moitie = Math.ceil(choisies.length / 2);
-  const cotes = [choisies.slice(0, moitie), choisies.slice(moitie)];
-  const t = Math.min(64, (4096 - 2 * colonne) / (x2 - x1), 4096 / (y2 - y1));
-  const lCarte = (x2 - x1) * t, hCarte = (y2 - y1) * t;
-
-  // hauteur de chaque légende : décalée de son lieu pour que le trait soit incliné
-  let bas = hCarte;
-  cotes.forEach(liste => {
-    liste.sort((a, b) => a.a.y - b.a.y);
-    let libre = f * 2.6;
-    for (const e of liste) {
-      const lieu = (e.a.y - y1) * t;
-      e.y = Math.max(libre, lieu - f * 3);
-      if (Math.abs(e.y - lieu) < f * 2) e.y = Math.max(libre, lieu + f * 2.5);
-      libre = e.y + f * 3.4;
-      bas = Math.max(bas, e.y + f * 2.5);
-    }
-    let limite = bas - f * 2.5;          // sécurité : rien sous le bas de l'image
-    for (const e of [...liste].reverse()) {
-      e.y = Math.min(e.y, limite);
-      limite = e.y - f * 3.4;
-    }
-  });
-
-  img.width = Math.round(lCarte + 2 * colonne);
-  img.height = Math.round(bas);
-  const ox = colonne - x1 * t;
-  const oy = -y1 * t;
-
-  peindreFond(g, img.width, img.height);
-  peindreGrille(g, ox, oy, t, img.width, img.height);
-  peindreCases(g, ox, oy, t, img.width, img.height);
-  peindreCadre(g, ox, oy, t);
-
-  // légendes : trait incliné, puis horizontal sous le nom
-  cotes.forEach((liste, cote) => {
-    for (const e of liste) {
-      const couleur = couleurZone(e.zone);
-      const sens = cote ? 1 : -1;
-      const bout = cote ? img.width - f : f;              // extrémité côté bord
-      const entree = bout - sens * (lTexte + f * .4);     // début de la colonne
-      const ax = ox + e.a.x * t, ay = oy + e.a.y * t;
-      const course = Math.max(0, Math.min(Math.abs(e.y - ay), (entree - ax) * sens));
-      const coude = ax + sens * course;
-
-      const fondu = g.createLinearGradient(bout, 0, entree, 0);
-      fondu.addColorStop(0, couleur + '55');
-      fondu.addColorStop(1, couleur + '00');
-      g.fillStyle = '#05080fd9';
-      g.fillRect(Math.min(bout, entree), e.y - f * 1.55, lTexte + f * .4, f * 1.5);
-      g.fillStyle = fondu;
-      g.fillRect(Math.min(bout, entree), e.y - f * 1.55, lTexte + f * .4, f * 1.5);
-
-      g.save();
-      g.lineJoin = 'miter';
-      for (const [trait, largeur] of [['#02040a', 7], [couleur, 2.5]]) {   // liseré sombre puis néon
-        g.strokeStyle = trait;
-        g.lineWidth = largeur;
-        g.shadowColor = couleur;
-        g.shadowBlur = largeur < 5 ? 10 : 0;
-        g.beginPath();
-        g.moveTo(ax, ay); g.lineTo(coude, e.y); g.lineTo(bout, e.y);
-        g.stroke();
+  ctx.save();
+  ctx.font = `bold 100px ${POLICE_TEXTE}`;
+  for (const zone of actives.sort((a, b) => bords(a) - bords(b))) {
+    const siens = new Set(cellules(zone));
+    const liste = [...siens].map(xy);
+    const mx = liste.reduce((s, p) => s + p[0], 0) / liste.length;
+    const my = liste.reduce((s, p) => s + p[1], 0) / liste.length;
+    const extreme = f => liste.reduce((a, b) => f(b) < f(a) ? b : a);
+    const ancres = [...new Set([
+      extreme(p => Math.hypot(p[0] - mx, p[1] - my)),
+      extreme(p => p[0]), extreme(p => -p[0]), extreme(p => p[1]), extreme(p => -p[1])
+    ])];
+    const large = Math.max(ctx.measureText(zone.nom.toUpperCase()).width / 100, 4) * RATIO + RATIO;
+    let mieux = null;
+    for (const [cx, cy] of ancres) for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const a = [cx + .5, cy + .5];
+      for (let d = .75; d <= portee; d += .25) {
+        if (mieux && d * 1.4 >= mieux.note) break;
+        const coude = [a[0] + sx * d, a[1] + sy * d];
+        for (let h = 0; h <= portee; h += .25) {
+          const debut = coude[0] + sx * h, bout = debut + sx * large;
+          const boite = [Math.min(debut, bout), coude[1] - RATIO * 1.7, Math.max(debut, bout), coude[1] + RATIO * 1.2];
+          if (!libre(boite)) continue;
+          let note = d * 1.4 + h;
+          if (mieux && note >= mieux.note) break;
+          const traces = [[a, coude], [coude, [bout, coude[1]]]];
+          const genes = new Set();
+          for (const [p, q] of traces) for (const pt of points(p, q)) {
+            const k = `${Math.floor(pt[0])},${Math.floor(pt[1])}`;
+            if (cases.has(k) && !siens.has(k)) genes.add(k);
+          }
+          for (const k of genes) note += cases.get(k) === 'r' ? 3 : 14;   // une route gêne moins
+          for (const autre of poses) {
+            for (const [p, q] of traces) {
+              for (const [u, v] of autre.traces) if (croise(p, q, u, v)) note += 25;
+              if (points(p, q).some(pt => dans(pt, autre.boite))) note += 60;
+            }
+            if (autre.traces.some(([u, v]) => points(u, v).some(pt => dans(pt, boite)))) note += 60;
+          }
+          if (!mieux || note < mieux.note) mieux = { zone, note, a, coude, bout: [bout, coude[1]], sens: sx, large, boite, traces };
+          break;
+        }
       }
-      g.fillStyle = g.strokeStyle = couleur;
-      g.fillRect(bout - (cote ? 4 : 0), e.y - f * .5, 4, f * .5);        // taquet
-      g.beginPath(); g.arc(ax, ay, f * .18, 0, 7); g.fill();
-      g.lineWidth = 2;
-      g.beginPath(); g.arc(ax, ay, f * .45, 0, 7); g.stroke();
-      g.restore();
-
-      const x = bout - sens * f * .4;
-      g.textAlign = cote ? 'right' : 'left';
-      g.textBaseline = 'alphabetic';
-      g.fillStyle = '#f2f8ff';
-      g.font = `bold ${f}px ${POLICE_TEXTE}`;
-      g.fillText(e.zone.nom.toUpperCase(), x, e.y - f * .45);
-      g.fillStyle = couleur;
-      g.font = `${Math.round(f * .65)}px ${POLICE_TEXTE}`;
-      g.fillText(CATEGORIES[cases.get(cellules(e.zone)[0])][0].toUpperCase(), x, e.y + f * .9);
     }
-  });
+    if (mieux) poses.push(mieux);
+  }
+  ctx.restore();
+  return poses;
+}
+let memoireLegendes = { cle: '', poses: [] };
+function legendesEcran() {           // recalculé seulement si la carte change
+  const cle = instantane();
+  if (cle !== memoireLegendes.cle) memoireLegendes = { cle, poses: placerLegendes() };
+  return memoireLegendes.poses;
+}
+function peindreLegendes(g, ox, oy, t, poses) {
+  const f = t * RATIO;
+  const P = ([x, y]) => [ox + x * t, oy + y * t];
+  for (const e of poses) {
+    const couleur = couleurZone(e.zone);
+    const [ax, ay] = P(e.a), [cx, cy] = P(e.coude), [bx] = P(e.bout);
+    const debut = bx - e.sens * e.large * t;
+    g.save();
 
-  // équerres aux quatre coins de l'image
-  g.strokeStyle = '#00e5ff99';
+    const fondu = g.createLinearGradient(bx, 0, debut, 0);
+    fondu.addColorStop(0, couleur + '66');
+    fondu.addColorStop(1, couleur + '08');
+    for (const fond of ['#05080fe0', fondu]) {
+      g.fillStyle = fond;
+      g.fillRect(Math.min(bx, debut), cy - f * 1.6, e.large * t, f * 1.45);
+    }
+
+    g.lineJoin = 'miter';
+    for (const [trait, largeur] of [['#02040a', f * .3], [couleur, Math.max(1, f * .1)]]) {
+      g.strokeStyle = trait;
+      g.lineWidth = largeur;
+      g.shadowColor = couleur;
+      g.shadowBlur = options.neon && trait === couleur ? f / 2 : 0;
+      g.beginPath();
+      g.moveTo(ax, ay); g.lineTo(cx, cy); g.lineTo(bx, cy);
+      g.stroke();
+    }
+    g.shadowBlur = 0;
+    g.fillStyle = g.strokeStyle = couleur;
+    g.fillRect(bx - (e.sens > 0 ? f * .18 : 0), cy - f * .6, f * .18, f * .6);     // taquet
+    for (let i = 0; i < 3; i++) g.fillRect(bx - e.sens * (i * f * .35 + f * .2) - f * .1, cy + f * .18, f * .2, f * .1);
+    g.beginPath(); g.arc(ax, ay, f * .2, 0, 7); g.fill();
+    g.lineWidth = Math.max(1, f * .08);
+    g.beginPath(); g.arc(ax, ay, f * .48, 0, 7); g.stroke();
+
+    const x = bx - e.sens * f * .35;
+    g.textAlign = e.sens > 0 ? 'right' : 'left';
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = '#f2f8ff';
+    g.font = `bold ${f}px ${POLICE_TEXTE}`;
+    g.fillText(e.zone.nom.toUpperCase(), x, cy - f * .5);
+    g.fillStyle = couleur;
+    g.font = `${f * .62}px ${POLICE_TEXTE}`;
+    g.fillText(CATEGORIES[cases.get(cellules(e.zone)[0])][0].toUpperCase(), x, cy + f * .95);
+    g.restore();
+  }
+}
+function imageExport() {
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  const inclure = (a, b, c, d, marge) => {
+    x1 = Math.min(x1, a - marge); y1 = Math.min(y1, b - marge);
+    x2 = Math.max(x2, c + marge); y2 = Math.max(y2, d + marge);
+  };
+  for (const cle of cases.keys()) { const [x, y] = xy(cle); inclure(x, y, x + 1, y + 1, 2); }
+  for (const cle of murs) { const [x, y] = cle.split(',').map(Number); inclure(x, y, x + 1, y + 1, 2); }
+  if (cadre) inclure(cadre.x, cadre.y, cadre.x + cadre.l, cadre.y + cadre.h, 2);
+  if (x1 === Infinity) return null;
+  const poses = options.leg ? placerLegendes() : [];
+  for (const e of poses) inclure(...e.boite, .8);
+
+  const t = Math.min(64, 4096 / (x2 - x1), 4096 / (y2 - y1));
+  const img = document.createElement('canvas');
+  img.width = Math.round((x2 - x1) * t);
+  img.height = Math.round((y2 - y1) * t);
+  const g = img.getContext('2d');
+  const ox = -x1 * t, oy = -y1 * t;
+  peindreFond(g, img.width, img.height);
+  if (options.grille) peindreGrille(g, ox, oy, t, img.width, img.height);
+  peindreElements(g, ox, oy, t, img.width, img.height);
+  peindreCadre(g, ox, oy, t);
+  peindreLegendes(g, ox, oy, t, poses);
+
+  g.strokeStyle = '#00e5ff99';       // équerres aux quatre coins
   g.lineWidth = 2;
   g.beginPath();
   for (const [x, y, sx, sy] of [[10, 10, 1, 1], [img.width - 10, 10, -1, 1], [10, img.height - 10, 1, -1], [img.width - 10, img.height - 10, -1, -1]]) {
-    g.moveTo(x + sx * f * 2, y); g.lineTo(x, y); g.lineTo(x, y + sy * f * 2);
+    g.moveTo(x + sx * 40, y); g.lineTo(x, y); g.lineTo(x, y + sy * 40);
   }
   g.stroke();
   return img;
 }
-
 // La carte est rangée à l'intérieur du PNG : on peut la rouvrir sans autre fichier.
 function crc32(octets) {
   let c = -1;
@@ -768,7 +964,7 @@ function montrer(blob) {
 }
 
 async function exporter() {
-  const img = imageCarte();
+  const img = imageExport();
   if (!img) return;
   const brut = await new Promise(ok => img.toBlob(ok, 'image/png'));
   const blob = await ajouterProjet(brut);
@@ -878,17 +1074,26 @@ $('fermerNom').onclick = () => finDialogue('fermer');
 $('nom').onkeydown = e => { if (e.key === 'Enter') finDialogue('valider'); };
 
 $('legendes').onclick = () => ouvrirPanneau('LÉGENDES');
-$('exporter').onclick = () => zonesVivantes().length ? ouvrirPanneau('LÉGENDES À AFFICHER') : exporter();
+$('exporter').onclick = () => options.leg && zonesVivantes().length ? ouvrirPanneau('LÉGENDES À AFFICHER') : exporter();
 $('lancer').onclick = () => { $('panneau').classList.remove('ouvert'); exporter(); };
-$('fermerListe').onclick = () => $('panneau').classList.remove('ouvert');
+$('fermerListe').onclick = () => { $('panneau').classList.remove('ouvert'); afficher(); };
 const cocher = valeur => { zones.forEach(z => z.on = valeur); sauver(); remplirListe(); };
 $('tout').onclick = () => cocher(true);
 $('aucun').onclick = () => cocher(false);
+document.querySelectorAll('#bascules button').forEach(b => {
+  b.classList.toggle('on', options[b.dataset.b]);
+  b.onclick = () => {
+    options[b.dataset.b] = !options[b.dataset.b];
+    b.classList.toggle('on', options[b.dataset.b]);
+    try { localStorage.setItem('ma-carte-options', JSON.stringify(options)); } catch (e) {}
+    afficher();
+  };
+});
 
 $('annuler').onclick = () => {
   if (!historique.length) return;
   const s = JSON.parse(historique.pop());
-  cases = new Map(s.c); cadre = s.f; zones = s.z;
+  cases = new Map(s.c); cadre = s.f; zones = s.z; murs = new Set(s.m);
   selection.clear();
   sauver(); afficher();
 };
@@ -911,7 +1116,7 @@ $('fichier').onchange = async e => {
     return;
   }
   const avant = instantane();
-  charger({ c: p.c, f: p.f, z: p.z });
+  charger({ c: p.c, f: p.f, z: p.z, m: p.m });
   memoriser(avant); centrer(); afficher();
 };
 $('apercu').querySelector('button').onclick = () => $('apercu').classList.remove('ouvert');
