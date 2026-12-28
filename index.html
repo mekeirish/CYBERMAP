@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>CYBERMAP</title>
+<style>
+:root{--fond:#05080f;--barre:#0b111e;--case:#111a2c;--ligne:#1d2b45;--texte:#dbeafe;--neon:#00e5ff}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--fond);color:var(--texte);font:13px ui-monospace,Menlo,Consolas,monospace;user-select:none;-webkit-user-select:none;color-scheme:dark}
+body{display:flex;flex-direction:column}
+button,input{font:inherit;color:inherit}
+button{background:var(--case);border:1px solid var(--ligne);border-radius:8px;padding:8px 10px;cursor:pointer}
+button.on{border-color:var(--neon);color:var(--neon);box-shadow:0 0 10px #00e5ff66}
+button.fort{background:var(--neon);border-color:var(--neon);color:#021018;font-weight:700}
+
+header{display:flex;gap:5px;align-items:center;flex:none;background:var(--barre);border-bottom:1px solid var(--ligne);padding:calc(8px + env(safe-area-inset-top)) 8px 8px}
+header b{margin-right:auto;color:var(--neon);letter-spacing:2px;white-space:nowrap}
+header button{padding:8px 7px;font-size:12px}
+
+nav{flex:none;background:var(--barre);border-top:1px solid var(--ligne);padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+#palette{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px}
+#palette button{flex:none;display:flex;align-items:center;gap:6px;white-space:nowrap}
+#palette i{width:14px;height:14px;border-radius:3px;border:2px solid var(--c);background:color-mix(in srgb,var(--c) 45%,transparent);box-shadow:0 0 6px var(--c)}
+#outils{display:flex;gap:6px}
+#outils button{flex:1;padding:9px 2px;font-size:12px}
+
+#zone{flex:1;position:relative;min-height:0;overflow:hidden}
+canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#mode{position:absolute;left:10px;top:10px;display:none}
+#retirer{position:absolute;right:10px;bottom:10px;display:none}
+#flottant{position:absolute;display:none;gap:6px;filter:drop-shadow(0 4px 12px #000)}
+
+.voile{position:fixed;inset:0;background:#02040acc;display:none;z-index:5;padding:14px}
+.voile.ouvert{display:flex;flex-direction:column;justify-content:center;align-items:center}
+.boite{width:100%;max-width:420px;max-height:80vh;display:flex;flex-direction:column;gap:10px;background:var(--barre);border:1px solid var(--neon);border-radius:14px;padding:14px;box-shadow:0 0 24px #00e5ff33}
+.boite h2{font-size:14px;color:var(--neon);letter-spacing:1px}
+.rangee{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+#nom{width:100%;background:var(--fond);border:1px solid var(--ligne);border-radius:8px;padding:12px;font-size:16px;user-select:text;-webkit-user-select:text}
+#liste{overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.ligne{display:flex;align-items:center;gap:8px;background:var(--case);border-radius:8px;padding:6px 8px}
+.ligne input{width:20px;height:20px;accent-color:var(--neon)}
+.ligne i{width:10px;height:10px;border-radius:50%;flex:none}
+.ligne span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#apercu img{max-width:100%;max-height:70%}
+#apercu p{margin:12px;text-align:center}
+</style>
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<meta property="og:title" content="CYBERMAP">
+<meta name="twitter:title" content="CYBERMAP">
+<meta name="application-name" content="CYBERMAP">
+<meta name="apple-mobile-web-app-title" content="CYBERMAP">
+<meta name="description" content="Map">
+<meta property="og:description" content="Map">
+<meta name="twitter:description" content="Map">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="./icon.png">
+<meta property="og:image" content="https://mekeirish.github.io/CYBERMAP/icon.png">
+<meta name="twitter:image" content="https://mekeirish.github.io/CYBERMAP/icon.png">
+<meta name="twitter:card" content="summary">
+<meta property="og:url" content="https://mekeirish.github.io/CYBERMAP/">
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#00ceff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="./icon.png">
+<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1320x2868.png">
+<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1206x2622.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1290x2796.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1179x2556.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1284x2778.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1170x2532.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1242x2688.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash-828x1792.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1125x2436.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1242x2208.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash-750x1334.png">
+<link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash-640x1136.png">
+</head>
+<body>
+<header>
+  <b>CARTE</b>
+  <button id="annuler">Annuler</button>
+  <button id="ouvrir">Ouvrir</button>
+  <button id="legendes">Légendes</button>
+  <button id="exporter">Export</button>
+</header>
+
+<div id="zone">
+  <canvas id="c"></canvas>
+  <button id="mode">Sélection : ensemble</button>
+  <div id="flottant">
+    <button id="enregistrer" class="fort">Enregistrer</button>
+    <button id="vider">✕</button>
+  </div>
+  <button id="retirer">Retirer le cadre</button>
+</div>
+
+<nav>
+  <div id="palette"></div>
+  <div id="outils">
+    <button data-o="gomme">Gomme</button>
+    <button data-o="main">Déplacer</button>
+    <button data-o="select">Sélection</button>
+    <button data-o="cadre">Cadre</button>
+  </div>
+</nav>
+
+<input type="file" id="fichier" accept="image/png" hidden>
+
+<div class="voile" id="dialogue">
+  <div class="boite">
+    <h2>NOM DE LA LÉGENDE</h2>
+    <input id="nom" maxlength="32" placeholder="Ex : Cité universitaire" autocomplete="off">
+    <div class="rangee">
+      <button id="supprimer">Supprimer</button>
+      <button id="fermerNom">Annuler</button>
+      <button id="valider" class="fort">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<div class="voile" id="panneau">
+  <div class="boite">
+    <h2 id="titrePanneau">LÉGENDES</h2>
+    <div id="liste"></div>
+    <div class="rangee">
+      <button id="tout">Tout</button>
+      <button id="aucun">Aucun</button>
+      <button id="fermerListe">Fermer</button>
+      <button id="lancer" class="fort">Exporter PNG</button>
+    </div>
+  </div>
+</div>
+
+<div class="voile" id="apercu">
+  <img alt="Carte exportée">
+  <p>Appui long sur l'image pour l'enregistrer.</p>
+  <button>Fermer</button>
+</div>
+
+<script>
+/* ---------- Catégories (ajouter une ligne = une nouvelle couleur) ---------- */
+const CATEGORIES = {
+  b:      ['Bâtiment',     '#4d9fff'],
+  r:      ['Route',        '#8a9bb8'],
+  v:      ['Espace vert',  '#2ee66b'],
+  fac:    ['Faculté',      '#a46bff'],
+  cite:   ['Cité U',       '#00e5ff'],
+  foyer:  ['Foyer',        '#ffd23f'],
+  resto:  ['Restaurant',   '#ff7a1a'],
+  cafe:   ['Café',         '#c8915a'],
+  tv:     ['Salle TV',     '#ff3df2'],
+  police: ['Police',       '#ff2d55'],
+  biblio: ['Bibliothèque', '#eef4ff'],
+  shop:   ['Commerce',     '#7d6bff'],
+  sante:  ['Santé',        '#ff9fb0'],
+  sport:  ['Sport',        '#c6ff2e'],
+  mosq:   ['Mosquée',      '#17b890']
+};
+const FOND = '#05080f';
+const NEON = '#00e5ff';
+const POLICE_TEXTE = 'ui-monospace, Menlo, Consolas, monospace';
+
+/* ---------- Données ---------- */
+const CLE = 'ma-carte';
+const $ = id => document.getElementById(id);
+let cases = new Map();               // "x,y" -> catégorie
+let cadre = null;                    // {x, y, l, h} en carreaux
+let zones = [];                      // légendes : {nom, cases:[...], on}
+let numero = 1;
+let vue = { x: 0, y: 0, t: 32 };
+let historique = [];
+let outil = 'b';
+let selection = new Set();
+let parBloc = false;
+
+const contenu = () => ({ c: [...cases], f: cadre, z: zones });
+const instantane = () => JSON.stringify(contenu());
+const projet = () => ({ ...contenu(), n: numero, vue });
+const xy = cle => cle.split(',').map(Number);
+const cellules = zone => zone.cases.filter(k => cases.has(k));
+const zonesVivantes = () => zones.filter(z => cellules(z).length);
+const couleurZone = z => CATEGORIES[cases.get(cellules(z)[0])][1];
+
+function charger(p) {
+  cases = new Map(p.c.filter(([, type]) => CATEGORIES[type]));
+  cadre = p.f || null;
+  zones = p.z || [];
+  numero = p.n || numero;
+  if (p.vue) vue = p.vue;
+  selection.clear();
+}
+function sauver() {
+  try { localStorage.setItem(CLE, JSON.stringify(projet())); } catch (e) {}
+}
+function memoriser(avant) {
+  if (avant === instantane()) return;
+  historique.push(avant);
+  if (historique.length > 100) historique.shift();
+  sauver();
+}
+
+/* ---------- Dessin cyber (écran et PNG) ---------- */
+const canvas = $('c');
+const ctx = canvas.getContext('2d');
+
+function peindreGrille(g, ox, oy, t, l, h) {
+  const pas = t < 10 ? t * 5 : t;
+  g.lineWidth = 1;
+  g.strokeStyle = '#00e5ff17';
+  g.beginPath();
+  for (let x = ((ox % pas) + pas) % pas; x < l; x += pas) { g.moveTo(Math.round(x) + .5, 0); g.lineTo(Math.round(x) + .5, h); }
+  for (let y = ((oy % pas) + pas) % pas; y < h; y += pas) { g.moveTo(0, Math.round(y) + .5); g.lineTo(l, Math.round(y) + .5); }
+  g.stroke();
+}
+
+function peindreCases(g, ox, oy, t, l, h) {
+  const contours = {};               // un tracé par catégorie (plus rapide)
+  const routes = new Path2D();
+  for (const [cle, type] of cases) {
+    const [x, y] = xy(cle);
+    const x1 = ox + x * t, y1 = oy + y * t;
+    if (x1 > l || y1 > h || x1 + t < 0 || y1 + t < 0) continue;
+    g.fillStyle = CATEGORIES[type][1] + (type === 'r' ? '2e' : '45');
+    g.fillRect(x1, y1, t + .4, t + .4);
+    const p = contours[type] || (contours[type] = new Path2D());
+    const bord = (dx, dy, ax, ay, bx, by) => {
+      if (cases.get(`${x + dx},${y + dy}`) !== type) { p.moveTo(ax, ay); p.lineTo(bx, by); }
+    };
+    bord(0, -1, x1, y1, x1 + t, y1);
+    bord(0, 1, x1, y1 + t, x1 + t, y1 + t);
+    bord(-1, 0, x1, y1, x1, y1 + t);
+    bord(1, 0, x1 + t, y1, x1 + t, y1 + t);
+    if (type === 'r') {              // ligne centrale lumineuse
+      const cx = x1 + t / 2, cy = y1 + t / 2;
+      if (cases.get(`${x + 1},${y}`) === 'r') { routes.moveTo(cx, cy); routes.lineTo(cx + t, cy); }
+      if (cases.get(`${x},${y + 1}`) === 'r') { routes.moveTo(cx, cy); routes.lineTo(cx, cy + t); }
+    }
+  }
+  g.save();
+  g.lineCap = 'round';
+  for (const [type, p] of Object.entries(contours)) {
+    g.strokeStyle = g.shadowColor = CATEGORIES[type][1];
+    g.lineWidth = Math.max(1, t / 14);
+    g.shadowBlur = t / 3;
+    g.stroke(p);
+  }
+  g.strokeStyle = '#cfe6ff99';
+  g.lineWidth = Math.max(.5, t / 20);
+  g.setLineDash([t / 4, t / 4]);
+  g.stroke(routes);
+  g.restore();
+}
+
+function peindreCadre(g, ox, oy, t) {
+  if (!cadre) return;
+  const x1 = ox + cadre.x * t, y1 = oy + cadre.y * t;
+  const x2 = x1 + cadre.l * t, y2 = y1 + cadre.h * t;
+  const bras = Math.min(t * .8, (x2 - x1) / 3, (y2 - y1) / 3);
+  g.save();
+  g.strokeStyle = g.shadowColor = NEON;
+  g.shadowBlur = t / 3;
+  g.lineWidth = Math.max(1.5, t / 10);
+  g.lineCap = 'round';
+  g.beginPath();
+  for (const [x, y, sx, sy] of [[x1, y1, 1, 1], [x2, y1, -1, 1], [x1, y2, 1, -1], [x2, y2, -1, -1]]) {
+    g.moveTo(x + sx * bras, y); g.lineTo(x, y); g.lineTo(x, y + sy * bras);
+  }
+  g.stroke();
+  g.restore();
+}
+
+function peindreSelection() {
+  ctx.save();
+  ctx.fillStyle = '#ffffff55';
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1.5;
+  for (const cle of selection) {
+    const [x, y] = xy(cle);
+    const x1 = vue.x + x * vue.t, y1 = vue.y + y * vue.t;
+    ctx.fillRect(x1, y1, vue.t, vue.t);
+    ctx.strokeRect(x1 + 2, y1 + 2, vue.t - 4, vue.t - 4);
+  }
+  ctx.restore();
+}
+
+function placerBoutons() {
+  const barre = $('flottant');
+  const visible = outil === 'select' && selection.size > 0;
+  barre.style.display = visible ? 'flex' : 'none';
+  $('mode').style.display = outil === 'select' ? 'block' : 'none';
+  $('retirer').style.display = outil === 'cadre' && cadre ? 'block' : 'none';
+  if (!visible) return;
+  const zone = zoneSelectionnee();
+  $('enregistrer').textContent = zone ? `✎ ${zone.nom}` : 'Enregistrer';
+  const pts = [...selection].map(xy);
+  const gauche = Math.min(...pts.map(p => p[0])), droite = Math.max(...pts.map(p => p[0])) + 1;
+  const haut = Math.min(...pts.map(p => p[1])), bas = Math.max(...pts.map(p => p[1])) + 1;
+  const l = canvas.clientWidth, h = canvas.clientHeight;
+  let x = vue.x + (gauche + droite) / 2 * vue.t - barre.offsetWidth / 2;
+  let y = vue.y + haut * vue.t - barre.offsetHeight - 10;
+  if (y < 54) y = vue.y + bas * vue.t + 10;
+  barre.style.left = Math.max(8, Math.min(l - barre.offsetWidth - 8, x)) + 'px';
+  barre.style.top = Math.max(54, Math.min(h - barre.offsetHeight - 8, y)) + 'px';
+}
+
+function afficher() {
+  const l = canvas.clientWidth, h = canvas.clientHeight, r = devicePixelRatio || 1;
+  if (canvas.width !== Math.round(l * r) || canvas.height !== Math.round(h * r)) {
+    canvas.width = Math.round(l * r);
+    canvas.height = Math.round(h * r);
+  }
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  ctx.fillStyle = FOND;
+  ctx.fillRect(0, 0, l, h);
+  peindreGrille(ctx, vue.x, vue.y, vue.t, l, h);
+  peindreCases(ctx, vue.x, vue.y, vue.t, l, h);
+  peindreSelection();
+  peindreCadre(ctx, vue.x, vue.y, vue.t);
+  placerBoutons();
+}
+
+/* ---------- Sélection intelligente ---------- */
+function ensemble(depart) {          // tous les blocs collés de même catégorie
+  const type = cases.get(depart);
+  const vus = new Set([depart]);
+  for (const cle of vus) {           // le Set grandit pendant le parcours
+    const [x, y] = xy(cle);
+    for (const voisin of [`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`])
+      if (cases.get(voisin) === type) vus.add(voisin);
+  }
+  return [...vus];
+}
+function choisir(c, ajouter) {
+  const cle = `${c.x},${c.y}`;
+  if (!cases.has(cle)) return;
+  for (const k of parBloc ? [cle] : ensemble(cle)) ajouter ? selection.add(k) : selection.delete(k);
+}
+function zoneSelectionnee() {        // la sélection correspond-elle à une légende ?
+  return zones.find(z => {
+    const c = cellules(z);
+    return c.length === selection.size && c.every(k => selection.has(k));
+  });
+}
+
+/* ---------- Gestes ---------- */
+const doigts = new Map();
+let geste = null;
+
+const position = e => {
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+};
+const carreau = p => ({ x: Math.floor((p.x - vue.x) / vue.t), y: Math.floor((p.y - vue.y) / vue.t) });
+
+function poser(c) {
+  if (outil === 'gomme') cases.delete(`${c.x},${c.y}`);
+  else cases.set(`${c.x},${c.y}`, outil);
+}
+function parcourir(a, b, action) {   // tous les carreaux entre deux points
+  const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), 1);
+  for (let i = 0; i <= n; i++)
+    action({ x: Math.round(a.x + (b.x - a.x) * i / n), y: Math.round(a.y + (b.y - a.y) * i / n) });
+}
+const rectangle = (a, b) => ({
+  x: Math.min(a.x, b.x), y: Math.min(a.y, b.y),
+  l: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1
+});
+
+function debutCadre(p) {
+  const c = carreau(p);
+  if (cadre) {
+    const x1 = vue.x + cadre.x * vue.t, y1 = vue.y + cadre.y * vue.t;
+    const x2 = x1 + cadre.l * vue.t, y2 = y1 + cadre.h * vue.t;
+    const d = cadre.x + cadre.l - 1, b = cadre.y + cadre.h - 1;
+    for (const [x, y, fx, fy] of [[x1, y1, d, b], [x2, y1, cadre.x, b], [x1, y2, d, cadre.y], [x2, y2, cadre.x, cadre.y]])
+      if (Math.hypot(p.x - x, p.y - y) < 28) return { mode: 'taille', fixe: { x: fx, y: fy } };
+    if (p.x > x1 && p.x < x2 && p.y > y1 && p.y < y2)
+      return { mode: 'bouger', dx: c.x - cadre.x, dy: c.y - cadre.y };
+  }
+  cadre = { x: c.x, y: c.y, l: 1, h: 1 };
+  return { mode: 'taille', fixe: c };
+}
+
+const milieu = () => {
+  const [a, b] = [...doigts.values()];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+};
+
+function zoomer(centre, facteur) {
+  const t = Math.min(120, Math.max(4, vue.t * facteur));
+  vue.x = centre.x - (centre.x - vue.x) * t / vue.t;
+  vue.y = centre.y - (centre.y - vue.y) * t / vue.t;
+  vue.t = t;
+}
+
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  const p = position(e);
+  doigts.set(e.pointerId, p);
+  if (doigts.size === 2) {           // deux doigts : déplacer et zoomer
+    if (geste && geste.avant) {      // annule ce que le premier doigt a commencé
+      const s = JSON.parse(geste.avant);
+      cases = new Map(s.c); cadre = s.f;
+      selection = geste.selectionAvant;
+    }
+    geste = { mode: 'pince', m: milieu() };
+  } else if (doigts.size === 1) {
+    const commun = { avant: instantane(), selectionAvant: new Set(selection) };
+    const c = carreau(p);
+    if (outil === 'main' || e.button === 1) geste = { mode: 'main', p };
+    else if (outil === 'cadre') geste = { ...debutCadre(p), ...commun };
+    else if (outil === 'select') {
+      const cle = `${c.x},${c.y}`;
+      if (!cases.has(cle)) selection.clear();
+      const ajouter = !selection.has(cle);
+      choisir(c, ajouter);
+      geste = { mode: 'choisir', c, ajouter, ...commun };
+    } else { poser(c); geste = { mode: 'peindre', c, ...commun }; }
+  }
+  afficher();
+});
+
+canvas.addEventListener('pointermove', e => {
+  if (!doigts.has(e.pointerId)) return;
+  const p = position(e);
+  doigts.set(e.pointerId, p);
+  if (!geste) return;
+  const c = carreau(p);
+  if (geste.mode === 'pince' && doigts.size >= 2) {
+    const m = milieu();
+    vue.x += m.x - geste.m.x;
+    vue.y += m.y - geste.m.y;
+    zoomer(m, m.d / geste.m.d);
+    geste.m = m;
+  } else if (geste.mode === 'main') {
+    vue.x += p.x - geste.p.x;
+    vue.y += p.y - geste.p.y;
+    geste.p = p;
+  } else if (geste.mode === 'peindre') {
+    parcourir(geste.c, c, poser);
+    geste.c = c;
+  } else if (geste.mode === 'choisir') {
+    parcourir(geste.c, c, k => choisir(k, geste.ajouter));
+    geste.c = c;
+  } else if (geste.mode === 'taille') {
+    cadre = rectangle(geste.fixe, c);
+  } else if (geste.mode === 'bouger') {
+    cadre.x = c.x - geste.dx;
+    cadre.y = c.y - geste.dy;
+  }
+  afficher();
+});
+
+function fin(e) {
+  if (!doigts.delete(e.pointerId)) return;
+  if (doigts.size === 0) {
+    if (geste && geste.avant) memoriser(geste.avant);
+    geste = null;
+    sauver();
+  } else if (geste && geste.mode === 'pince' && doigts.size >= 2) {
+    geste.m = milieu();
+  }
+  afficher();
+}
+canvas.addEventListener('pointerup', fin);
+canvas.addEventListener('pointercancel', fin);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoomer(position(e), e.deltaY < 0 ? 1.15 : .87);
+  afficher();
+}, { passive: false });
+
+/* ---------- PNG avec légendes reliées ---------- */
+function boiteCyber(g, x, y, l, h, couleur) {
+  const c = h / 4;
+  g.save();
+  g.beginPath();
+  g.moveTo(x + c, y); g.lineTo(x + l, y); g.lineTo(x + l, y + h - c);
+  g.lineTo(x + l - c, y + h); g.lineTo(x, y + h); g.lineTo(x, y + c);
+  g.closePath();
+  g.fillStyle = '#0b111ef2';
+  g.fill();
+  g.strokeStyle = g.shadowColor = couleur;
+  g.shadowBlur = 10;
+  g.lineWidth = 2;
+  g.stroke();
+  g.restore();
+}
+
+function ancre(zone) {               // le bloc le plus proche du centre de la zone
+  const pts = cellules(zone).map(xy);
+  const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  pts.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my));
+  return { x: pts[0][0] + .5, y: pts[0][1] + .5 };
+}
+
+function imageCarte() {
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  const inclure = (x, y, l, h) => {
+    x1 = Math.min(x1, x); y1 = Math.min(y1, y);
+    x2 = Math.max(x2, x + l); y2 = Math.max(y2, y + h);
+  };
+  for (const cle of cases.keys()) inclure(...xy(cle), 1, 1);
+  if (cadre) inclure(cadre.x, cadre.y, cadre.l, cadre.h);
+  if (x1 === Infinity) return null;
+  x1 -= 2; y1 -= 2; x2 += 2; y2 += 2;
+
+  const img = document.createElement('canvas');
+  const g = img.getContext('2d');
+  const choisies = zonesVivantes().filter(z => z.on).map(z => ({ zone: z, a: ancre(z) }));
+
+  // taille du texte et largeur des colonnes de légendes
+  const f = Math.round(Math.max(14, Math.min(24, (x2 - x1) * 40 / 55)));
+  const hBoite = f * 3, espace = f * .8;
+  let lBoite = 0;
+  for (const e of choisies) {
+    g.font = `bold ${f}px ${POLICE_TEXTE}`;
+    lBoite = Math.max(lBoite, g.measureText(e.zone.nom.toUpperCase()).width + f * 2, f * 10);
+  }
+  const colonne = choisies.length ? lBoite + f * 4 : 0;
+
+  // répartition moitié à gauche, moitié à droite, selon la position
+  choisies.sort((a, b) => a.a.x - b.a.x);
+  const moitie = Math.ceil(choisies.length / 2);
+  const cotes = [choisies.slice(0, moitie), choisies.slice(moitie)];
+
+  const t = Math.min(40, (4096 - 2 * colonne) / (x2 - x1), 4096 / (y2 - y1));
+  const lCarte = (x2 - x1) * t, hCarte = (y2 - y1) * t;
+  const hLegendes = cotes[0].length * (hBoite + espace) + espace;
+  img.width = Math.round(lCarte + 2 * colonne);
+  img.height = Math.round(Math.max(hCarte, hLegendes));
+  const ox = colonne - x1 * t;
+  const oy = (img.height - hCarte) / 2 - y1 * t;
+
+  g.fillStyle = FOND;
+  g.fillRect(0, 0, img.width, img.height);
+  peindreGrille(g, ox, oy, t, img.width, img.height);
+  peindreCases(g, ox, oy, t, img.width, img.height);
+  peindreCadre(g, ox, oy, t);
+
+  cotes.forEach((liste, cote) => {
+    liste.sort((a, b) => a.a.y - b.a.y);
+    // chaque étiquette à la hauteur de son lieu, sans chevauchement
+    let libre = espace;
+    for (const e of liste) {
+      e.y = Math.max(libre, oy + e.a.y * t - hBoite / 2);
+      libre = e.y + hBoite + espace;
+    }
+    let limite = img.height - espace;
+    for (const e of [...liste].reverse()) {
+      e.y = Math.min(e.y, limite - hBoite);
+      limite = e.y - espace;
+    }
+    for (const e of liste) {
+      const couleur = couleurZone(e.zone);
+      const x = cote ? img.width - lBoite - f : f;
+      const depart = cote ? x : x + lBoite;
+      const coude = cote ? depart - f * 2 : depart + f * 2;
+      const ax = ox + e.a.x * t, ay = oy + e.a.y * t, milieuY = e.y + hBoite / 2;
+
+      g.save();
+      g.strokeStyle = g.fillStyle = g.shadowColor = couleur;
+      g.shadowBlur = 8;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(ax, ay); g.lineTo(coude, milieuY); g.lineTo(depart, milieuY);
+      g.stroke();
+      g.beginPath(); g.arc(ax, ay, Math.max(3, f / 5), 0, 7); g.fill();
+      g.beginPath(); g.arc(ax, ay, Math.max(6, f / 2.2), 0, 7); g.stroke();
+      g.restore();
+
+      boiteCyber(g, x, e.y, lBoite, hBoite, couleur);
+      g.textBaseline = 'middle';
+      g.textAlign = 'left';
+      g.fillStyle = '#f2f8ff';
+      g.font = `bold ${f}px ${POLICE_TEXTE}`;
+      g.fillText(e.zone.nom.toUpperCase(), x + f, e.y + hBoite * .36);
+      g.fillStyle = couleur;
+      g.font = `${Math.round(f * .7)}px ${POLICE_TEXTE}`;
+      g.fillText(CATEGORIES[cases.get(cellules(e.zone)[0])][0], x + f, e.y + hBoite * .72);
+    }
+  });
+  return img;
+}
+
+// La carte est rangée à l'intérieur du PNG : on peut la rouvrir sans autre fichier.
+function crc32(octets) {
+  let c = -1;
+  for (const o of octets) {
+    c ^= o;
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1));
+  }
+  return (c ^ -1) >>> 0;
+}
+
+async function ajouterProjet(blob) {
+  const png = new Uint8Array(await blob.arrayBuffer());
+  const texte = new TextEncoder().encode('tEXtcarte\0' + instantane());
+  const morceau = new Uint8Array(texte.length + 8);
+  const octets = new DataView(morceau.buffer);
+  octets.setUint32(0, texte.length - 4);
+  morceau.set(texte, 4);
+  octets.setUint32(texte.length + 4, crc32(texte));
+  return new Blob([png.slice(0, -12), morceau, png.slice(-12)], { type: 'image/png' });
+}
+
+async function lireProjet(fichier) {
+  const octets = new Uint8Array(await fichier.arrayBuffer());
+  const v = new DataView(octets.buffer);
+  const texte = new TextDecoder();
+  for (let i = 8; i + 12 <= octets.length; i += 12 + v.getUint32(i)) {
+    const bloc = texte.decode(octets.subarray(i + 4, i + 8 + v.getUint32(i)));
+    if (bloc.startsWith('tEXtcarte\0')) return JSON.parse(bloc.slice(10));
+  }
+  return null;
+}
+
+function montrer(blob) {
+  const lecteur = new FileReader();
+  lecteur.onload = () => {
+    $('apercu').querySelector('img').src = lecteur.result;
+    $('apercu').classList.add('ouvert');
+  };
+  lecteur.readAsDataURL(blob);
+}
+
+async function exporter() {
+  const img = imageCarte();
+  if (!img) return;
+  const brut = await new Promise(ok => img.toBlob(ok, 'image/png'));
+  const blob = await ajouterProjet(brut);
+  const nom = `carte-${numero}.png`;
+  if (window.claude?.use) {          // test dans la page Claude
+    const dl = await window.claude.use('downloads');
+    if (!dl) return montrer(blob);
+    try { await dl.save({ filename: nom, data: blob }); } catch (e) { return montrer(blob); }
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = nom;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  numero++;
+  sauver();
+}
+
+/* ---------- Légendes : enregistrement et liste ---------- */
+let enEdition = null;                // légende en cours de modification
+
+function ouvrirNom(zone) {
+  enEdition = zone || null;
+  $('nom').value = zone ? zone.nom : '';
+  $('supprimer').style.display = zone ? 'block' : 'none';
+  $('dialogue').classList.add('ouvert');
+  $('nom').focus();
+}
+
+function finDialogue(action) {
+  const avant = instantane();
+  const nom = $('nom').value.trim();
+  if (action === 'valider') {
+    if (!nom) return $('nom').focus();
+    if (enEdition) enEdition.nom = nom;
+    else zones.push({ nom, cases: [...selection], on: true });
+    selection.clear();
+  }
+  if (action === 'supprimer') {
+    zones = zones.filter(z => z !== enEdition);
+    selection.clear();
+  }
+  $('dialogue').classList.remove('ouvert');
+  $('nom').blur();
+  memoriser(avant);
+  afficher();
+  if ($('panneau').classList.contains('ouvert')) remplirListe();
+}
+
+function remplirListe() {
+  const liste = $('liste');
+  liste.textContent = '';
+  const vivantes = zonesVivantes();
+  if (!vivantes.length) liste.textContent = 'Aucune légende. Utilise « Sélection » puis « Enregistrer ».';
+  for (const zone of vivantes) {
+    const ligne = document.createElement('div');
+    ligne.className = 'ligne';
+    const coche = document.createElement('input');
+    coche.type = 'checkbox';
+    coche.checked = zone.on;
+    coche.onchange = () => { zone.on = coche.checked; sauver(); };
+    const point = document.createElement('i');
+    point.style.background = couleurZone(zone);
+    const nom = document.createElement('span');
+    nom.textContent = zone.nom;
+    const modifier = document.createElement('button');
+    modifier.textContent = '✎';
+    modifier.onclick = () => ouvrirNom(zone);
+    ligne.append(coche, point, nom, modifier);
+    liste.append(ligne);
+  }
+}
+
+function ouvrirPanneau(titre) {
+  $('titrePanneau').textContent = titre;
+  remplirListe();
+  $('panneau').classList.add('ouvert');
+}
+
+/* ---------- Boutons ---------- */
+for (const [id, [nom, couleur]] of Object.entries(CATEGORIES)) {
+  const b = document.createElement('button');
+  b.dataset.o = id;
+  b.style.setProperty('--c', couleur);
+  b.append(document.createElement('i'), nom);
+  $('palette').append(b);
+}
+
+function choisirOutil(nom) {
+  outil = nom;
+  if (outil !== 'select') selection.clear();
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.o === outil));
+  afficher();
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => choisirOutil(b.dataset.o));
+
+$('mode').onclick = () => {
+  parBloc = !parBloc;
+  $('mode').textContent = parBloc ? 'Sélection : bloc par bloc' : 'Sélection : ensemble';
+};
+$('enregistrer').onclick = () => ouvrirNom(zoneSelectionnee());
+$('vider').onclick = () => { selection.clear(); afficher(); };
+$('valider').onclick = () => finDialogue('valider');
+$('supprimer').onclick = () => finDialogue('supprimer');
+$('fermerNom').onclick = () => finDialogue('fermer');
+$('nom').onkeydown = e => { if (e.key === 'Enter') finDialogue('valider'); };
+
+$('legendes').onclick = () => ouvrirPanneau('LÉGENDES');
+$('exporter').onclick = () => zonesVivantes().length ? ouvrirPanneau('LÉGENDES À AFFICHER') : exporter();
+$('lancer').onclick = () => { $('panneau').classList.remove('ouvert'); exporter(); };
+$('fermerListe').onclick = () => $('panneau').classList.remove('ouvert');
+const cocher = valeur => { zones.forEach(z => z.on = valeur); sauver(); remplirListe(); };
+$('tout').onclick = () => cocher(true);
+$('aucun').onclick = () => cocher(false);
+
+$('annuler').onclick = () => {
+  if (!historique.length) return;
+  const s = JSON.parse(historique.pop());
+  cases = new Map(s.c); cadre = s.f; zones = s.z;
+  selection.clear();
+  sauver(); afficher();
+};
+$('retirer').onclick = () => {
+  const avant = instantane();
+  cadre = null;
+  memoriser(avant); afficher();
+};
+
+$('ouvrir').onclick = () => $('fichier').click();
+$('fichier').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  const p = await lireProjet(f).catch(() => null);
+  const titre = document.querySelector('header b');
+  if (!p) {
+    titre.textContent = 'PNG ?';
+    setTimeout(() => titre.textContent = 'CARTE', 2500);
+    return;
+  }
+  const avant = instantane();
+  charger({ c: p.c, f: p.f, z: p.z });
+  memoriser(avant); centrer(); afficher();
+};
+$('apercu').querySelector('button').onclick = () => $('apercu').classList.remove('ouvert');
+
+/* ---------- Démarrage ---------- */
+function centrer() {
+  const points = [...cases.keys()].map(xy);
+  if (!points.length) return;
+  const moyenne = i => points.reduce((s, p) => s + p[i], 0) / points.length;
+  vue.x = canvas.clientWidth / 2 - moyenne(0) * vue.t;
+  vue.y = canvas.clientHeight / 2 - moyenne(1) * vue.t;
+}
+try {
+  const p = JSON.parse(localStorage.getItem(CLE));
+  if (p) charger(p);
+} catch (e) {}
+choisirOutil('b');
+new ResizeObserver(afficher).observe(canvas);
+</script>
+<!-- mastercode:modules:start -->
+<script>
+if ('serviceWorker' in navigator) {
+window.addEventListener('load',()=>{
+navigator.serviceWorker.register('./sw.js').catch(err=>console.error(err));
+});
+}
+</script>
+
+<style id="mastercode-native-style">
+html{
+  touch-action:manipulation;
+  overscroll-behavior:none;
+}
+body{
+  overscroll-behavior:none;
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
+}
+input,textarea,[contenteditable="true"]{
+  -webkit-user-select:text;
+  user-select:text;
+}
+</style>
+<script>
+(function(){
+  document.addEventListener('gesturestart', function(e){ e.preventDefault(); }, { passive:false });
+  document.addEventListener('contextmenu', function(e){
+    var t = e.target;
+    if(t && t.closest && t.closest('input,textarea,[contenteditable="true"]')) return;
+    e.preventDefault();
+  });
+})();
+</script>
+    
+
+<script>
+(function(){
+  if(!('wakeLock' in navigator)) return;
+  var lock = null;
+  async function acquire(){
+    try{
+      lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', function(){ lock = null; });
+    }catch(e){}
+  }
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible' && !lock) acquire();
+  });
+  document.addEventListener('pointerdown', function(){ if(!lock) acquire(); }, { once:true });
+  acquire();
+})();
+</script>
+    
+
+<style id="mastercode-update-style">
+#mastercode-update{
+  position:fixed;
+  top:calc(44px + env(safe-area-inset-top, 0px));
+  left:50%;
+  transform:translate(-50%,-300%);
+  z-index:2147483100;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  max-width:calc(100% - 24px);
+  padding:7px 8px 7px 14px;
+  border-radius:999px;
+  background:rgba(17,19,25,.96);
+  border:1px solid rgba(232,184,76,.4);
+  box-shadow:0 8px 28px rgba(0,0,0,.4);
+  color:#f3d58f;
+  font:600 11px/1.2 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  transition:transform .3s ease;
+}
+#mastercode-update.show{
+  transform:translate(-50%,0);
+}
+#mastercode-update button{
+  border:0;
+  border-radius:999px;
+  padding:7px 12px;
+  background:linear-gradient(135deg,#f5d88f,#e8b84c);
+  color:#17130a;
+  font:800 10px/1 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  letter-spacing:.05em;
+  cursor:pointer;
+}
+</style>
+<div id="mastercode-update">
+  <span>Nouvelle version disponible</span>
+  <button type="button" id="mastercode-update-btn">RECHARGER</button>
+</div>
+<script>
+(function(){
+  var el = document.getElementById('mastercode-update');
+  var btn = document.getElementById('mastercode-update-btn');
+  if(!el || !btn) return;
+  function beep(notes){
+    try{
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return;
+      var ctx = window.__mcAudio || (window.__mcAudio = new AC());
+      if(ctx.state === 'suspended') ctx.resume().catch(function(){});
+      var t0 = ctx.currentTime + .01;
+      notes.forEach(function(freq, i){
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        var t = t0 + i * .12;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(.08, t + .015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + .3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + .32);
+      });
+    }catch(e){}
+  }
+  document.addEventListener('pointerdown', function(){
+    try{
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return;
+      var ctx = window.__mcAudio || (window.__mcAudio = new AC());
+      if(ctx.state === 'suspended') ctx.resume().catch(function(){});
+    }catch(e){}
+  }, { once:true });
+  /* Compare la date de la page ouverte à celle du site : marche après FORGER, INJECTER ou un envoi par Hubcode */
+  var opened = Date.parse(document.lastModified);
+  var shown = false;
+  function check(){
+    if(shown || !navigator.onLine) return;
+    fetch('./index.html', { method:'HEAD', cache:'no-store' }).then(function(r){
+      var online = r.ok ? Date.parse(r.headers.get('last-modified') || '') : 0;
+      if(shown || !online || online <= opened + 1000) return;
+      shown = true;
+      el.classList.add('show');
+      beep([523.25, 783.99]);
+    }).catch(function(){});
+  }
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible') check();
+  });
+  setInterval(function(){
+    if(document.visibilityState === 'visible') check();
+  }, 300000);
+  setTimeout(check, 3000);
+  btn.addEventListener('click', function(){ location.reload(); });
+})();
+</script>
+    
+
+<script>
+(function(){
+  if(!navigator.vibrate) return;
+  document.addEventListener('click', function(e){
+    var t = e.target && e.target.closest ? e.target.closest('button,[role="button"],a,input[type="button"],input[type="submit"]') : null;
+    if(t) navigator.vibrate(8);
+  }, true);
+})();
+</script>
+    
+
+<script>
+(function(){
+  var DARK = '#00ceff';
+  var LIGHT = '#ffffff';
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  function apply(){
+    var tag = document.querySelector('meta[name="theme-color"]');
+    if(!tag){
+      tag = document.createElement('meta');
+      tag.setAttribute('name', 'theme-color');
+      document.head.appendChild(tag);
+    }
+    tag.setAttribute('content', mq.matches ? DARK : LIGHT);
+  }
+  apply();
+  if(mq.addEventListener) mq.addEventListener('change', apply);
+})();
+</script>
+    
+
+<style id="mastercode-install-style">
+#mastercode-install{
+  position:fixed;
+  left:16px;
+  right:16px;
+  bottom:calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index:2147483000;
+  width:auto;
+  max-width:460px;
+  margin:0 auto;
+  font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+#mastercode-install[hidden],
+#mastercode-install-panel[hidden]{
+  display:none!important;
+}
+#mastercode-install-button{
+  width:100%;
+  min-height:54px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:11px;
+  padding:13px 20px;
+  border:1px solid rgba(255,224,155,.5);
+  border-radius:17px;
+  color:#17130a;
+  background:linear-gradient(135deg,#f5d88f 0%,#e8b84c 48%,#d6a23a 100%);
+  box-shadow:0 9px 30px rgba(0,0,0,.3),0 0 24px rgba(232,184,76,.16);
+  font-size:13px;
+  font-weight:850;
+  letter-spacing:.045em;
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  transition:transform .15s ease,filter .15s ease;
+}
+#mastercode-install-button:active{
+  transform:scale(.98);
+  filter:brightness(.95);
+}
+#mastercode-install-button svg{
+  width:21px;
+  height:21px;
+  flex-shrink:0;
+}
+#mastercode-install-panel{
+  margin-bottom:10px;
+  padding:17px;
+  color:#f8fafc;
+  background:rgba(17,19,25,.97);
+  border:1px solid rgba(232,184,76,.3);
+  border-radius:18px;
+  box-shadow:0 14px 45px rgba(0,0,0,.48);
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+}
+#mastercode-install-panel .mc-install-title{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-bottom:12px;
+  color:#f3d58f;
+  font-size:14px;
+  font-weight:850;
+}
+#mastercode-install-panel .mc-install-close{
+  width:30px;
+  height:30px;
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:9px;
+  color:#cbd5e1;
+  background:rgba(255,255,255,.06);
+  font-size:19px;
+  cursor:pointer;
+}
+#mastercode-install-panel .mc-install-step{
+  display:flex;
+  align-items:flex-start;
+  gap:11px;
+  margin-top:12px;
+  color:#cbd5e1;
+  font-size:12px;
+  line-height:1.55;
+}
+#mastercode-install-panel .mc-install-number{
+  width:25px;
+  height:25px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-shrink:0;
+  border-radius:8px;
+  color:#e8b84c;
+  background:rgba(232,184,76,.12);
+  font-size:11px;
+  font-weight:900;
+}
+#mastercode-install-panel strong{
+  color:#fff;
+}
+#mastercode-install-panel .mc-install-note{
+  margin-top:13px;
+  padding-top:11px;
+  border-top:1px solid rgba(255,255,255,.08);
+  color:#94a3b8;
+  font-size:10px;
+  line-height:1.5;
+}
+@media(min-width:700px){
+  #mastercode-install{
+    bottom:24px;
+  }
+}
+</style>
+
+<div id="mastercode-install" hidden>
+  <div id="mastercode-install-panel" hidden>
+    <div class="mc-install-title">
+      <span>Installer sur votre téléphone</span>
+      <button type="button" class="mc-install-close" id="mastercode-install-close" aria-label="Fermer">×</button>
+    </div>
+    <div class="mc-install-step">
+      <span class="mc-install-number">1</span>
+      <span>Appuyez sur le bouton <strong>Partager</strong> de Safari.</span>
+    </div>
+    <div class="mc-install-step">
+      <span class="mc-install-number">2</span>
+      <span>Faites défiler les options et choisissez <strong>Sur l’écran d’accueil</strong>.</span>
+    </div>
+    <div class="mc-install-step">
+      <span class="mc-install-number">3</span>
+      <span>Appuyez sur <strong>Ajouter</strong> pour installer l’application.</span>
+    </div>
+    <div class="mc-install-note">L’application sera accessible directement depuis l’écran d’accueil de votre iPhone.</div>
+  </div>
+
+  <button type="button" id="mastercode-install-button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="4" y="3" width="16" height="18" rx="3"/>
+      <path d="M12 8v8M8.5 12.5 12 16l3.5-3.5"/>
+    </svg>
+    <span>INSTALLER L’APPLICATION</span>
+  </button>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  const root = document.getElementById('mastercode-install');
+  const button = document.getElementById('mastercode-install-button');
+  const panel = document.getElementById('mastercode-install-panel');
+  const close = document.getElementById('mastercode-install-close');
+
+  if(!root || !button || !panel) return;
+
+  const standalone = window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+
+  if(standalone) return;
+
+  const ua = navigator.userAgent || '';
+  const isIOS = /iphone|ipad|ipod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  let deferredPrompt = null;
+
+  if(isIOS){
+    root.hidden = false;
+  }
+
+  window.addEventListener('beforeinstallprompt', function(event){
+    event.preventDefault();
+    deferredPrompt = event;
+    root.hidden = false;
+    panel.hidden = true;
+  });
+
+  button.addEventListener('click', async function(){
+    if(deferredPrompt){
+      const promptEvent = deferredPrompt;
+      deferredPrompt = null;
+
+      try{
+        await promptEvent.prompt();
+        const result = await promptEvent.userChoice;
+
+        if(result && result.outcome === 'accepted'){
+          root.hidden = true;
+          panel.hidden = true;
+        }
+      }catch(error){
+        console.error('Installation PWA:', error);
+      }
+      return;
+    }
+
+    if(isIOS){
+      panel.hidden = !panel.hidden;
+    }
+  });
+
+  if(close){
+    close.addEventListener('click', function(){
+      panel.hidden = true;
+    });
+  }
+
+  window.addEventListener('appinstalled', function(){
+    root.hidden = true;
+    panel.hidden = true;
+    deferredPrompt = null;
+  });
+})();
+</script>
+    
+</body>
+</html>
