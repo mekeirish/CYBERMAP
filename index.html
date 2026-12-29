@@ -36,6 +36,14 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 
 .voile{position:fixed;inset:0;background:#02040acc;display:none;z-index:5;padding:14px}
 .voile.ouvert{display:flex;flex-direction:column;justify-content:center;align-items:center}
+#planche{position:fixed;inset:0;z-index:4;display:none;flex-direction:column;background:#02040a}
+#planche.ouvert{display:flex}
+#planche .vue{flex:1;position:relative;min-height:0;overflow:hidden;touch-action:none;cursor:grab}
+#planche canvas{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 0 0 1px #00e5ff55,0 0 30px #00e5ff22}
+#planche .info{position:absolute;left:0;right:0;top:10px;text-align:center;font:11px system-ui,sans-serif;color:#9fd8e6;pointer-events:none}
+#planche .pied{display:flex;gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:var(--barre);border-top:1px solid var(--ligne)}
+#planche .pied button{flex:1;padding:13px 0}
+#planche .pied .fort{flex:2}
 .boite{width:100%;max-width:420px;max-height:80vh;display:flex;flex-direction:column;gap:10px;background:var(--barre);border:1px solid var(--neon);border-radius:14px;padding:14px;box-shadow:0 0 24px #00e5ff33}
 .boite h2{font-size:14px;color:var(--neon);letter-spacing:1px}
 .rangee{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
@@ -86,7 +94,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <button id="annuler">Annuler</button>
   <button id="ouvrir">Ouvrir</button>
   <button id="legendes">Légendes</button>
-  <button id="exporter">Export</button>
+  <button id="exporter">PNG</button>
 </header>
 
 <div id="bascules">
@@ -1303,6 +1311,115 @@ function imageExport() {
   equerres(img.getContext('2d'), 10, 10, img.width - 20, img.height - 20, 40, 2);
   return img;
 }
+// Aperçu plein écran du PNG : glisser, pincer, double toucher
+function creerPlanche() {
+  const boite = document.createElement('div');
+  boite.id = 'planche';
+  boite.innerHTML = '<div class="vue"><div class="info"></div></div>' +
+    '<div class="pied"><button>Fermer</button><button>Ajuster</button><button class="fort">Exporter</button></div>';
+  document.body.append(boite);
+  const cadreVue = boite.querySelector('.vue'), info = boite.querySelector('.info');
+  const [fermer, ajuster, sortir] = boite.querySelectorAll('button');
+  const points = new Map();
+  let img = null, x = 0, y = 0, z = 1, mini = 1, dernier = 0, depart = null;
+
+  const placer = () => {             // l'image ne peut pas quitter l'écran
+    if (!img) return;
+    const L = cadreVue.clientWidth, H = cadreVue.clientHeight;
+    const l = img.width * z, h = img.height * z;
+    x = l <= L ? (L - l) / 2 : Math.min(20, Math.max(L - l - 20, x));
+    y = h <= H ? (H - h) / 2 : Math.min(20, Math.max(H - h - 20, y));
+    img.style.transform = `translate(${x}px,${y}px) scale(${z})`;
+  };
+  const zoomerVers = (px, py, facteur) => {
+    const nouveau = Math.min(Math.max(mini * 12, 2), Math.max(mini, z * facteur));
+    x = px - (px - x) * nouveau / z;
+    y = py - (py - y) * nouveau / z;
+    z = nouveau;
+    placer();
+  };
+  const entier = () => {
+    if (!img) return;
+    mini = Math.min((cadreVue.clientWidth - 20) / img.width, (cadreVue.clientHeight - 60) / img.height);
+    z = mini;
+    placer();
+  };
+  const ici = e => {
+    const r = cadreVue.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const centre = () => {
+    const [a, b] = [...points.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+  };
+
+  cadreVue.onpointerdown = e => {
+    cadreVue.setPointerCapture(e.pointerId);
+    points.set(e.pointerId, ici(e));
+    depart = points.size === 1 ? ici(e) : null;
+  };
+  cadreVue.onpointermove = e => {
+    const avant = points.get(e.pointerId);
+    if (!avant) return;
+    const p = ici(e);
+    if (points.size === 1) {
+      x += p.x - avant.x;
+      y += p.y - avant.y;
+      points.set(e.pointerId, p);
+      placer();
+    } else {
+      const a = centre();
+      points.set(e.pointerId, p);
+      const b = centre();
+      x += b.x - a.x;
+      y += b.y - a.y;
+      zoomerVers(b.x, b.y, b.d / a.d);
+    }
+  };
+  cadreVue.onpointerup = cadreVue.onpointercancel = e => {
+    const p = ici(e);
+    points.delete(e.pointerId);
+    if (e.type !== 'pointerup' || !depart || Math.hypot(p.x - depart.x, p.y - depart.y) > 8) return;
+    if (e.timeStamp - dernier < 300) {          // double toucher : zoom / vue entière
+      if (z > mini * 1.5) entier(); else zoomerVers(p.x, p.y, 4);
+      dernier = 0;
+    } else dernier = e.timeStamp;
+  };
+  cadreVue.onwheel = e => {
+    e.preventDefault();
+    const p = ici(e);
+    zoomerVers(p.x, p.y, e.deltaY < 0 ? 1.2 : 1 / 1.2);
+  };
+  window.addEventListener('resize', () => { if (boite.classList.contains('ouvert')) entier(); });
+
+  const vider = () => {              // libère la mémoire de l'image
+    if (!img) return;
+    img.remove();
+    img.width = img.height = 0;
+    img = null;
+  };
+  const montrerImage = () => {
+    boite.classList.add('ouvert');
+    info.textContent = 'Préparation…';
+    sortir.disabled = true;
+    setTimeout(() => {
+      vider();
+      img = imageExport();
+      info.textContent = img ? `${img.width} × ${img.height} px · pince ou touche deux fois pour zoomer` : 'La carte est vide.';
+      sortir.disabled = !img;
+      if (img) { cadreVue.prepend(img); entier(); }
+    }, 30);
+  };
+
+  fermer.onclick = () => { boite.classList.remove('ouvert'); points.clear(); vider(); };
+  ajuster.onclick = entier;
+  sortir.onclick = () => ouvrirPanneau('LÉGENDES À AFFICHER');
+  return {
+    ouvrir: montrerImage,
+    rafraichir: () => { if (boite.classList.contains('ouvert')) montrerImage(); }
+  };
+}
+const planche = creerPlanche();
 // La carte est rangée à l'intérieur du PNG : on peut la rouvrir sans autre fichier.
 function crc32(octets) {
   let c = -1;
@@ -1480,9 +1597,13 @@ $('fermerNom').onclick = () => finDialogue('fermer');
 $('nom').onkeydown = e => { if (e.key === 'Enter') finDialogue('valider'); };
 
 $('legendes').onclick = () => ouvrirPanneau('LÉGENDES');
-$('exporter').onclick = () => zonesVivantes().length ? ouvrirPanneau('LÉGENDES À AFFICHER') : exporter();
-$('lancer').onclick = () => { $('panneau').classList.remove('ouvert'); exporter(); };
-$('fermerListe').onclick = () => { $('panneau').classList.remove('ouvert'); afficher(); };
+$('exporter').onclick = () => planche.ouvrir();
+$('lancer').onclick = async () => {
+  $('panneau').classList.remove('ouvert');
+  await exporter();
+  planche.rafraichir();              // l'aperçu suit les options choisies
+};
+$('fermerListe').onclick = () => { $('panneau').classList.remove('ouvert'); afficher(); planche.rafraichir(); };
 const cocher = valeur => { zones.forEach(z => z.on = valeur); sauver(); remplirListe(); };
 $('tout').onclick = () => cocher(true);
 $('aucun').onclick = () => cocher(false);
