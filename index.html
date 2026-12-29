@@ -191,6 +191,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   </div>
   <div id="flottant">
     <button id="enregistrer" class="fort">Enregistrer</button>
+    <button id="pivoter" aria-label="Pivoter de 90 degrés">⟳ 90°</button>
     <button id="vider">✕</button>
   </div>
   <button id="retirer">Retirer le cadre</button>
@@ -204,6 +205,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <div id="palette"></div>
   <div id="outils">
     <button data-o="mur">Mur</button>
+    <button data-o="portail">Portail</button>
     <button data-o="gomme">Gomme</button>
     <button data-o="main">Déplacer</button>
     <button data-o="select">Sélection</button>
@@ -289,10 +291,10 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
     <button id="noms3d" class="on">Noms</button>
   </div>
   <div id="fiche3d">
-    <div class="rang3d"><b id="titre3d"></b><button id="fermerFiche3d" aria-label="Fermer la fiche">✕</button></div>
+    <div class="rang3d"><b id="titre3d"></b><button id="pivoter3d">⟳ 90°</button><button id="fermerFiche3d" aria-label="Fermer la fiche">✕</button></div>
     <div class="rang3d"><span>Hauteur</span><button id="moins3d">−</button><output id="hauteur3d"></output><button id="plus3d">+</button><button data-h="2">×2</button><button data-h="3">×3</button></div>
     <div class="rang3d" id="portee3d"><span>Pour</span><button data-p="tout">Tout le bâtiment</button><button data-p="bloc">Ce bloc</button></div>
-    <div class="rang3d"><span>Étage</span><div id="etages3d"></div></div>
+    <div class="rang3d" id="rangEtages3d"><span>Étage</span><div id="etages3d"></div></div>
     <button id="nouveau3d" class="fort"></button>
     <div id="lieu3d" hidden>
       <input id="nomLieu" maxlength="32" placeholder="Nom : Cyber café" autocomplete="off">
@@ -355,11 +357,28 @@ let carte = { id: nouvelId(), nom: 'Ma carte' };   // la carte ouverte
 let refaire = [];                    // états annulés, pour « Rétablir »
 let enAttente = null;                // dernière version pas encore rangée dans IndexedDB
 let etages = new Map();              // "x,y" -> nombre d'étages (1 si absent)
+let tours = new Map();               // "x,y" -> quarts de tour donnés à la structure (0 à 3)
+let portails = new Set();            // parmi les murs, ceux qui sont des portails
 let lieux = [];                      // vus seulement en 3D : {nom, type, niveau, cases:[...], annee, note}
 const estBati = type => !!type && !['r', 't', 'v', 'stade'].includes(type);
+const aHauteur = type => estBati(type) || type === 'stade';      // le stade peut recevoir un mur
 const etagesDe = cle => etages.get(cle) || 1;
+// Formes enregistrées : un portail est un mur suivi de « ,p » ; un étage porte aussi le quart de tour
+const ecrireMurs = () => [...murs].map(k => portails.has(k) ? `${k},p` : k);
+const ecrireEtages = () => [...new Set([...etages.keys(), ...tours.keys()])]
+  .map(k => tours.get(k) ? [k, etagesDe(k), tours.get(k)] : [k, etagesDe(k)]);
+function lireMurs(liste = []) {
+  murs = new Set(liste.map(k => k.replace(/,p$/, '')));
+  portails = new Set(liste.filter(k => k.endsWith(',p')).map(k => k.slice(0, -2)));
+}
+function lireEtages(liste = []) {
+  etages = new Map(liste.map(([k, n]) => [k, n]));
+  tours = new Map(liste.filter(e => e[2]).map(([k, , tour]) => [k, tour]));
+}
 function nettoyerEtages() {          // suit le dessin : carreaux effacés, repeints ou ajoutés
-  for (const cle of etages.keys()) if (!estBati(cases.get(cle))) etages.delete(cle);
+  for (const k of portails) if (!murs.has(k)) portails.delete(k);
+  for (const suivi of [etages, tours])
+    for (const cle of suivi.keys()) if (!aHauteur(cases.get(cle))) suivi.delete(cle);
   const vus = new Set();
   for (const [cle, n] of [...etages]) {
     if (vus.has(cle)) continue;
@@ -373,7 +392,7 @@ function nettoyerEtages() {          // suit le dessin : carreaux effacés, repe
 }
 let focusExport = true;              // mise en avant des légendes dans le PNG
 
-const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: [...murs], e: [...etages], l: lieux });
+const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: ecrireMurs(), e: ecrireEtages(), l: lieux });
 const instantane = () => JSON.stringify(contenu());
 const projet = () => ({ ...contenu(), n: numero, vue, id: carte.id, nom: carte.nom, titre: titreCarte });
 const xy = cle => cle.split(',').map(Number);
@@ -383,9 +402,9 @@ const couleurZone = z => CATEGORIES[cases.get(cellules(z)[0])][1];
 
 function charger(p) {
   cases = new Map(p.c.filter(([, type]) => CATEGORIES[type]));
-  murs = new Set(p.m || []);
+  lireMurs(p.m);
   cadre = p.f || null;
-  etages = new Map(p.e || []);
+  lireEtages(p.e);
   lieux = p.l || [];
   zones = (p.z || [])                // retire les légendes fantômes
     .map(z => ({ ...z, cases: cellules(z) }))
@@ -870,17 +889,33 @@ function peindreBatiments(g, t, liste) {
 }
 function peindreMurs(g, ox, oy, t) {
   if (!murs.size) return;
-  const p = new Path2D();
-  for (const { points } of tronconsMurs())
-    points.forEach(([x, y], i) => i ? p.lineTo(ox + x * t, oy + y * t) : p.moveTo(ox + x * t, oy + y * t));
+  const p = new Path2D(), porte = new Path2D(), poteaux = new Path2D();
+  for (const { points, portail } of tronconsMurs())
+    points.forEach(([x, y], i) => {
+      const trace = portail ? porte : p;
+      i ? trace.lineTo(ox + x * t, oy + y * t) : trace.moveTo(ox + x * t, oy + y * t);
+    });
+  for (const [x, y] of poteauxPortails()) poteaux.rect(ox + (x - .09) * t, oy + (y - .09) * t, .18 * t, .18 * t);
   g.save();
   g.lineCap = 'round';
   g.strokeStyle = '#02040a';
   g.lineWidth = Math.max(2.5, t * .14);
   g.stroke(p);
+  g.stroke(porte);
   g.strokeStyle = '#d9a866';
   g.lineWidth = Math.max(1.2, t * .06);
   g.stroke(p);
+  g.lineCap = 'butt';                // portail : barreaux clairs entre deux poteaux
+  g.strokeStyle = '#7fe9ff';
+  g.lineWidth = Math.max(1.6, t * .09);
+  g.setLineDash([Math.max(1.5, t * .07), Math.max(1.5, t * .055)]);
+  g.stroke(porte);
+  g.setLineDash([]);
+  g.lineWidth = Math.max(1, t * .035);
+  g.strokeStyle = '#02040a';
+  g.fillStyle = '#e9bd80';
+  g.fill(poteaux);
+  g.stroke(poteaux);
   g.restore();
 }
 // Les murs en lignes continues, coins arrondis compris (en carreaux) : sert au dessin et à la 3D
@@ -912,9 +947,11 @@ function tronconsMurs() {
     return ample?.sens === `${u[0] + v[0]},${u[1] + v[1]}` ? ample.rayon : rayonCoin(1);
   };
   const troncons = [];
+  const nom = ([a, b]) => `${Math.min(a[0], b[0])},${Math.min(a[1], b[1])},${a[1] === b[1] ? 'h' : 'v'}`;
   for (const [a, b] of segments) {
     const dx = b[0] - a[0], dy = b[1] - a[1], debut = arrondi(a), fin = arrondi(b);
-    troncons.push({ points: [[a[0] + dx * debut, a[1] + dy * debut], [b[0] - dx * fin, b[1] - dy * fin]], bords: [[a, b]] });
+    if (debut + fin > .999) continue;
+    troncons.push({ points: [[a[0] + dx * debut, a[1] + dy * debut], [b[0] - dx * fin, b[1] - dy * fin]], cle: nom([a, b]) });
   }
   for (const { ici, vers: [u, v] } of noeuds.values()) {
     const r = arrondi(ici);
@@ -924,10 +961,25 @@ function tronconsMurs() {
       const s = 1 - Math.sin(i / 14 * Math.PI / 2), c = 1 - Math.cos(i / 14 * Math.PI / 2);
       points.push([ici[0] + (u[0] * s + v[0] * c) * r, ici[1] + (u[1] * s + v[1] * c) * r]);
     }
-    troncons.push({ points, bords: [u, v].map(d => [ici, [ici[0] + d[0], ici[1] + d[1]]]) });
+    const bout = d => nom([ici, [ici[0] + d[0], ici[1] + d[1]]]);     // chaque moitié suit son côté
+    troncons.push({ points: points.slice(0, 8), cle: bout(u) }, { points: points.slice(7), cle: bout(v) });
   }
-  return troncons;
+  return troncons.map(e => ({ ...e, portail: portails.has(e.cle) }));
 }
+// Un poteau à chaque bout d'un portail ; deux portails alignés n'en font qu'un, plus large
+function poteauxPortails() {
+  const noeuds = new Map();
+  for (const mur of murs) {
+    const [x, y, sens] = xy3(mur);
+    for (const point of [`${x},${y}`, sens === 'h' ? `${x + 1},${y}` : `${x},${y + 1}`]) {
+      const n = noeuds.get(point) || { h: 0, v: 0, murs: 0 };
+      portails.has(mur) ? n[sens]++ : n.murs++;
+      noeuds.set(point, n);
+    }
+  }
+  return [...noeuds].filter(([, n]) => n.h + n.v && (n.murs || n.h + n.v !== 2 || n.h === 1)).map(([k]) => xy(k));
+}
+const xy3 = mur => { const [x, y, sens] = mur.split(','); return [+x, +y, sens]; };
 function peindreIcones(g, ox, oy, t) {   // filigrane, seulement sur les bâtiments sans nom
   if (!options.ico || t < 16) return;
   const vus = reunion(options.leg
@@ -1172,6 +1224,90 @@ function choisir(c, ajouter) {
   if (!cases.has(cle)) return;
   for (const k of parBloc ? [cle] : ensemble(cle)) ajouter ? selection.add(k) : selection.delete(k);
 }
+const COTES = [[0, -1], [1, 0], [0, 1], [-1, 0]];     // nord, est, sud, ouest
+const AVEC_PORTE = ['police', 'poste'];
+const tourDe = cles => tours.get(cles.find(k => tours.has(k)));
+function bordDe(x, y, [nx, ny]) {    // la ligne qui ferme un carreau de ce côté
+  return ny ? `${x},${y + (ny > 0)},h` : `${x + (nx > 0)},${y},v`;
+}
+// Où est l'entrée d'une structure : le côté de la rue, ou celui qu'on a choisi en pivotant
+function entreeDe(cles) {
+  const dans = new Set(cles), pts = cles.map(xy);
+  const note = { t: 3, r: 2, v: 1 };
+  const faces = [false, true].map(memeMur => COTES.map(([nx, ny], tour) => {
+    const libres = pts.filter(([x, y]) => {
+      const voisin = `${x + nx},${y + ny}`, bord = bordDe(x, y, [nx, ny]);
+      return !dans.has(voisin) && !estBati(cases.get(voisin)) && (memeMur || !murs.has(bord) || portails.has(bord));
+    });
+    const valeur = libres.reduce((s, [x, y]) => s + (portails.has(bordDe(x, y, [nx, ny])) ? 9 : note[cases.get(`${x + nx},${y + ny}`)] || .1), 0);
+    return { tour, libres, valeur };
+  })).map(l => l.filter(f => f.libres.length)).find(l => l.length);
+  if (!faces) return null;
+  const voulu = tourDe(cles);
+  const face = faces.find(f => f.tour === voulu) || faces.reduce((a, b) => b.valeur > a.valeur ? b : a);
+  const milieu = i => pts.reduce((s, p) => s + p[i], 0) / pts.length;
+  const mx = milieu(0), my = milieu(1), loin = ([x, y]) => Math.hypot(x - mx, y - my);
+  const portail = face.libres.filter(([x, y]) => portails.has(bordDe(x, y, COTES[face.tour])));
+  const [x, y] = (portail.length ? portail : face.libres).reduce((a, b) => loin(b) < loin(a) ? b : a);
+  return { cle: `${x},${y}`, tour: face.tour };
+}
+// Quart de tour vers la droite, avec murs, portails, étages, légendes et lieux.
+// Rend la fonction « ancien carreau -> nouveau », ou null s'il n'y a pas la place.
+function pivoter(cles) {
+  const pris = new Set(cles), pts = cles.map(xy);
+  const x0 = Math.min(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1]));
+  const l = Math.max(...pts.map(p => p[0])) - x0 + 1, h = Math.max(...pts.map(p => p[1])) - y0 + 1;
+  const biais = l > h ? .1 : -.1;     // quatre quarts de tour ramènent au point de départ
+  const cx = x0 + (l - h) / 2 - biais, cy = y0 + (h - l) / 2 + biais;      // même centre, sinon au plus près
+  const essais = [];
+  for (let X = Math.floor(cx) - 2; X <= cx + 3; X++)
+    for (let Y = Math.floor(cy) - 2; Y <= cy + 3; Y++) essais.push([X, Y]);
+  essais.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
+  const vers = (X, Y) => cle => { const [x, y] = xy(cle); return `${X + h - 1 - (y - y0)},${Y + x - x0}`; };
+  const place = essais.find(([X, Y]) => cles.every(k => { const n = vers(X, Y)(k); return pris.has(n) || !cases.has(n); }));
+  if (!place) return null;
+  const [X, Y] = place, nouveau = vers(X, Y);
+
+  const quarts = new Map();          // l'orientation, commune à toute la structure
+  for (const cle of cles) {
+    const type = cases.get(cle);
+    if (!aHauteur(type) || quarts.has(cle)) continue;
+    const entier = groupe3d(cle, true);
+    const tour = tourDe(entier) ?? (AVEC_PORTE.includes(type) ? entreeDe(entier)?.tour : 0) ?? 0;
+    entier.forEach(k => quarts.set(k, (tour + 1) % 4));
+  }
+  const bords = new Set();           // ses murs la suivent, sauf ceux partagés avec une autre structure
+  for (const cle of cles)
+    for (const [voisin, bord] of passages(...xy(cle)))
+      if (murs.has(bord) && (pris.has(voisin) || !aHauteur(cases.get(voisin)))) bords.add(bord);
+  const tournes = [...bords].map(bord => {
+    const [x, y, sens] = xy3(bord), i = x - x0, j = y - y0;
+    return [sens === 'h' ? `${X + h - j},${Y + i},v` : `${X + h - 1 - j},${Y + i},h`, portails.has(bord)];
+  });
+  const anciens = cles.map(k => [nouveau(k), cases.get(k), etages.get(k), quarts.get(k)]);
+  for (const k of cles) { cases.delete(k); etages.delete(k); tours.delete(k); }
+  for (const [k, type, n, tour] of anciens) {
+    cases.set(k, type);
+    if (n) etages.set(k, n);
+    if (tour !== undefined) tours.set(k, tour);
+  }
+  for (const bord of bords) { murs.delete(bord); portails.delete(bord); }
+  for (const [bord, portail] of tournes) { murs.add(bord); portail ? portails.add(bord) : portails.delete(bord); }
+  for (const liste of [zones, lieux])
+    for (const e of liste) e.cases = e.cases.map(k => pris.has(k) ? nouveau(k) : k);
+  return nouveau;
+}
+function pasDePlace(bouton) {
+  bouton.textContent = 'Pas la place';
+  setTimeout(() => { bouton.textContent = '⟳ 90°'; }, 1500);
+}
+$('pivoter').onclick = () => {
+  const avant = instantane(), nouveau = pivoter([...selection]);
+  if (!nouveau) return pasDePlace($('pivoter'));
+  selection = new Set([...selection].map(nouveau));
+  memoriser(avant);
+  afficher();
+};
 function zoneSelectionnee() {        // la sélection correspond-elle à une légende ?
   return zones.find(z => {
     const c = cellules(z);
@@ -1195,8 +1331,9 @@ function poser(c, p) {               // un toucher pose, un second toucher retir
   const bord = dx < dy               // la ligne la plus proche du doigt
     ? `${Math.round(fx)},${Math.floor(fy)},v`
     : `${Math.floor(fx)},${Math.round(fy)},h`;
-  if (outil === 'mur') {
-    if (!murs.delete(bord)) murs.add(bord);
+  if (outilTrait()) {
+    if (murs.has(bord) && portails.has(bord) === (outil === 'portail')) murs.delete(bord);
+    else tracerMur(bord);            // un mur devient portail, et l'inverse
     return;
   }
   if (outil === 'gomme' && Math.min(dx, dy) < .22 && murs.delete(bord)) return;
@@ -1204,10 +1341,15 @@ function poser(c, p) {               // un toucher pose, un second toucher retir
   if (outil === 'gomme' || cases.get(cle) === outil) effacer([cle]);
   else cases.set(cle, outil);
 }
+const outilTrait = () => outil === 'mur' || outil === 'portail';      // outils qui se posent sur les lignes
+function tracerMur(bord) {
+  murs.add(bord);
+  outil === 'portail' ? portails.add(bord) : portails.delete(bord);
+}
 function remplir({ x, y, l, h }) {   // rectangle : surface pleine, enceinte de murs, ou zone à effacer
-  if (outil === 'mur') {
-    for (let i = x; i < x + l; i++) murs.add(`${i},${y},h`).add(`${i},${y + h},h`);
-    for (let j = y; j < y + h; j++) murs.add(`${x},${j},v`).add(`${x + l},${j},v`);
+  if (outilTrait()) {
+    for (let i = x; i < x + l; i++) [`${i},${y},h`, `${i},${y + h},h`].forEach(tracerMur);
+    for (let j = y; j < y + h; j++) [`${x},${j},v`, `${x + l},${j},v`].forEach(tracerMur);
     return;
   }
   const cles = [];
@@ -1222,7 +1364,7 @@ function remplir({ x, y, l, h }) {   // rectangle : surface pleine, enceinte de 
   }
 }
 function pinceau(p, q) {             // peint, efface ou trace des murs entre deux positions du doigt
-  if (outil !== 'mur') {
+  if (!outilTrait()) {
     const cles = [];
     parcourir(carreau(p), carreau(q), c => cles.push(`${c.x},${c.y}`));
     if (outil !== 'gomme') return cles.forEach(cle => cases.set(cle, outil));
@@ -1235,7 +1377,7 @@ function pinceau(p, q) {             // peint, efface ou trace des murs entre de
     const dx = Math.abs(fx - Math.round(fx)), dy = Math.abs(fy - Math.round(fy));
     if (Math.min(dx, dy) > .3 || Math.max(dx, dy) < .25) continue;   // trop loin d'une ligne, ou sur un croisement
     const mur = dx < dy ? `${Math.round(fx)},${Math.floor(fy)},v` : `${Math.floor(fx)},${Math.round(fy)},h`;
-    outil === 'mur' ? murs.add(mur) : murs.delete(mur);
+    outilTrait() ? tracerMur(mur) : murs.delete(mur);
   }
 }
 function effacer(cles) {             // les carreaux effacés quittent aussi leur légende
@@ -1288,7 +1430,7 @@ canvas.addEventListener('pointerdown', e => {
   if (doigts.size === 2) {           // deux doigts : déplacer et zoomer
     if (geste && geste.avant) {      // annule ce que le premier doigt a commencé
       const s = JSON.parse(geste.avant);
-      cases = new Map(s.c); cadre = s.f; murs = new Set(s.m); zones = s.z;
+      cases = new Map(s.c); cadre = s.f; lireMurs(s.m); zones = s.z;
       selection = geste.selectionAvant;
     }
     geste = { mode: 'pince', m: milieu() };
@@ -1639,12 +1781,12 @@ function peindreEbauche() {          // le rectangle en cours, avec sa taille
   const x1 = vue.x + x * vue.t, y1 = vue.y + y * vue.t;
   const couleur = CATEGORIES[outil]?.[1] || (outil === 'gomme' ? '#ff2d55' : '#eef4ff');
   ctx.save();
-  if (outil !== 'mur') {
+  if (!outilTrait()) {
     ctx.fillStyle = couleur + '55';
     ctx.fillRect(x1, y1, l * vue.t, h * vue.t);
   }
   ctx.strokeStyle = couleur;
-  ctx.lineWidth = outil === 'mur' ? 4 : 2;
+  ctx.lineWidth = outilTrait() ? 4 : 2;
   ctx.strokeRect(x1, y1, l * vue.t, h * vue.t);
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -2374,8 +2516,8 @@ function voyager(de, vers) {         // Annuler et Rétablir : même trajet, dan
   if (!de.length) return;
   vers.push(instantane());
   const s = JSON.parse(de.pop());
-  cases = new Map(s.c); cadre = s.f; zones = s.z; murs = new Set(s.m);
-  etages = new Map(s.e || []); lieux = s.l || [];
+  cases = new Map(s.c); cadre = s.f; zones = s.z;
+  lireMurs(s.m); lireEtages(s.e); lieux = s.l || [];
   selection.clear();
   sauver(); afficher(); actualiser3D(true);
 }
@@ -2498,14 +2640,14 @@ function structures3d() {            // un volume par bloc de même hauteur
   }
   return liste;
 }
-// Tour d'un volume : petits segments { a, b, u1, u2, cle, nx, ny }, avec les mêmes arrondis que le plan
+// Tour d'un volume : petits segments { a, b, u1, u2, cle, nx, ny, face, bord }, avec les mêmes arrondis que le plan
 function contours3d(cles, type) {
   const dans = new Set(cles), departs = new Map(), boucles = [];
   for (const cle of cles) {
     const [x, y] = xy(cle);
     for (const [nx, ny, ax, ay, bx, by] of [[0, -1, 0, 0, 1, 0], [1, 0, 1, 0, 1, 1], [0, 1, 1, 1, 0, 1], [-1, 0, 0, 1, 0, 0]]) {
       if (dans.has(`${x + nx},${y + ny}`)) continue;
-      const cote = { cle, x, y, nx, ny, a: [x + ax, y + ay], b: [x + bx, y + by] };
+      const cote = { cle, x, y, nx, ny, face: [nx, ny], bord: bordDe(x, y, [nx, ny]), a: [x + ax, y + ay], b: [x + bx, y + by] };
       const k = cote.a.join();
       departs.has(k) ? departs.get(k).push(cote) : departs.set(k, [cote]);
     }
@@ -2526,7 +2668,7 @@ function contours3d(cles, type) {
       return rayonAngle(c.x, c.y, type, c.b[0] > c.x ? 1 : -1, c.b[1] > c.y ? 1 : -1, 1);
     });
     const segments = [];
-    const ajouter = (c, a, b, u1, u2, nx = c.nx, ny = c.ny) => segments.push({ a, b, u1, u2, cle: c.cle, nx, ny });
+    const ajouter = (c, a, b, u1, u2, nx = c.nx, ny = c.ny, cote = c) => segments.push({ a, b, u1, u2, cle: c.cle, nx, ny, face: cote.face, bord: cote.bord });
     boucle.forEach((c, i) => {
       const suite = boucle[(i + 1) % boucle.length];
       const dx = c.b[0] - c.a[0], dy = c.b[1] - c.a[1];
@@ -2542,7 +2684,7 @@ function contours3d(cles, type) {
         const ici = [fin[0] + (dx * Math.sin(f) + ex * (1 - Math.cos(f))) * r, fin[1] + (dy * Math.sin(f) + ey * (1 - Math.cos(f))) * r];
         const u = q => q <= .5 ? 1 - r + 2 * r * q : (2 * q - 1) * r;         // la texture tourne avec le mur
         const [u1, u2] = k <= n / 2 ? [u((k - 1) / n), u(k / n)] : [Math.max(0, (2 * (k - 1) / n - 1) * r), u(k / n)];
-        ajouter(c, avant, ici, u1, u2, c.nx * Math.cos(m) + suite.nx * Math.sin(m), c.ny * Math.cos(m) + suite.ny * Math.sin(m));
+        ajouter(c, avant, ici, u1, u2, c.nx * Math.cos(m) + suite.nx * Math.sin(m), c.ny * Math.cos(m) + suite.ny * Math.sin(m), k <= n / 2 ? c : suite);
         avant = ici;
       }
     });
@@ -2775,15 +2917,8 @@ function construireSol() {           // le plan lui-même sert de sol : routes, 
   plan.receiveShadow = true;
   sol.add(plan);
 
-  const muret = new Tas3d();         // murs extérieurs ; ceux des bâtiments sont déjà des façades
-  const bati = ([a, c]) => {
-    const x = Math.min(a[0], c[0]), y = Math.min(a[1], c[1]);
-    const cotes = a[1] === c[1] ? [`${x},${y}`, `${x},${y - 1}`] : [`${x},${y}`, `${x - 1},${y}`];
-    return cotes.some(k => estBati(cases.get(k)));
-  };
-  for (const { points, bords } of tronconsMurs())
-    if (!bords.every(bati)) muret.ruban(points, false, .13, 0, .42);
-  if (muret.p.length) sol.add(volume3d(muret, new T.MeshLambertMaterial({ color: '#d9a866' })));
+  construireTrottoirs(sol, plan.material, b);
+  construireMurs3d(sol);
 
   const arbres = [];                 // mêmes endroits que sur le plan
   for (const [cle, type] of cases) {
@@ -2821,34 +2956,50 @@ function construireBati() {          // volumes, liserés lumineux, devantures
   grandsCoins = preparerCoins();
   monde.volumes = [];
   monde.facades = new Map();         // carreau -> pans de façade, pour les devantures et les noms
-  const liseres = {}, icones = {};
+  const liseres = {}, icones = {}, entiers = new Map();
+  const entierDe = cle => {          // le bâtiment complet : sa longueur et son entrée
+    if (entiers.has(cle)) return entiers.get(cle);
+    const tous = groupe3d(cle, true), pts = tous.map(xy);
+    const l = Math.max(...pts.map(p => p[0])) - Math.min(...pts.map(p => p[0]));
+    const h = Math.max(...pts.map(p => p[1])) - Math.min(...pts.map(p => p[1]));
+    const enLong = l === h ? !((tourDe(tous) || 0) % 2) : l > h;     // carré : pivoter change les faces
+    const infos = { face: enLong ? 1 : 0, entree: AVEC_PORTE.includes(cases.get(cle)) ? entreeDe(tous) : null };
+    tous.forEach(k => entiers.set(k, infos));
+    return infos;
+  };
   let sommet = 1;
   for (const { type, n, cles } of structures3d()) {
     const boucles = contours3d(cles, type);
     const lisere = liseres[type] ||= new Tas3d();
-    if (type === 'stade') {          // tribune basse autour de la pelouse
-      const tribune = new Tas3d();
-      for (const q of boucles) {
-        tribune.ruban(q.map(s => s.a), true, .2, 0, .3);
-        lisere.ruban(q.map(s => s.a), true, .05, .3, .34);
-      }
-      bati.add(volume3d(tribune, matiere3d(type, 'toit')));
+    if (type === 'stade') {
+      construireStade(boucles, n, cles, lisere);
       continue;
     }
     const h = n * NIVEAU;
     sommet = Math.max(sommet, h);
-    const facade = new Tas3d(), toit = new Tas3d();
+    const fenetres = new Tas3d(), aveugle = new Tas3d(), toit = new Tas3d();
+    const { face, entree } = entierDe(cles[0]);
     const du = Math.floor(hasard(...xy(cles[0]), 21) * 4);
     for (const s of boucles.flat()) {
-      facade.facade(s, 0, h, 0, du, du + n, du + (xy(s.cle)[0] + xy(s.cle)[1]) % 4);
+      const longueur = s.face[face] !== 0;           // fenêtres sur les deux faces de longueur
+      const porte = entree && s.cle === entree.cle && s.face.join() === COTES[entree.tour].join();
+      const tas = ouverte => ouverte ? fenetres : aveugle;
+      const u = du + (xy(s.cle)[0] + xy(s.cle)[1]) % 4;
+      // Rez-de-chaussée : seulement s'il n'y a pas d'étage, ni mur collé, ni porte
+      tas(longueur && n === 1 && !murs.has(s.bord) && !porte).facade(s, 0, NIVEAU, 0, du, du + 1, u);
+      if (n > 1) tas(longueur).facade(s, NIVEAU, h, 0, du + 1, du + n, u);
       monde.facades.has(s.cle) ? monde.facades.get(s.cle).push(s) : monde.facades.set(s.cle, [s]);
     }
     toit.toit(T, boucles, h);
     for (const q of boucles) lisere.ruban(q.map(s => s.a), true, .06, h - .02, h + .05);
-    const mur = volume3d(facade, matiere3d(type, 'facade')), dessus = volume3d(toit, matiere3d(type, 'toit'));
-    mur.userData.bloc = dessus.userData.bloc = { type, n, cles: new Set(cles) };
-    monde.volumes.push(mur, dessus);
-    bati.add(mur, dessus);
+    for (const [tas, sorte] of [[fenetres, 'facade'], [aveugle, 'aveugle'], [toit, 'toit']]) {
+      if (!tas.p.length) continue;
+      const m = volume3d(tas, sorte === 'aveugle' ? matiereAveugle(type) : matiere3d(type, sorte));
+      m.userData.bloc = { type, n, cles: new Set(cles) };
+      monde.volumes.push(m);
+      bati.add(m);
+    }
+    if (entree && cles.includes(entree.cle)) construirePorte(entree, type);
     if (options.ico && ICONES[type]) {
       const [x, z] = centre3d(cles);
       const e = Math.min(.42, .3 + cles.length * .02), dessin = icones[type] ||= new Tas3d();
@@ -2878,6 +3029,198 @@ function centre3d(cles) {            // centre du carreau le plus au milieu
   const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length, my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
   const c = pts.reduce((a, b) => Math.hypot(b[0] - mx, b[1] - my) < Math.hypot(a[0] - mx, a[1] - my) ? b : a);
   return [c[0] + .5, c[1] + .5];
+}
+/* ---------- Vue 3D : stade, porte d'entrée, portails, trottoirs ---------- */
+function matiereAveugle(type) {      // façade sans fenêtre : dalles et joints seulement
+  const cle = `${type} aveugle ${options.tex}`;
+  if (monde.matieres[cle]) return monde.matieres[cle];
+  const { T } = monde;
+  if (options.tex && !monde.enduit) {
+    monde.enduit = image3d(T, 256, 256, g => {
+      g.fillStyle = '#d6dcea'; g.fillRect(0, 0, 256, 256);
+      g.fillStyle = '#ccd3e3'; g.fillRect(0, 0, 128, 232);
+      g.fillStyle = '#c2cadc'; g.fillRect(0, 0, 2, 232); g.fillRect(128, 0, 2, 232); g.fillRect(0, 116, 256, 2);
+      g.fillStyle = '#eef2fb'; g.fillRect(0, 232, 256, 6);
+      g.fillStyle = '#aeb8cc'; g.fillRect(0, 238, 256, 18);
+    });
+    monde.enduit.wrapS = monde.enduit.wrapT = T.RepeatWrapping;
+    monde.enduit.anisotropy = 8;
+  }
+  const couleur = new T.Color(CATEGORIES[type][1]).lerp(new T.Color('#101a2e'), .42);
+  return monde.matieres[cle] = new T.MeshLambertMaterial({ color: couleur, map: options.tex ? monde.enduit : null, emissive: '#050a12' });
+}
+function matiereFixe(cle, creer) {   // gardée d'une construction à l'autre
+  return monde.matieres[cle] ||= creer(monde.T);
+}
+const treillis = () => matiereFixe('treillis', T => {
+  const map = image3d(T, 128, 128, g => {
+    g.strokeStyle = '#c9f7e2'; g.lineWidth = 3;
+    g.beginPath();
+    for (let i = -128; i <= 128; i += 21.333) { g.moveTo(i, 0); g.lineTo(i + 128, 128); g.moveTo(i + 128, 0); g.lineTo(i, 128); }
+    g.stroke();
+  });
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.anisotropy = 8;
+  return new T.MeshLambertMaterial({ map, transparent: true, alphaTest: .25, side: T.DoubleSide, emissive: '#1c5a44' });
+});
+function construireStade(boucles, n, cles, lisere) {       // la pelouse reste au sol, dans tous les cas
+  const { T, bati } = monde, h = n > 1 ? n * NIVEAU : .55;
+  const pelouse = new Tas3d();       // invisible : sert seulement à toucher le stade
+  pelouse.toit(T, boucles, .02);
+  const sol = volume3d(pelouse, matiereFixe('toucher', T => new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })), false);
+  sol.userData.bloc = { type: 'stade', n, cles: new Set(cles) };
+  monde.volumes.push(sol);
+  bati.add(sol);
+
+  const cloture = new Tas3d(), montants = new Tas3d(), enceinte = new Tas3d();
+  for (const boucle of boucles) {
+    const libre = s => n > 1 ? !portails.has(s.bord) : !murs.has(s.bord);      // là, le mur ou le portail suffit
+    const debut = boucle.findIndex((s, i) => libre(s) && !libre(boucle.at(i - 1)));
+    const chaines = [];
+    boucle.forEach((_, i) => {
+      const s = boucle[(i + Math.max(0, debut)) % boucle.length], avant = boucle[(i + Math.max(0, debut) + boucle.length - 1) % boucle.length];
+      if (!libre(s)) return;
+      if (!chaines.length || !libre(avant)) chaines.push([s.a]);
+      chaines.at(-1).push(s.b);
+      if (n > 1) return;
+      const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+      cloture.facade({ ...s, u1: 0, u2: l * 2 }, 0, h, 0, 0, h * 2);
+      if (l > .3) for (const p of [s.a, s.b]) poteau3d(montants, p, .035, h + .04);
+    });
+    for (const points of chaines) {
+      const ferme = debut < 0;
+      if (ferme) points.pop();
+      if (n > 1) enceinte.ruban(points, ferme, .16, 0, h);
+      else lisere.ruban(points, ferme, .035, h, h + .03);
+    }
+    if (n > 1) lisere.ruban(boucle.map(s => s.a), true, .07, h, h + .05);
+  }
+  if (n > 1)                         // au-dessus d'un portail, le mur continue
+    for (const s of boucles.flat())
+      if (portails.has(s.bord)) enceinte.ruban([s.a, s.b], false, .16, NIVEAU, h);
+  if (cloture.p.length) bati.add(volume3d(cloture, treillis(), false));
+  if (montants.p.length) bati.add(volume3d(montants, matiereFixe('montant', T => new T.MeshLambertMaterial({ color: '#9fd9c2' }))));
+  if (enceinte.p.length) bati.add(volume3d(enceinte, matiereFixe('enceinte', T => new T.MeshLambertMaterial({ color: '#3f8f74' }))));
+}
+function poteau3d(tas, [x, y], large, h, bas = 0) {
+  tas.ruban([[x - large / 2, y], [x + large / 2, y]], false, large, bas, h);
+}
+function construirePorte({ cle, tour }, type) {            // porte vitrée, marche et auvent lumineux
+  const { bati, T } = monde, face = COTES[tour].join(), porte = new Tas3d();
+  const pans = monde.facades.get(cle).filter(s => s.face.join() === face);
+  for (const s of pans) porte.facade(s, .05, NIVEAU - .06, .015);
+  const couleur = CATEGORIES[type][1];
+  bati.add(volume3d(porte, matiereFixe(`porte ${type}`, T => new T.MeshBasicMaterial({
+    transparent: true, alphaTest: .5, map: image3d(T, 256, 190, (g, l, h) => {
+      g.fillStyle = '#0a1220'; g.fillRect(44, 22, 168, h - 22);        // encadrement
+      const verre = g.createLinearGradient(0, 30, 0, h);
+      verre.addColorStop(0, '#fff6e0'); verre.addColorStop(1, '#ffc879');
+      g.fillStyle = verre;
+      g.fillRect(56, 34, 68, h - 40); g.fillRect(132, 34, 68, h - 40);
+      g.fillStyle = '#0a1220';
+      g.fillRect(56, 104, 68, 6); g.fillRect(132, 104, 68, 6);
+      g.fillRect(112, 118, 6, 30); g.fillRect(138, 118, 6, 30);
+      for (const x of [16, 226]) { g.fillStyle = couleur; g.beginPath(); g.arc(x + 7, 62, 10, 0, 7); g.fill(); }     // deux lampes
+    })
+  })), false));
+  const s = pans.reduce((a, b) => Math.hypot(b.a[0] - b.b[0], b.a[1] - b.b[1]) > Math.hypot(a.a[0] - a.b[0], a.a[1] - a.b[1]) ? b : a);
+  const mx = (s.a[0] + s.b[0]) / 2, my = (s.a[1] + s.b[1]) / 2;
+  const plaque = (large, profond, y, haut, matiere) => {
+    const m = new T.Mesh(new T.BoxGeometry(large, haut, profond), matiere);
+    m.position.set(mx + s.nx * profond / 2, y + haut / 2, my + s.ny * profond / 2);
+    m.rotation.y = Math.atan2(s.nx, s.ny);
+    m.castShadow = m.receiveShadow = true;
+    bati.add(m);
+  };
+  plaque(.8, .2, 0, .09, matiereFixe('marche', T => new T.MeshLambertMaterial({ color: '#a9b6cc' })));
+  plaque(.84, .26, .7, .05, matiere3d(type, 'neon'));
+}
+function construireMurs3d(sol) {     // murs et portails, décalés vers l'extérieur contre une structure
+  const plein = cle => estBati(cases.get(cle)) || (cases.get(cle) === 'stade' && etagesDe(cle) > 1);
+  const muret = new Tas3d(), barreaux = new Tas3d(), poteaux = new Tas3d(), decales = new Map();
+  for (const { points, cle, portail } of tronconsMurs()) {
+    const [x, y, sens] = xy3(cle);
+    const avant = plein(sens === 'h' ? `${x},${y - 1}` : `${x - 1},${y}`), apres = plein(`${x},${y}`);
+    if (avant && apres) continue;    // cloison à l'intérieur d'un bâtiment : cachée par les volumes
+    const colle = avant || apres;
+    if (!portail) {
+      muret.ruban(points, false, colle ? .24 : .13, 0, .44);
+      continue;
+    }
+    const d = colle ? (avant ? .1 : -.1) : 0, dx = sens === 'v' ? d : 0, dy = sens === 'h' ? d : 0;
+    const ligne = points.map(([a, b]) => [a + dx, b + dy]);
+    if (colle) for (const p of [`${x},${y}`, sens === 'h' ? `${x + 1},${y}` : `${x},${y + 1}`]) decales.set(p, [dx, dy]);
+    barreaux.ruban(ligne, false, .035, .07, .1);
+    barreaux.ruban(ligne, false, .035, .4, .43);
+    const total = ligne.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - ligne[i][0], p[1] - ligne[i][1]), 0);
+    const pas = total / Math.max(1, Math.round(total / .1));
+    let reste = pas / 2;
+    ligne.slice(1).forEach((b, i) => {
+      const a = ligne[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (; reste < l; reste += pas) poteau3d(barreaux, [a[0] + (b[0] - a[0]) * reste / l, a[1] + (b[1] - a[1]) * reste / l], .022, .47, .04);
+      reste -= l;
+    });
+  }
+  for (const [x, y] of poteauxPortails()) {
+    const [dx, dy] = decales.get(`${x},${y}`) || [0, 0];
+    poteau3d(poteaux, [x + dx, y + dy], .17, .56);
+  }
+  const poser = (tas, nom, couleur, lueur = '#000000') => {
+    if (tas.p.length) sol.add(volume3d(tas, matiereFixe(nom, T => new T.MeshLambertMaterial({ color: couleur, emissive: lueur }))));
+  };
+  poser(muret, 'muret', '#d9a866');
+  poser(barreaux, 'barreaux', '#7fe9ff', '#1a6f86');
+  poser(poteaux, 'poteaux', '#e9bd80');
+}
+const TROTTOIR = .055;               // le trottoir dépasse un peu de la route
+function construireTrottoirs(sol, matiere, b) {
+  const { T } = monde, dessus = new Tas3d(), bordure = new Tas3d();
+  const nezRonds = rondsPoints().flatMap(({ x, y }) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => ({ x: x + 1.5, y: y + 1.5, sx, sy })));
+  const courber = p => {              // la grande courbe des ronds-points : rayon 2, comme sur le plan
+    for (const { x, y, sx, sy } of nezRonds) {
+      const u = (p[0] - x) * sx, v = (p[1] - y) * sy;
+      if (u < .4 || v < .4 || u > 2.501 || v > 2.501) continue;
+      const d = Math.hypot(u - 2.5, v - 2.5);
+      if (d > 2) return [x + sx * (2.5 + (u - 2.5) * 2 / d), y + sy * (2.5 + (v - 2.5) * 2 / d)];
+    }
+    return p;
+  };
+  const cote = (a, c) => {
+    const l = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    if (l > 1e-4) bordure.facade({ a, b: c, nx: (c[1] - a[1]) / l, ny: (a[0] - c[0]) / l, u1: 0, u2: l }, 0, TROTTOIR);
+  };
+  const vus = new Set();
+  for (const [cle, type] of cases) {
+    if (type !== 't' || vus.has(cle)) continue;
+    const cles = groupe3d(cle, true);
+    cles.forEach(k => vus.add(k));
+    const boucles = contours3d(cles, 't').map(boucle => {
+      const points = boucle.flatMap(({ a, b: c }) => {
+        const milieu = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
+        const n = [a, milieu, c].some(p => courber(p) !== p) ? 10 : 1;
+        return Array.from({ length: n }, (_, i) => courber([a[0] + (c[0] - a[0]) * i / n, a[1] + (c[1] - a[1]) * i / n]));
+      }).filter((p, i, l) => { const q = l.at(i - 1); return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4; });
+      points.forEach((p, i) => cote(p, points[(i + 1) % points.length]));
+      return points.map(a => ({ a }));
+    });
+    dessus.toit(T, boucles, TROTTOIR);
+  }
+  for (const [cle, r] of grandsCoins) {        // le trottoir continue sous l'angle arrondi des structures
+    const [x, y, sx, sy] = cle.split(',').map(Number), P = [x + (sx > 0), y + (sy > 0)];
+    const C = [P[0] - sx * r, P[1] - sy * r];
+    const arc = Array.from({ length: 13 }, (_, i) => [C[0] + sx * r * Math.sin(i / 12 * Math.PI / 2), C[1] + sy * r * Math.cos(i / 12 * Math.PI / 2)]);
+    if (sx * sy < 0) arc.reverse();
+    dessus.toit(T, [[...arc, P].map(a => ({ a }))], TROTTOIR);
+    arc.slice(1).forEach((p, i) => cote(arc[i], p));
+  }
+  if (!dessus.p.length) return;
+  for (let i = 0; i < dessus.u.length; i += 2) {           // même image que le sol
+    dessus.u[i] = (dessus.u[i] - b.x1) / (b.x2 - b.x1);
+    dessus.u[i + 1] = 1 - (dessus.u[i + 1] - b.y1) / (b.y2 - b.y1);
+  }
+  const plateau = new T.Mesh(dessus.geometrie(T), matiere);  // la matière du sol est déjà libérée avec lui
+  plateau.receiveShadow = true;
+  sol.add(plateau, volume3d(bordure, matiereFixe('bordure', T => new T.MeshLambertMaterial({ color: '#8d9bb8' })), false));
 }
 const nomEtage = n => n ? `${n}${n === 1 ? 'er' : 'e'} étage` : 'Rez-de-chaussée';
 function construireNoms() {          // légendes du plan et lieux enregistrés
@@ -3213,6 +3556,7 @@ function toucher3d(p, double) {      // quel nom, quel bâtiment, quel carreau, 
 /* ---------- Vue 3D : hauteur et lieux ---------- */
 const lieuDe = (cle, niveau) => lieux.find(l => l.niveau === niveau && l.cases.includes(cle));
 function choisir3d(cle, niveau) {
+  if (cases.get(cle) === 'stade') niveau = 0;        // le stade n'a pas d'étage
   const lieu = lieuDe(cle, niveau);
   const portee = monde.choix && cible3d().includes(cle) ? monde.choix.portee : 'tout';
   monde.choix = { cle, niveau, portee, lieu, cases: lieu ? [...lieu.cases] : [cle], etendre: false, saisie: false };
@@ -3229,9 +3573,11 @@ function remplirFiche3d() {
   const type = cases.get(cle), n = etagesDe(cle);
   const zone = zonesVivantes().find(z => z.cases.includes(cle));
   const titre = $('titre3d'), detail = document.createElement('small');
-  detail.textContent = [zone && CATEGORIES[type][0], nomEtage(niveau), pris.length > 1 && `${pris.length} carreaux`].filter(Boolean).join(' · ');
+  const stade = type === 'stade';
+  detail.textContent = [zone && CATEGORIES[type][0], stade ? 'Terrain au sol' : nomEtage(niveau), pris.length > 1 && `${pris.length} carreaux`].filter(Boolean).join(' · ');
   titre.replaceChildren(lieu ? lieu.nom : zone ? zone.nom : CATEGORIES[type][0], detail);
-  $('hauteur3d').textContent = `${n} niveau${n > 1 ? 'x' : ''}`;
+  $('hauteur3d').textContent = stade ? (n > 1 ? `Mur ×${n}` : 'Grillage') : `${n} niveau${n > 1 ? 'x' : ''}`;
+  $('rangEtages3d').style.display = stade ? 'none' : '';
   $('moins3d').disabled = n < 2;
   $('portee3d').style.display = groupe3d(cle, true).length > groupe3d(cle, false).length ? '' : 'none';
   document.querySelectorAll('#portee3d button').forEach(b => b.classList.toggle('on', b.dataset.p === portee));
@@ -3244,7 +3590,7 @@ function remplirFiche3d() {
     return b;
   }));
   $('etages3d').children[niveau]?.scrollIntoView({ block: 'nearest', inline: 'center' });
-  $('nouveau3d').hidden = saisie;
+  $('nouveau3d').hidden = saisie || stade;
   $('nouveau3d').textContent = lieu ? 'Modifier ce lieu' : `Enregistrer un lieu ici (${niveau ? nomEtage(niveau) : 'RDC'})`;
   $('lieu3d').hidden = !saisie;
   $('effacerLieu').style.display = lieu ? '' : 'none';
@@ -3280,11 +3626,11 @@ function montrerChoix3d() {          // carreaux choisis en surbrillance, amené
   }
   animer3d();
 }
-function changer3d(action) {         // une modification annulable, sauvegardée, puis redessinée
+function changer3d(action, tout) {         // une modification annulable, sauvegardée, puis redessinée
   const avant = instantane();
   action();
   memoriser(avant);
-  actualiser3D();
+  actualiser3D(tout);
 }
 function hauteur3d(n) {
   n = Math.max(1, Math.min(40, n));
@@ -3296,7 +3642,7 @@ function hauteur3d(n) {
     $('hauteur3d').textContent = `« ${nom} » est là`;
     if (etagesDe(monde.choix.cle) === n) return aide3d(`${nom} : ${nomEtage(niveau)}`);
   }
-  changer3d(() => cles.forEach(k => etages.set(k, n)));
+  changer3d(() => cles.forEach(k => etages.set(k, n)), cases.get(monde.choix.cle) === 'stade');
 }
 function etendre3d(cle) {            // ajoute ou retire un carreau au lieu en cours de saisie
   const { choix } = monde;
@@ -3323,6 +3669,13 @@ function brancherFiche3d() {
   $('plus3d').onclick = () => hauteur3d(etagesDe(monde.choix.cle) + 1);
   document.querySelectorAll('#fiche3d [data-h]').forEach(b => b.onclick = () => hauteur3d(etagesDe(monde.choix.cle) * b.dataset.h));
   document.querySelectorAll('#portee3d button').forEach(b => b.onclick = () => { monde.choix.portee = b.dataset.p; remplirFiche3d(); });
+  $('pivoter3d').onclick = () => {
+    const { choix } = monde, avant = instantane(), nouveau = pivoter(cible3d());
+    if (!nouveau) return pasDePlace($('pivoter3d'));
+    Object.assign(choix, { cle: nouveau(choix.cle), cases: choix.cases.map(nouveau), saisie: false, etendre: false });
+    memoriser(avant);
+    actualiser3D(true);
+  };
   $('nouveau3d').onclick = () => {
     const { choix } = monde, { lieu } = choix;
     choix.saisie = true;
@@ -3364,7 +3717,7 @@ function actualiser3D(tout) {        // après une modification ; « tout » : l
   $('retablir3d').disabled = !refaire.length;
   const { choix } = monde;
   if (choix) {                       // la fiche suit : le bâtiment a pu changer
-    if (!estBati(cases.get(choix.cle))) return fermerFiche3d();
+    if (!aHauteur(cases.get(choix.cle))) return fermerFiche3d();
     choix.niveau = Math.min(choix.niveau, etagesDe(choix.cle) - 1);
     if (!choix.saisie) {
       choix.lieu = lieuDe(choix.cle, choix.niveau);
