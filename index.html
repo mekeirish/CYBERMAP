@@ -738,7 +738,7 @@ function peindreStades(g, ox, oy, t) {   // terrain tracé sur les stades rectan
 // Focus : tout est voilé, puis les éléments à légende sont repeints en pleine lumière
 function peindreCarte(g, ox, oy, t, l, h, focus) {
   peindreElements(g, ox, oy, t, l, h);
-  if (!focus) return;
+  if (!focus) return peindreChoisis(g, ox, oy, t);
   const vedettes = new Set(zonesVivantes().filter(z => z.on)
     .flatMap(cellules).flatMap(k => ensemble(k)));   // le bâtiment entier
   if (!vedettes.size) return;        // aucune légende : la carte reste normale
@@ -757,6 +757,51 @@ function peindreCarte(g, ox, oy, t, l, h, focus) {
   } finally {
     cases = toutesCases;
     murs = tousMurs;
+  }
+  peindreChoisis(g, ox, oy, t);
+}
+// Blocs choisis dans un bâtiment divisé : hachures et liseré clair
+function peindreChoisis(g, ox, oy, t) {
+  if (!options.leg) return;          // le bouton « Légendes » les masque aussi
+  for (const zone of zonesVivantes().filter(z => z.on)) {
+    for (const element of elementsZone(zone).filter(estDivise)) {
+      const dedans = new Set(element.pts.map(p => p.join()));
+      const forme = new Path2D(), hachures = new Path2D(), lisere = new Path2D();
+      for (const [x, y] of element.pts) {
+        const x1 = ox + x * t, y1 = oy + y * t;
+        const a = (i, j) => dedans.has(`${x + i},${y + j}`);
+        formeCarreau(forme, x, y, 'b', x1, y1, t);
+        for (let k = 1; k <= 8; k += 2) {          // diagonales continues d'un carreau à l'autre
+          const c = k * t / 4;
+          hachures.moveTo(x1 + Math.max(0, c - t), y1 + Math.min(t, c));
+          hachures.lineTo(x1 + Math.min(t, c), y1 + Math.max(0, c - t));
+        }
+        const d = t * .14;
+        for (const [nx, ny] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+          if (a(nx, ny)) continue;
+          const tx = -ny, ty = nx;
+          const bout = s => a(s * tx, s * ty) ? t / 2 : t / 2 - d;
+          const cx = x1 + t / 2 + nx * (t / 2 - d), cy = y1 + t / 2 + ny * (t / 2 - d);
+          lisere.moveTo(cx - tx * bout(-1), cy - ty * bout(-1));
+          lisere.lineTo(cx + tx * bout(1), cy + ty * bout(1));
+        }
+      }
+      const couleur = CATEGORIES.b[1];
+      g.save();
+      g.clip(forme);
+      g.fillStyle = couleur + '26';
+      g.fill(forme);
+      g.strokeStyle = couleur + '80';
+      g.lineWidth = Math.max(1, t / 22);
+      g.stroke(hachures);
+      g.restore();
+      g.save();
+      g.strokeStyle = '#eef4ffb0';
+      g.lineCap = 'round';
+      g.lineWidth = Math.max(1, t / 30);
+      g.stroke(lisere);
+      g.restore();
+    }
   }
 }
 function peindreCadre(g, ox, oy, t) {
@@ -1022,29 +1067,41 @@ canvas.addEventListener('wheel', e => {
 
 
 const RATIO = .38;                   // taille du texte par rapport à un carreau
+// Vrai si la légende contient tout le bâtiment, de part et d'autre de ses murs
+function batimentEntier(depart, choisis) {
+  const type = cases.get(depart);
+  if (['r', 't', 'v'].includes(type)) return false;
+  const tout = new Set([depart]);
+  for (const cle of tout)
+    for (const [voisin] of passages(...xy(cle)))
+      if (cases.get(voisin) === type) tout.add(voisin);
+  return [...tout].every(cle => choisis.has(cle));
+}
 function elementsZone(zone) {        // les éléments séparés (vide ou mur) d'une même légende
   const reste = new Set(cellules(zone));
+  const choisis = new Set(reste);
   const elements = [];
   for (const depart of reste) {
     const type = cases.get(depart);
+    const complet = batimentEntier(depart, choisis);   // tous ses blocs : les murs ne comptent plus
     const bloc = [depart];
     reste.delete(depart);
     for (const cle of bloc) {        // la liste grandit pendant le parcours
       const [x, y] = xy(cle);
       for (const [voisin, cloison] of passages(x, y))
-        if (cases.get(voisin) === type && !murs.has(cloison) && reste.delete(voisin)) bloc.push(voisin);
+        if (cases.get(voisin) === type && (complet || !murs.has(cloison)) && reste.delete(voisin)) bloc.push(voisin);
     }
     const pts = bloc.map(xy);
     const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
     const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
     const centre = pts.reduce((a, b) => Math.hypot(b[0] - mx, b[1] - my) < Math.hypot(a[0] - mx, a[1] - my) ? b : a);
-    elements.push({ type, pts, a: [centre[0] + .5, centre[1] + .5] });
+    elements.push({ type, pts, a: [centre[0] + .5, centre[1] + .5], complet });
   }
   return elements;
 }
 // Vrai si cet élément est un côté d'un bâtiment coupé par un mur
 function estDivise(element) {
-  if (element.type !== 'b') return false;
+  if (element.type !== 'b' || element.complet) return false;
   const cote = new Set(ensemble(element.pts[0].join()));
   return [...cote].some(cle => passages(...xy(cle))
     .some(([voisin, cloison]) => murs.has(cloison) && cases.get(voisin) === 'b' && !cote.has(voisin)));
@@ -1895,7 +1952,7 @@ $('lancer').onclick = async () => {
 };
 $('fermerListe').onclick = () => { $('panneau').classList.remove('ouvert'); afficher(); planche.rafraichir(); };
 const cocher = valeur => { zones.forEach(z => z.on = valeur); sauver(); remplirListe(); };
-$('tout').onclick = () => cocher(true);
+$('tout').onclick = () => cocher(!zonesVivantes().every(z => z.on));   // 2e clic : tout décocher
 $('aucun').onclick = () => cocher(false);
 document.querySelectorAll('#bascules button').forEach(b => {
   b.classList.toggle('on', options[b.dataset.b]);
