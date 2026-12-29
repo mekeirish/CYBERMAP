@@ -863,7 +863,8 @@ function peindreBatiments(g, t, liste) {
     }
     tracerContour(contours[type], x, y, type, x1, y1, t, 0);
     formeCarreau(toits[type], x, y, type, x1, y1, t);
-    if (h) formeCarreau(facades[type], x, y, type, x1, y1 + h, t);
+    const auSol = type === 'stade' && etagesDe(`${x},${y}`) === 1;      // stade sans mur : à plat
+    if (h && !auSol) formeCarreau(facades[type], x, y, type, x1, y1 + h, t);
   }
   g.save();
   g.lineCap = 'round';
@@ -1251,22 +1252,38 @@ function entreeDe(cles) {
   const [x, y] = (portail.length ? portail : face.libres).reduce((a, b) => loin(b) < loin(a) ? b : a);
   return { cle: `${x},${y}`, tour: face.tour };
 }
-// Quart de tour vers la droite, avec murs, portails, étages, légendes et lieux.
-// Rend la fonction « ancien carreau -> nouveau », ou null s'il n'y a pas la place.
+// Tourne avec murs, portails, étages, légendes et lieux : 90° vers la droite, sinon 180°.
+// Rend { nouveau: « ancien carreau -> nouveau », quart }, ou null s'il n'y a pas la place.
 function pivoter(cles) {
   const pris = new Set(cles), pts = cles.map(xy);
   const x0 = Math.min(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1]));
   const l = Math.max(...pts.map(p => p[0])) - x0 + 1, h = Math.max(...pts.map(p => p[1])) - y0 + 1;
   const biais = l > h ? .1 : -.1;     // quatre quarts de tour ramènent au point de départ
-  const cx = x0 + (l - h) / 2 - biais, cy = y0 + (h - l) / 2 + biais;      // même centre, sinon au plus près
-  const essais = [];
-  for (let X = Math.floor(cx) - 2; X <= cx + 3; X++)
-    for (let Y = Math.floor(cy) - 2; Y <= cy + 3; Y++) essais.push([X, Y]);
-  essais.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
-  const vers = (X, Y) => cle => { const [x, y] = xy(cle); return `${X + h - 1 - (y - y0)},${Y + x - x0}`; };
-  const place = essais.find(([X, Y]) => cles.every(k => { const n = vers(X, Y)(k); return pris.has(n) || !cases.has(n); }));
+  const chercher = (tourne, cx, cy) => {         // même centre, sinon au plus près
+    const essais = [];
+    for (let X = Math.floor(cx) - 2; X <= cx + 3; X++)
+      for (let Y = Math.floor(cy) - 2; Y <= cy + 3; Y++) essais.push([X, Y]);
+    essais.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
+    return essais.find(([X, Y]) => cles.every(k => {
+      const [x, y] = xy(k), [i, j] = tourne(x - x0, y - y0), n = `${X + i},${Y + j}`;
+      return pris.has(n) || !cases.has(n);
+    }));
+  };
+  let quart = 1, tourne = (i, j) => [h - 1 - j, i];
+  let place = chercher(tourne, x0 + (l - h) / 2 - biais, y0 + (h - l) / 2 + biais);
+  if (!place) {
+    quart = 2;
+    tourne = (i, j) => [l - 1 - i, h - 1 - j];
+    place = chercher(tourne, x0, y0);
+  }
   if (!place) return null;
-  const [X, Y] = place, nouveau = vers(X, Y);
+  const [X, Y] = place;
+  const nouveau = cle => { const [x, y] = xy(cle), [i, j] = tourne(x - x0, y - y0); return `${X + i},${Y + j}`; };
+  const nouveauBord = bord => {
+    const [x, y, sens] = xy3(bord), i = x - x0, j = y - y0;
+    if (quart === 2) return sens === 'h' ? `${X + l - 1 - i},${Y + h - j},h` : `${X + l - i},${Y + h - 1 - j},v`;
+    return sens === 'h' ? `${X + h - j},${Y + i},v` : `${X + h - 1 - j},${Y + i},h`;
+  };
 
   const quarts = new Map();          // l'orientation, commune à toute la structure
   for (const cle of cles) {
@@ -1274,16 +1291,13 @@ function pivoter(cles) {
     if (!aHauteur(type) || quarts.has(cle)) continue;
     const entier = groupe3d(cle, true);
     const tour = tourDe(entier) ?? (AVEC_PORTE.includes(type) ? entreeDe(entier)?.tour : 0) ?? 0;
-    entier.forEach(k => quarts.set(k, (tour + 1) % 4));
+    entier.forEach(k => quarts.set(k, (tour + quart) % 4));
   }
   const bords = new Set();           // ses murs la suivent, sauf ceux partagés avec une autre structure
   for (const cle of cles)
     for (const [voisin, bord] of passages(...xy(cle)))
       if (murs.has(bord) && (pris.has(voisin) || !aHauteur(cases.get(voisin)))) bords.add(bord);
-  const tournes = [...bords].map(bord => {
-    const [x, y, sens] = xy3(bord), i = x - x0, j = y - y0;
-    return [sens === 'h' ? `${X + h - j},${Y + i},v` : `${X + h - 1 - j},${Y + i},h`, portails.has(bord)];
-  });
+  const tournes = [...bords].map(bord => [nouveauBord(bord), portails.has(bord)]);
   const anciens = cles.map(k => [nouveau(k), cases.get(k), etages.get(k), quarts.get(k)]);
   for (const k of cles) { cases.delete(k); etages.delete(k); tours.delete(k); }
   for (const [k, type, n, tour] of anciens) {
@@ -1293,18 +1307,23 @@ function pivoter(cles) {
   }
   for (const bord of bords) { murs.delete(bord); portails.delete(bord); }
   for (const [bord, portail] of tournes) { murs.add(bord); portail ? portails.add(bord) : portails.delete(bord); }
+  for (const lieu of lieux)          // la vitrine reste sur le même mur du bâtiment
+    if (lieu.face !== undefined && lieu.cases.some(k => pris.has(k))) lieu.face = (lieu.face + quart) % 4;
   for (const liste of [zones, lieux])
     for (const e of liste) e.cases = e.cases.map(k => pris.has(k) ? nouveau(k) : k);
-  return nouveau;
+  return { nouveau, quart };
 }
-function pasDePlace(bouton) {
-  bouton.textContent = 'Pas la place';
-  setTimeout(() => { bouton.textContent = '⟳ 90°'; }, 1500);
+function direTour(bouton, tour) {      // ce qui vient de se passer, sur le bouton lui-même
+  bouton.textContent = !tour ? 'Pas la place' : tour.quart === 2 ? '⟳ 180° fait' : '⟳ 90°';
+  clearTimeout(direTour.fin);
+  if (tour?.quart === 1) return;
+  direTour.fin = setTimeout(() => { bouton.textContent = '⟳ 90°'; }, 1500);
 }
 $('pivoter').onclick = () => {
-  const avant = instantane(), nouveau = pivoter([...selection]);
-  if (!nouveau) return pasDePlace($('pivoter'));
-  selection = new Set([...selection].map(nouveau));
+  const avant = instantane(), tour = pivoter([...selection]);
+  direTour($('pivoter'), tour);
+  if (!tour) return;
+  selection = new Set([...selection].map(tour.nouveau));
   memoriser(avant);
   afficher();
 };
@@ -3010,7 +3029,7 @@ function construireBati() {          // volumes, liserés lumineux, devantures
   for (const [type, tas] of Object.entries(icones)) bati.add(volume3d(tas, matiere3d(type, 'icone'), false));
   for (const lieu of lieux) {
     const vitrine = new Tas3d();
-    for (const s of lieu.cases.flatMap(k => monde.facades.get(k) || []))
+    for (const s of pansDe(lieu))
       vitrine.facade(s, lieu.niveau * NIVEAU + .02, (lieu.niveau + 1) * NIVEAU - .06, .02);
     if (!vitrine.p.length) continue;
     const m = volume3d(vitrine, matiere3d(lieu.type, 'vitrine'), false);
@@ -3023,6 +3042,18 @@ function construireBati() {          // volumes, liserés lumineux, devantures
   lune.shadow.camera.updateProjectionMatrix();
   monde.rendu.shadowMap.needsUpdate = true;
   monde.sommet = sommet;
+}
+// Un lieu n'occupe qu'une face : celle qu'on a touchée. Sans choix connu, la plus proche de la rue.
+function pansDe({ cases: cles, face }) {
+  const pans = cles.flatMap(k => monde.facades.get(k) || []);
+  const surFace = i => pans.filter(s => s.face.join() === COTES[i].join());
+  if (face !== undefined && surFace(face).length) return surFace(face);
+  const note = { t: 3, r: 2, v: 1 };
+  const valeur = i => surFace(i).reduce((s, { a, b, cle }) => {
+    const [x, y] = xy(cle), voisin = cases.get(`${x + COTES[i][0]},${y + COTES[i][1]}`);
+    return s + Math.hypot(b[0] - a[0], b[1] - a[1]) * (note[voisin] || .3);
+  }, 0);
+  return surFace([0, 1, 2, 3].reduce((a, b) => valeur(b) > valeur(a) ? b : a));
 }
 function centre3d(cles) {            // centre du carreau le plus au milieu
   const pts = cles.map(xy);
@@ -3267,7 +3298,7 @@ function construireNoms() {          // légendes du plan et lieux enregistrés
     }
   for (const lieu of lieux) {
     const y = (lieu.niveau + .72) * NIVEAU, ancres = [];
-    for (const s of lieu.cases.flatMap(k => monde.facades.get(k) || []))
+    for (const s of pansDe(lieu))
       ancres.push({ p: new T.Vector3((s.a[0] + s.b[0]) / 2 + s.nx * .12, y, (s.a[1] + s.b[1]) / 2 + s.ny * .12), nx: s.nx, nz: s.ny,
         poids: Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) });
     ancres.sort((a, b) => b.poids - a.poids);
@@ -3551,15 +3582,24 @@ function toucher3d(p, double) {      // quel nom, quel bâtiment, quel carreau, 
   });
   const niveau = normal.y > .5 ? n - 1 : Math.max(0, Math.min(n - 1, Math.floor(point.y / NIVEAU)));
   if (choix?.etendre) return etendre3d(cle);
-  choisir3d(cle, niveau);
+  choisir3d(cle, niveau, normal.y > .5 ? undefined : faceVers(cle, [normal.x, normal.z]));      // la face touchée
 }
 /* ---------- Vue 3D : hauteur et lieux ---------- */
 const lieuDe = (cle, niveau) => lieux.find(l => l.niveau === niveau && l.cases.includes(cle));
-function choisir3d(cle, niveau) {
+// Face d'un carreau la plus tournée vers « vers » (par défaut : vers nous)
+function faceVers(cle, vers) {
+  const { camera } = monde, [x, y] = xy(cle);
+  const [vx, vz] = vers || [camera.position.x - x - .5, camera.position.z - y - .5];
+  const faces = [0, 1, 2, 3].filter(i => (monde.facades.get(cle) || []).some(s => s.face.join() === COTES[i].join()));
+  const accord = i => COTES[i][0] * vx + COTES[i][1] * vz;
+  return faces.length ? faces.reduce((a, b) => accord(b) > accord(a) ? b : a) : undefined;
+}
+function choisir3d(cle, niveau, face) {      // face : 0 nord, 1 est, 2 sud, 3 ouest
   if (cases.get(cle) === 'stade') niveau = 0;        // le stade n'a pas d'étage
   const lieu = lieuDe(cle, niveau);
   const portee = monde.choix && cible3d().includes(cle) ? monde.choix.portee : 'tout';
-  monde.choix = { cle, niveau, portee, lieu, cases: lieu ? [...lieu.cases] : [cle], etendre: false, saisie: false };
+  face ??= lieu?.face ?? (monde.choix?.cle === cle ? monde.choix.face : faceVers(cle));
+  monde.choix = { cle, niveau, face, portee, lieu, cases: lieu ? [...lieu.cases] : [cle], etendre: false, saisie: false };
   $('fiche3d').classList.add('ouvert');
   remplirFiche3d();
   montrerChoix3d();
@@ -3603,9 +3643,9 @@ function montrerChoix3d() {          // carreaux choisis en surbrillance, amené
   monde.scene.add(marque);
   vider3d(marque);
   if (monde.choix) {
-    const { cases: pris, niveau, cle } = monde.choix, y1 = niveau * NIVEAU, y2 = y1 + NIVEAU;
+    const { cases: pris, niveau, cle, face } = monde.choix, y1 = niveau * NIVEAU, y2 = y1 + NIVEAU;
     const voile = new Tas3d();
-    for (const s of pris.flatMap(k => monde.facades.get(k) || [])) voile.facade(s, y1, y2, .035);
+    for (const s of pansDe({ cases: pris, face })) voile.facade(s, y1, y2, .035);
     if (voile.p.length) marque.add(volume3d(voile, new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .32, depthWrite: false }), false));
     for (const k of pris) {
       const [x, z] = xy(k);
@@ -3670,9 +3710,11 @@ function brancherFiche3d() {
   document.querySelectorAll('#fiche3d [data-h]').forEach(b => b.onclick = () => hauteur3d(etagesDe(monde.choix.cle) * b.dataset.h));
   document.querySelectorAll('#portee3d button').forEach(b => b.onclick = () => { monde.choix.portee = b.dataset.p; remplirFiche3d(); });
   $('pivoter3d').onclick = () => {
-    const { choix } = monde, avant = instantane(), nouveau = pivoter(cible3d());
-    if (!nouveau) return pasDePlace($('pivoter3d'));
-    Object.assign(choix, { cle: nouveau(choix.cle), cases: choix.cases.map(nouveau), saisie: false, etendre: false });
+    const { choix } = monde, avant = instantane(), tour = pivoter(cible3d());
+    direTour($('pivoter3d'), tour);
+    if (!tour) return;
+    const face = choix.face === undefined ? undefined : (choix.face + tour.quart) % 4;
+    Object.assign(choix, { cle: tour.nouveau(choix.cle), cases: choix.cases.map(tour.nouveau), face, saisie: false, etendre: false });
     memoriser(avant);
     actualiser3D(true);
   };
@@ -3694,7 +3736,7 @@ function brancherFiche3d() {
   $('garderLieu').onclick = () => {
     const nom = $('nomLieu').value.trim(), { choix } = monde;
     if (!nom) return $('nomLieu').focus();
-    const donnees = { nom, type: $('typeLieu').value, niveau: choix.niveau, cases: [...choix.cases], annee: $('anneeLieu').value.trim(), note: $('noteLieu').value.trim() };
+    const donnees = { nom, type: $('typeLieu').value, niveau: choix.niveau, face: choix.face, cases: [...choix.cases], annee: $('anneeLieu').value.trim(), note: $('noteLieu').value.trim() };
     document.activeElement?.blur();
     changer3d(() => { lieux = [...lieux.filter(l => l !== choix.lieu), donnees]; });
     choisir3d(choix.cle, choix.niveau);
