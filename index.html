@@ -388,7 +388,7 @@ const CATEGORIES = {
   buand:  ['Buanderie',    '#8fe3ff'],
   shop:   ['Commerce',     '#7d6bff'],
   sante:  ['Santé',        '#ff9fb0'],
-  sport:  ['Sport',        '#c6ff2e'],
+  maison: ['Maison',       '#c6ff2e'],
   stade:  ['Stade',        '#5ef0b0'],
   mosq:   ['Mosquée',      '#17b890']
 };
@@ -422,8 +422,8 @@ let tours = new Map();               // "x,y" -> quarts de tour donnés à la st
 let portails = new Set();            // parmi les murs, ceux qui sont des portails
 let teintes = new Map();             // "x,y" -> couleurs choisies en 3D : {f: façade, t: toit, n: néon, w: fenêtres}
 let lieux = [];                      // vus seulement en 3D : {nom, type, niveau, cases:[...], annee, note}
-// Sport et Stade sont des terrains : au sol, avec un mur seulement si on leur met un étage
-const estTerrain = type => type === 'stade' || type === 'sport';
+// Le stade est un terrain : au sol, avec un mur seulement si on leur met un étage
+const estTerrain = type => type === 'stade';
 const estBati = type => !!type && !['r', 't', 'v'].includes(type) && !estTerrain(type);
 const aHauteur = type => estBati(type) || estTerrain(type);
 const etagesDe = cle => etages.get(cle) || 1;
@@ -470,11 +470,13 @@ const zonesVivantes = () => zones.filter(z => cellules(z).length);
 const couleurZone = z => CATEGORIES[cases.get(cellules(z)[0])][1];
 
 function charger(p) {
-  cases = new Map(p.c.filter(([, type]) => CATEGORIES[type]));
+  // L'ancienne catégorie « Sport » devient « Stade »
+  const actuel = type => type === 'sport' ? 'stade' : type;
+  cases = new Map(p.c.map(([cle, type]) => [cle, actuel(type)]).filter(([, type]) => CATEGORIES[type]));
   lireMurs(p.m);
   cadre = p.f || null;
   lireEtages(p.e);
-  lieux = p.l || [];
+  lieux = (p.l || []).map(l => ({ ...l, type: actuel(l.type) }));
   zones = (p.z || [])                // retire les légendes fantômes
     .map(z => ({ ...z, cases: cellules(z) }))
     .filter(z => z.cases.length);
@@ -701,7 +703,7 @@ const ICONES = {                     // dessins sur une base de 24×24
   biblio: 'M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14',
   shop:   'M5 8h14l-1 13H6zM9 10V6a3 3 0 0 1 6 0v4',
   sante:  'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
-  sport:  'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c-4 5-4 13 0 18M12 3c4 5 4 13 0 18',
+  maison: 'M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-5.5h4V20',
   mosq:   'M5 21v-7c0-5 5-5 7-9 2 4 7 4 7 9v7zM12 5V2M10 21v-4a2 2 0 0 1 4 0v4'
 };
 function hasard(x, y, i) {           // toujours le même détail pour un même carreau
@@ -1295,7 +1297,7 @@ function choisir(c, ajouter) {
   for (const k of parBloc ? [cle] : ensemble(cle)) ajouter ? selection.add(k) : selection.delete(k);
 }
 const COTES = [[0, -1], [1, 0], [0, 1], [-1, 0]];     // nord, est, sud, ouest
-const AVEC_PORTE = ['police', 'poste'];
+const AVEC_PORTE = ['police', 'poste', 'maison'];
 const tourDe = cles => tours.get(cles.find(k => tours.has(k)));
 function bordDe(x, y, [nx, ny]) {    // la ligne qui ferme un carreau de ce côté
   return ny ? `${x},${y + (ny > 0)},h` : `${x + (nx > 0)},${y},v`;
@@ -3092,7 +3094,9 @@ function construireBati() {          // volumes, liserés lumineux, devantures
       monde.volumes.push(m);
       bati.add(m);
     }
-    if (entree && cles.includes(entree.cle)) construirePorte(entree, type, teinte.n);
+    // Un lieu enregistré à cet endroit remplace la porte du bâtiment par la sienne
+    const prise = entree && lieux.some(l => !l.niveau && l.cases.includes(entree.cle) && (l.face ?? entree.tour) === entree.tour);
+    if (entree && !prise && cles.includes(entree.cle)) construirePorte(entree, type, teinte.n);
     if (options.ico && ICONES[type]) {
       const [x, z] = centre3d(cles);
       const e = Math.min(.42, .3 + cles.length * .02), dessin = icones[sorteNeon] ||= new Tas3d();
@@ -3104,14 +3108,7 @@ function construireBati() {          // volumes, liserés lumineux, devantures
       const [type, couleur] = cle.split('|');
       bati.add(volume3d(tas, matiere3d(type, sorte, couleur), false));
     }
-  for (const lieu of lieux) {
-    const vitrine = new Tas3d();
-    for (const s of pansDe(lieu))
-      vitrine.facade(s, lieu.niveau * NIVEAU + .02, (lieu.niveau + 1) * NIVEAU - .06, .02);
-    if (!vitrine.p.length) continue;
-    const m = volume3d(vitrine, matiere3d(lieu.type, 'vitrine'), false);
-    bati.add(m);
-  }
+  for (const lieu of lieux) construireEntree(lieu);
   const r = taille * .75 + sommet;   // l'ombre couvre toute la carte
   lune.target.position.set(centre[0], 0, centre[1]);
   lune.position.set(centre[0] - r * .55, r * 1.1 + sommet, centre[1] + r * .75);
@@ -3137,6 +3134,52 @@ function centre3d(cles) {            // centre du carreau le plus au milieu
   const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length, my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
   const c = pts.reduce((a, b) => Math.hypot(b[0] - mx, b[1] - my) < Math.hypot(a[0] - mx, a[1] - my) ? b : a);
   return [c[0] + .5, c[1] + .5];
+}
+// Un lieu enregistré : une petite entrée au milieu de sa face, avec son nom écrit dessus
+function construireEntree(lieu) {
+  const { T, bati } = monde, couleur = CATEGORIES[lieu.type][1];
+  const pans = pansDe(lieu);
+  if (!pans.length) return;
+  const long = s => Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+  const [nx, ny] = pans[0].face, droits = pans.filter(s => Math.abs(s.nx - nx) + Math.abs(s.ny - ny) < .01);
+  const liste = droits.length ? droits : pans, total = liste.reduce((t, s) => t + long(s), 0);
+  const centre = [0, 1].map(i => liste.reduce((t, s) => t + (s.a[i] + s.b[i]) / 2 * long(s), 0) / total);
+  const ecart = s => Math.hypot((s.a[0] + s.b[0]) / 2 - centre[0], (s.a[1] + s.b[1]) / 2 - centre[1]);
+  const proche = liste.reduce((a, b) => ecart(b) < ecart(a) ? b : a);
+  // Sur le même mur que le pan le plus proche : au centre ; sinon (forme en L) sur ce pan
+  const aligne = Math.abs((proche.a[0] - centre[0]) * nx + (proche.a[1] - centre[1]) * ny) < .01;
+  const [x, z] = aligne ? centre : [(proche.a[0] + proche.b[0]) / 2, (proche.a[1] + proche.b[1]) / 2];
+  const bas = lieu.niveau * NIVEAU;
+  const panneau = (large, y1, y2, saillie, matiere) => {
+    const tas = new Tas3d(), dx = -ny * large / 2, dz = nx * large / 2;
+    tas.facade({ a: [x - dx, z - dz], b: [x + dx, z + dz], u1: 1, u2: 0, nx, ny }, bas + y1, bas + y2, saillie);
+    const m = volume3d(tas, matiere, false);
+    bati.add(m);
+    return m;
+  };
+  panneau(.34, .02, .52, .024, matiereFixe(`entree ${lieu.type}`, T => new T.MeshBasicMaterial({
+    map: image3d(T, 136, 200, (g, l, h) => {
+      g.fillStyle = couleur; g.fillRect(0, 0, l, h);
+      g.fillStyle = '#0a1220'; g.fillRect(8, 8, l - 16, h - 8);
+      const verre = g.createLinearGradient(0, 18, 0, h);
+      verre.addColorStop(0, '#fff3d6'); verre.addColorStop(1, couleur);
+      g.fillStyle = verre; g.fillRect(20, 20, l - 40, h - 26);
+      g.fillStyle = '#0a1220'; g.fillRect(l / 2 - 3, 20, 6, h - 26); g.fillRect(l / 2 + 12, 112, 6, 30);
+    })
+  })));
+  const large = Math.min(.92, Math.max(.6, total));
+  const enseigne = panneau(large, .55, .76, .034, new T.MeshBasicMaterial({
+    toneMapped: false, map: image3d(T, Math.round(large * 640), 134, (g, l, h) => {
+      g.fillStyle = '#060b16'; g.fillRect(0, 0, l, h);
+      g.strokeStyle = couleur; g.lineWidth = 9; g.strokeRect(5, 5, l - 10, h - 10);
+      let corps = 74;
+      do g.font = `700 ${corps}px system-ui, sans-serif`; while (g.measureText(lieu.nom).width > l - 40 && --corps > 30);
+      g.fillStyle = '#f4faff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(lieu.nom, l / 2, h / 2 + 3, l - 34);
+    })
+  }));
+  enseigne.userData.enseigne = true;
+  enseigne.visible = monde.avecNoms;
 }
 /* ---------- Vue 3D : stade, porte d'entrée, portails, trottoirs ---------- */
 function matiereAveugle(type, perso) {      // façade sans fenêtre : dalles et joints seulement
@@ -3376,19 +3419,8 @@ function construireNoms() {          // légendes du plan et lieux enregistrés,
       const [x, z] = centre3d(cles);
       etiquette(zone.nom, options.souvenirs ? zone.annee || '' : '', grand.type, [{ p: new T.Vector3(x, haut + .25, z) }], { zone });
     }
-  for (const lieu of monde.avecNoms ? lieux : []) {
-    const y = (lieu.niveau + .72) * NIVEAU, ancres = [];
-    for (const s of pansDe(lieu))
-      ancres.push({ p: new T.Vector3((s.a[0] + s.b[0]) / 2 + s.nx * .12, y, (s.a[1] + s.b[1]) / 2 + s.ny * .12), nx: s.nx, nz: s.ny,
-        poids: Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) });
-    ancres.sort((a, b) => b.poids - a.poids);
-    if (!ancres.length) {            // local sans façade : son nom flotte au-dessus du toit
-      const [x, z] = centre3d(lieu.cases);
-      ancres.push({ p: new T.Vector3(x, etagesDe(lieu.cases[0]) * NIVEAU + .15, z) });
-    }
-    const sous = [nomEtage(lieu.niveau), options.souvenirs && lieu.annee].filter(Boolean).join(' · ');
-    etiquette(lieu.nom, sous, lieu.type, ancres.slice(0, 12), { lieu });
-  }
+  for (const o of monde.bati.children)       // les lieux : leur nom est écrit au-dessus de leur entrée
+    if (o.userData.enseigne) o.visible = monde.avecNoms;
 }
 function placerNoms() {              // taille constante à l'écran, et cachés derrière les bâtiments
   const { T, camera, rayon, volumes, etiquettes, rendu } = monde;
@@ -3785,7 +3817,7 @@ function fermerFiche3d() {
   montrerChoix3d();
 }
 function brancherFiche3d() {
-  $('typeLieu').append(...Object.entries(CATEGORIES).filter(([id]) => (estBati(id) || id === 'sport') && id !== 'b').map(([id, [nom]]) => new Option(nom, id)));
+  $('typeLieu').append(...Object.entries(CATEGORIES).filter(([id]) => (estBati(id) || id === 'stade') && id !== 'b').map(([id, [nom]]) => new Option(nom, id)));
   $('fermerFiche3d').onclick = fermerFiche3d;
   $('moins3d').onclick = () => hauteur3d(etagesDe(monde.choix.cle) - 1);
   $('plus3d').onclick = () => hauteur3d(etagesDe(monde.choix.cle) + 1);
@@ -4424,7 +4456,7 @@ function etapes() {                  // les lieux, puis les légendes : où rega
     const pans = pansDe(lieu), milieu = i => pans.reduce((s, p) => s + (p.a[i] + p.b[i]) / 2, 0) / pans.length;
     const [x, z] = pans.length ? [milieu(0), milieu(1)] : centre3d(lieu.cases);
     const face = pans[0]?.face;      // la face vraiment occupée, même pour un lieu ancien
-    return { lieu, titre: lieu.nom, sous: nomEtage(lieu.niveau), x, z, d: 6, az: face ? Math.atan2(face[0], face[1]) : null };
+    return { lieu, titre: lieu.nom, sous: nomEtage(lieu.niveau), x, z, d: 3.8, az: face ? Math.atan2(face[0], face[1]) : null };
   });
   for (const zone of zones) {
     const [x, z] = centre3d(cellules(zone));
