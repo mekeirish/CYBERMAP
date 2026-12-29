@@ -4417,17 +4417,18 @@ function arreterTour() {
   clearTimeout(tourEnCours);
   tourEnCours = 0;
   $('tourVisite').textContent = '▶ Visite';
+  eclairer(null);
 }
 function etapes() {                  // les lieux, puis les légendes : où regarder, et d'où
   const liste = lieux.map(lieu => {
     const pans = pansDe(lieu), milieu = i => pans.reduce((s, p) => s + (p.a[i] + p.b[i]) / 2, 0) / pans.length;
     const [x, z] = pans.length ? [milieu(0), milieu(1)] : centre3d(lieu.cases);
-    const face = pans.length ? COTES[lieu.face ?? 2] : null;
-    return { titre: lieu.nom, sous: nomEtage(lieu.niveau), x, z, d: 6, az: face && Math.atan2(face[0], face[1]) };
+    const face = pans[0]?.face;      // la face vraiment occupée, même pour un lieu ancien
+    return { lieu, titre: lieu.nom, sous: nomEtage(lieu.niveau), x, z, d: 6, az: face ? Math.atan2(face[0], face[1]) : null };
   });
   for (const zone of zones) {
     const [x, z] = centre3d(cellules(zone));
-    liste.push({ titre: zone.nom, sous: CATEGORIES[cases.get(cellules(zone)[0])][0], x, z, d: 9, az: null });
+    liste.push({ zone, titre: zone.nom, sous: CATEGORIES[cases.get(cellules(zone)[0])][0], x, z, d: 9, az: null });
   }
   return liste;
 }
@@ -4437,6 +4438,7 @@ function allerA(liste, i) {
   const vise = az ?? actuel + .9;    // par le plus court chemin
   Object.assign(monde.but, { x, z, d, inc: .6, az: actuel + Math.atan2(Math.sin(vise - actuel), Math.cos(vise - actuel)) });
   carteVisite(titre, sous);
+  eclairer(liste[i]);
   animer3d();
   tourEnCours = setTimeout(() => allerA(liste, i + 1), 4500);
 }
@@ -4490,6 +4492,188 @@ async function ouvrirVisite() {
   $('tout3d').addEventListener('click', () => { arreterTour(); carteVisite(); });
 }
 if (VISITE) ouvrirVisite();
+/* ---------- Visite : ce qui cache l'élément mis en évidence devient translucide ---------- */
+const PERCEE = { pas: 8, voile: new Map(), vedette: null, boucle: 0, heure: 0, devant: new Map(), calcul: 0, u: null };
+
+// Toutes les matières de la scène lisent le même masque vu du dessus : là où il est clair, elles s'effacent
+function percerMatiere(shader) {
+  Object.assign(shader.uniforms, PERCEE.u);
+  shader.vertexShader = 'varying vec3 vPercee;\nvarying vec3 nPercee;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    vec4 lieuPercee = vec4(transformed, 1.0);
+    vec3 sensPercee = normal;
+    #ifdef USE_INSTANCING
+      lieuPercee = instanceMatrix * lieuPercee;
+      sensPercee = mat3(instanceMatrix) * sensPercee;
+    #endif
+    vPercee = (modelMatrix * lieuPercee).xyz;
+    nPercee = mat3(modelMatrix) * sensPercee;`);
+  shader.fragmentShader = `uniform sampler2D uMasque;
+uniform vec2 uOrigine;
+uniform vec2 uTaille;
+varying vec3 vPercee;
+varying vec3 nPercee;
+float trame2(vec2 p) { p = floor(p); return fract(p.x / 2.0 + p.y * p.y * 0.75); }
+` + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    if (vPercee.y > 0.075) {          // le sol, les routes et les trottoirs restent pleins
+      vec2 dedans = vPercee.xz - normalize(nPercee + vec3(0.0, 0.0001, 0.0)).xz * 0.07;
+      float voile = texture2D(uMasque, (dedans - uOrigine) / uTaille).r;
+      float grain = trame2(gl_FragCoord.xy * 0.5) * 0.25 + trame2(gl_FragCoord.xy);
+      if (grain + 0.03 < voile * 0.86) discard;
+    }`);
+}
+function preparerPercee() {
+  const { T, bornes: b } = monde, pas = PERCEE.pas;
+  const x = b.x1 - 1, z = b.y1 - 1, L = b.x2 - b.x1 + 2, H = b.y2 - b.y1 + 2;
+  if (!PERCEE.u) {
+    const texture = new T.DataTexture(new Uint8Array(L * pas * H * pas), L * pas, H * pas, T.RedFormat);
+    texture.needsUpdate = true;
+    PERCEE.u = { uMasque: { value: texture }, uOrigine: { value: new T.Vector2(x, z) }, uTaille: { value: new T.Vector2(L, H) } };
+  }
+  monde.scene.traverse(o => {
+    if (!o.isMesh || o.material.userData.percee) return;
+    o.material.userData.percee = true;
+    o.material.onBeforeCompile = percerMatiere;
+    o.material.needsUpdate = true;
+  });
+}
+// Tout ce qui a de la hauteur : une boîte [x1, z1, x2, z2, hauteur] et la marge à voiler autour
+function obstacles() {
+  const liste = [];
+  for (const [cle, type] of cases) {
+    const [x, y] = xy(cle), n = etagesDe(cle);
+    if (aHauteur(type)) liste.push({ id: cle, cle, boite: [x, y, x + 1, y + 1, estBati(type) || n > 1 ? n * NIVEAU : .6], marge: .25 });
+    else if (type === 'v' && hasard(x, y, 3) > .55) {        // les arbres, aux mêmes endroits que sur le sol
+      const ax = x + .3 + hasard(x, y, 5) * .4, az = y + .3 + hasard(y, x, 7) * .4;
+      liste.push({ id: `a${cle}`, boite: [ax - .32, az - .32, ax + .32, az + .32, 1.3], marge: .1 });
+    }
+  }
+  for (const cle of murs) {
+    const [x, y, sens] = xy3(cle);
+    const boite = sens === 'h' ? [x, y - .12, x + 1, y + .12, .6] : [x - .12, y, x + .12, y + 1, .6];
+    liste.push({ id: `m${cle}`, boite, marge: .08 });
+  }
+  for (const { x, y } of rondsPoints())
+    liste.push({ id: `r${x},${y}`, boite: [x + .8, y + .8, x + 2.2, y + 2.2, 1.1], marge: .1 });
+  return liste;
+}
+function traverse(a, b, [x1, z1, x2, z2, h]) {   // le regard de a vers b passe-t-il dans la boîte ?
+  let entree = 0, sortie = .999;       // jusqu’au ras de l’élément : un mur collé compte aussi
+  for (const [o, f, min, max] of [[a.x, b.x, x1, x2], [a.y, b.y, 0, h], [a.z, b.z, z1, z2]]) {
+    const d = f - o;
+    if (Math.abs(d) < 1e-6) { if (o < min || o > max) return false; continue; }
+    let t1 = (min - o) / d, t2 = (max - o) / d;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    entree = Math.max(entree, t1);
+    sortie = Math.min(sortie, t2);
+    if (entree > sortie) return false;
+  }
+  return true;
+}
+// Les points de l'élément à garder visibles, et ses carreaux
+function cibles({ lieu, zone }) {
+  const cles = lieu ? lieu.cases : cellules(zone), points = [];
+  if (lieu) {
+    const pans = pansDe(lieu), saut = Math.max(1, Math.floor(pans.length / 8));
+    for (let i = 0; i < pans.length; i += saut) {
+      const s = pans[i], x = (s.a[0] + s.b[0]) / 2 + s.nx * .03, z = (s.a[1] + s.b[1]) / 2 + s.ny * .03;
+      for (const part of [.15, .5, .9]) points.push({ x, y: (lieu.niveau + part) * NIVEAU, z });
+    }
+  }
+  if (!points.length) {
+    const saut = Math.max(1, Math.floor(cles.length / 12));
+    for (let i = 0; i < cles.length; i += saut) {
+      const [x, z] = xy(cles[i]), y = estBati(cases.get(cles[i])) ? etagesDe(cles[i]) * NIVEAU : .12;
+      for (const [a, b] of [[.5, .5], [.15, .15], [.85, .85]]) points.push({ x: x + a, y, z: z + b });
+    }
+  }
+  return { cles: new Set(cles), points };
+}
+function cacheurs() {                // ce qui se trouve entre la caméra et l'élément
+  const { cles, points } = cibles(PERCEE.vedette), oeil = monde.camera.position, devant = new Map();
+  const tous = PERCEE.tous, parCle = new Map(tous.filter(o => o.cle).map(o => [o.cle, o]));
+  for (const o of tous) {
+    if (devant.has(o.id) || cles.has(o.cle) || !points.some(p => traverse(oeil, p, o.boite))) continue;
+    devant.set(o.id, o);
+    if (!o.cle) continue;            // un bâtiment gêne : il s'efface en entier, pas par morceaux
+    const entier = groupe3d(o.cle, true);
+    if (!entier.some(k => cles.has(k))) entier.forEach(k => parCle.has(k) && devant.set(k, parCle.get(k)));
+  }
+  return { devant, cles };
+}
+function peindreMasque(cles) {
+  const { uMasque: { value: texture }, uOrigine: { value: o } } = PERCEE.u, pas = PERCEE.pas;
+  const { data, width, height } = texture.image;
+  const remplir = (x1, z1, x2, z2, valeur) => {
+    const g = Math.max(0, Math.round((x1 - o.x) * pas)), d = Math.min(width, Math.round((x2 - o.x) * pas));
+    for (let j = Math.max(0, Math.round((z1 - o.y) * pas)); j < Math.min(height, Math.round((z2 - o.y) * pas)); j++)
+      if (d > g) data.fill(valeur, j * width + g, j * width + d);
+  };
+  data.fill(0);
+  for (const { boite: [x1, z1, x2, z2], marge, force } of PERCEE.voile.values())
+    remplir(x1 - marge, z1 - marge, x2 + marge, z2 + marge, Math.round(force * 255));
+  for (const cle of cles) {          // l'élément mis en évidence reste toujours plein
+    const [x, y] = xy(cle);
+    remplir(x, y, x + 1, y + 1, 0);
+  }
+  texture.needsUpdate = true;
+}
+function voiler(heure) {             // chaque élément s'efface ou revient en fondu
+  PERCEE.boucle = 0;
+  if (!PERCEE.vedette || !ouverte3d()) return;
+  const dt = Math.min(.05, (heure - PERCEE.heure) / 1000 || .016);
+  PERCEE.heure = heure;
+  const enVol = !!monde.anime;
+  if (heure - PERCEE.calcul > (enVol ? 60 : 160)) {
+    PERCEE.calcul = heure;
+    const { devant, cles } = cacheurs();
+    PERCEE.devant = devant;
+    PERCEE.cles = cles;
+    for (const [id, o] of devant) if (!PERCEE.voile.has(id)) PERCEE.voile.set(id, { ...o, force: 0 });
+  }
+  let change = false;
+  for (const [id, o] of PERCEE.voile) {
+    const but = PERCEE.devant.has(id) ? 1 : 0, avant = o.force;
+    o.force = Math.max(0, Math.min(1, avant + (but ? dt : -dt) * 3));
+    if (o.force !== avant) change = true;
+    if (!but && !o.force) PERCEE.voile.delete(id);
+  }
+  if (change) { peindreMasque(PERCEE.cles); animer3d(); }
+  if (change || enVol || monde.anime || heure - PERCEE.debut < 1500) PERCEE.boucle = requestAnimationFrame(voiler);
+}
+function eclairer(etape) {           // null : tout redevient plein
+  if (!monde) return;
+  cancelAnimationFrame(PERCEE.boucle);
+  PERCEE.boucle = 0;
+  PERCEE.vedette = etape;
+  PERCEE.calcul = 0;
+  PERCEE.debut = performance.now();
+  if (etape) {
+    preparerPercee();
+    PERCEE.tous = obstacles();      // la carte ne change pas pendant la visite
+    PERCEE.boucle = requestAnimationFrame(voiler);
+  } else if (PERCEE.u) {
+    PERCEE.voile.clear();
+    peindreMasque([]);
+  }
+  placerNoms();
+  animer3d();
+}
+// Les noms : celui de l'élément reste lisible, les autres se font discrets
+const placerTousLesNoms = placerNoms;
+placerNoms = () => {
+  placerTousLesNoms();
+  const vedette = PERCEE.vedette;
+  for (const s of monde.etiquettes) {
+    const { lieu, zone, ancres } = s.userData;
+    const sienne = !!vedette && (lieu ? lieu === vedette.lieu : zone === vedette.zone);
+    s.material.opacity = !vedette || sienne ? 1 : .18;
+    s.renderOrder = sienne ? 11 : 10;
+    if (!sienne) continue;
+    const vers = ({ p, nx, nz }) => nx === undefined || (p.x - monde.camera.position.x) * nx + (p.z - monde.camera.position.z) * nz <= 0;
+    s.position.copy((ancres.find(vers) || ancres[0]).p);
+    s.visible = true;
+  }
+};
 </script>
 <!-- mastercode:modules:start -->
 <script>
