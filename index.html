@@ -225,7 +225,9 @@ function charger(p) {
   cases = new Map(p.c.filter(([, type]) => CATEGORIES[type]));
   murs = new Set(p.m || []);
   cadre = p.f || null;
-  zones = p.z || [];
+  zones = (p.z || [])                // retire les légendes fantômes
+    .map(z => ({ ...z, cases: cellules(z) }))
+    .filter(z => z.cases.length);
   numero = p.n || numero;
   if (p.vue) vue = p.vue;
   selection.clear();
@@ -669,8 +671,8 @@ function peindreMurs(g, ox, oy, t) {
 }
 function peindreIcones(g, ox, oy, t) {   // filigrane, seulement sur les bâtiments sans nom
   if (!options.ico || t < 16) return;
-  const vus = new Set(options.leg
-    ? zonesVivantes().filter(z => z.on).flatMap(cellules).flatMap(k => ensemble(k))
+  const vus = reunion(options.leg
+    ? zonesVivantes().filter(z => z.on).flatMap(cellules)
     : []);                               // les autres ont leur pastille au bout du trait
   for (const [cle, type] of cases) {
     if (vus.has(cle) || !ICONES[type]) continue;
@@ -739,8 +741,8 @@ function peindreStades(g, ox, oy, t) {   // terrain tracé sur les stades rectan
 function peindreCarte(g, ox, oy, t, l, h, focus) {
   peindreElements(g, ox, oy, t, l, h);
   if (!focus) return peindreChoisis(g, ox, oy, t);
-  const vedettes = new Set(zonesVivantes().filter(z => z.on)
-    .flatMap(cellules).flatMap(k => ensemble(k)));   // le bâtiment entier
+  const vedettes = reunion(zonesVivantes().filter(z => z.on)
+    .flatMap(cellules));         // le bâtiment entier
   if (!vedettes.size) return;        // aucune légende : la carte reste normale
 
   g.fillStyle = '#04070e80';
@@ -893,6 +895,12 @@ function ensemble(depart) {          // tous les blocs collés de même catégor
   }
   return [...vus];
 }
+function reunion(cles) {             // ensemble() de plusieurs carreaux, sans refaire deux fois le même
+  const vus = new Set();
+  for (const cle of cles)
+    if (!vus.has(cle)) for (const k of ensemble(cle)) vus.add(k);
+  return vus;
+}
 function choisir(c, ajouter) {
   const cle = `${c.x},${c.y}`;
   if (!cases.has(cle)) return;
@@ -927,8 +935,11 @@ function poser(c, p) {               // un toucher pose, un second toucher retir
   }
   if (outil === 'gomme' && Math.min(dx, dy) < .22 && murs.delete(bord)) return;
   const cle = `${c.x},${c.y}`;
-  if (outil === 'gomme' || cases.get(cle) === outil) cases.delete(cle);
-  else cases.set(cle, outil);
+  if (outil === 'gomme' || cases.get(cle) === outil) {
+    cases.delete(cle);               // le carreau effacé quitte aussi sa légende
+    zones.forEach(z => z.cases = z.cases.filter(k => k !== cle));
+    zones = zones.filter(z => z.cases.length);
+  } else cases.set(cle, outil);
 }
 function parcourir(a, b, action) {   // tous les carreaux entre deux points
   const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), 1);
@@ -1047,6 +1058,8 @@ function fin(e) {
       (geste.mode === 'legende' && !geste.bouge && !['select', 'cadre', 'main'].includes(outil)));
     if (touche && e.type === 'pointerup') poser(geste.c, geste.p);
     const avant = geste && geste.avant;
+    if (geste?.mode === 'taille' && cadre && cadre.l * cadre.h === 1)
+      cadre = JSON.parse(avant).f;   // un simple toucher ne remplace pas le cadre
     geste = null;
     if (avant) memoriser(avant);
     sauver();
@@ -1777,7 +1790,7 @@ function crc32(octets) {
 
 async function ajouterProjet(blob) {
   const png = new Uint8Array(await blob.arrayBuffer());
-  const texte = new TextEncoder().encode('tEXtcarte\0' + instantane());
+  const texte = new TextEncoder().encode('tEXtcarte\0' + JSON.stringify({ ...contenu(), titre: titreCarte }));
   const morceau = new Uint8Array(texte.length + 8);
   const octets = new DataView(morceau.buffer);
   octets.setUint32(0, texte.length - 4);
@@ -1871,7 +1884,7 @@ function remplirListe() {
     const coche = document.createElement('input');
     coche.type = 'checkbox';
     coche.checked = zone.on;
-    coche.onchange = () => { zone.on = coche.checked; sauver(); };
+    coche.onchange = () => { const avant = instantane(); zone.on = coche.checked; memoriser(avant); };
     const point = document.createElement('i');
     point.style.background = couleurZone(zone);
     const nom = document.createElement('span');
@@ -1951,7 +1964,7 @@ $('lancer').onclick = async () => {
   planche.rafraichir();              // l'aperçu suit les options choisies
 };
 $('fermerListe').onclick = () => { $('panneau').classList.remove('ouvert'); afficher(); planche.rafraichir(); };
-const cocher = valeur => { zones.forEach(z => z.on = valeur); sauver(); remplirListe(); };
+const cocher = valeur => { const avant = instantane(); zones.forEach(z => z.on = valeur); memoriser(avant); remplirListe(); };
 $('tout').onclick = () => cocher(!zonesVivantes().every(z => z.on));   // 2e clic : tout décocher
 $('aucun').onclick = () => cocher(false);
 document.querySelectorAll('#bascules button').forEach(b => {
@@ -1984,13 +1997,17 @@ $('fichier').onchange = async e => {
   if (!f) return;
   const p = await lireProjet(f).catch(() => null);
   const titre = document.querySelector('header b');
-  if (!p) {
+  if (!Array.isArray(p?.c)) {
     titre.textContent = 'PNG ?';
     setTimeout(() => titre.textContent = 'CARTE', 2500);
     return;
   }
   const avant = instantane();
   charger({ c: p.c, f: p.f, z: p.z, m: p.m });
+  if (p.titre) {                     // le titre revient avec la carte
+    Object.assign(titreCarte, p.titre);
+    try { localStorage.setItem('ma-carte-titre', JSON.stringify(titreCarte)); } catch (e) {}
+  }
   memoriser(avant); centrer(); afficher();
 };
 $('apercu').querySelector('button').onclick = () => $('apercu').classList.remove('ouvert');
