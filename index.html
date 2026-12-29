@@ -153,6 +153,18 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #ambiances3d i{width:14px;height:14px;border-radius:50%}
 #partout3d{height:36px;font:12px system-ui,sans-serif}
 #fiche3d.peint>.rang3d:nth-child(2),#fiche3d.peint>#rangEtages3d,#fiche3d.peint>#nouveau3d,#fiche3d.peint>#lieu3d{display:none!important}
+#titreVisite,#basVisite{display:none}
+.visite #fermer3d,.visite #mode3d,.visite #annuler3d,.visite #retablir3d,.visite #photo3d,.visite #dessus3d,.visite #choixLeg3d,.visite #listeLeg3d,.visite #lien3d,.visite #fiche3d,.visite [id^="mastercode"]{display:none!important}
+.visite #titreVisite{display:block;position:absolute;left:12px;right:80px;top:calc(14px + env(safe-area-inset-top));font-weight:700;color:var(--neon);text-shadow:0 0 10px #000,0 0 6px #00e5ff66;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+.visite #cote3d{top:calc(10px + env(safe-area-inset-top))}
+.visite #rangLeg3d button:last-child,.visite #cote3d>button{width:66px}
+.visite #basVisite{display:flex;flex-direction:column;align-items:center;gap:10px;position:absolute;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom));pointer-events:none}
+.visite #basVisite>*{pointer-events:auto}
+.visite #info3d{bottom:calc(84px + env(safe-area-inset-bottom))}
+#carteVisite{max-width:100%;padding:9px 16px;text-align:center;background:#0b111ef0;border:1px solid var(--neon);border-radius:12px}
+#carteVisite[hidden],#tourVisite[hidden]{display:none}
+#carteVisite small{display:block;margin-top:3px;font:12px system-ui,sans-serif;color:#8fa6c4}
+#tourVisite{height:44px;padding:0 22px;color:var(--neon);font-weight:700}
 #apercu img{max-width:100%;max-height:70%}
 #apercu p{margin:12px;text-align:center}
 </style>
@@ -316,6 +328,12 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
     <button id="noms3d" class="on">Noms</button>
     <div id="rangLeg3d"><button id="choixLeg3d" aria-label="Choisir les légendes à afficher">☰</button><button id="legendes3d">Légendes</button></div>
     <div id="listeLeg3d" hidden></div>
+    <button id="lien3d">Lien</button>
+  </div>
+  <div id="titreVisite"></div>
+  <div id="basVisite">
+    <div id="carteVisite" hidden><b></b><small></small></div>
+    <button id="tourVisite" hidden>▶ Visite</button>
   </div>
   <div id="fiche3d">
     <div class="rang3d"><b id="titre3d"></b><button id="pivoter3d">⟳ 90°</button><button id="fermerFiche3d" aria-label="Fermer la fiche">✕</button></div>
@@ -343,6 +361,15 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 </div>
 
 <script>
+/* ---------- Lien de visite : « #v=… » contient toute la carte ---------- */
+const VISITE = location.hash.startsWith('#v=') ? location.hash.slice(3) : '';
+if (VISITE) {                        // un visiteur ne lit ni n'écrit rien sur ce téléphone
+  Storage.prototype.getItem = () => null;
+  Storage.prototype.setItem = Storage.prototype.removeItem = () => {};
+  IDBFactory.prototype.open = () => { throw new Error('visite'); };
+  document.documentElement.classList.add('visite');
+}
+window.addEventListener('hashchange', () => location.reload());
 /* ---------- Catégories (ajouter une ligne = une nouvelle couleur) ---------- */
 const CATEGORIES = {
   b:      ['Bâtiment',     '#4d9fff'],
@@ -4348,6 +4375,121 @@ async function demarrer() {          // retrouve la carte la plus récente dans 
 majBoutons();
 majGithub(github.jeton ? 'attente' : '');
 demarrer().then(synchroniser);
+/* ---------- Visite : créer le lien ---------- */
+const passer = (octets, flux) => new Response(new Blob([octets]).stream().pipeThrough(flux)).arrayBuffer();
+async function lienVisite() {        // la structure, les noms et les légendes cochées en 3D ; aucun souvenir
+  const donnees = {
+    t: titreCarte.texte || carte.nom,
+    c: [...cases], m: ecrireMurs(), e: ecrireEtages(),
+    l: lieux.map(({ nom, type, niveau, face, cases: cles }) => ({ nom, type, niveau, face, cases: cles, annee: '', note: '' })),
+    z: zonesVivantes().filter(legendeEn3d).map(z => ({ nom: z.nom, cases: cellules(z), on: true })),
+    o: { tex: options.tex, ico: options.ico }
+  };
+  const octets = new Uint8Array(await passer(new TextEncoder().encode(JSON.stringify(donnees)), new CompressionStream('deflate-raw')));
+  let texte = '';
+  for (const o of octets) texte += String.fromCharCode(o);
+  return `${location.origin}${location.pathname}#v=${btoa(texte).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+}
+async function lireVisite(code) {
+  const texte = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
+  const octets = Uint8Array.from(texte, c => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(await passer(octets, new DecompressionStream('deflate-raw'))));
+}
+$('lien3d').onclick = async () => {
+  if (!cases.size) return aide3d('Dessine d’abord ta carte.');
+  const url = await lienVisite();
+  if (navigator.share) {
+    try { return await navigator.share({ title: 'CYBERMAP', url }); }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); aide3d('Lien de visite copié.'); }
+  catch (e) { prompt('Copie ce lien de visite :', url); }
+};
+
+/* ---------- Visite : ce que voit la personne qui ouvre le lien ---------- */
+let tourEnCours = 0;
+function carteVisite(titre, sous) {
+  $('carteVisite').hidden = !titre;
+  $('carteVisite').firstElementChild.textContent = titre || '';
+  $('carteVisite').lastElementChild.textContent = sous || '';
+}
+function arreterTour() {
+  clearTimeout(tourEnCours);
+  tourEnCours = 0;
+  $('tourVisite').textContent = '▶ Visite';
+}
+function etapes() {                  // les lieux, puis les légendes : où regarder, et d'où
+  const liste = lieux.map(lieu => {
+    const pans = pansDe(lieu), milieu = i => pans.reduce((s, p) => s + (p.a[i] + p.b[i]) / 2, 0) / pans.length;
+    const [x, z] = pans.length ? [milieu(0), milieu(1)] : centre3d(lieu.cases);
+    const face = pans.length ? COTES[lieu.face ?? 2] : null;
+    return { titre: lieu.nom, sous: nomEtage(lieu.niveau), x, z, d: 6, az: face && Math.atan2(face[0], face[1]) };
+  });
+  for (const zone of zones) {
+    const [x, z] = centre3d(cellules(zone));
+    liste.push({ titre: zone.nom, sous: CATEGORIES[cases.get(cellules(zone)[0])][0], x, z, d: 9, az: null });
+  }
+  return liste;
+}
+function allerA(liste, i) {
+  if (i >= liste.length) { arreterTour(); carteVisite(); return cadrer3d(); }
+  const { titre, sous, x, z, d, az } = liste[i], actuel = monde.but.az;
+  const vise = az ?? actuel + .9;    // par le plus court chemin
+  Object.assign(monde.but, { x, z, d, inc: .6, az: actuel + Math.atan2(Math.sin(vise - actuel), Math.cos(vise - actuel)) });
+  carteVisite(titre, sous);
+  animer3d();
+  tourEnCours = setTimeout(() => allerA(liste, i + 1), 4500);
+}
+function toucherVisite(p, double) {  // toucher un nom ou un lieu : sa petite fiche, rien à modifier
+  const { T, camera, rayon, etiquettes, volumes, but } = monde, zone = $('c3d');
+  rayon.setFromCamera(new T.Vector2(p.x / zone.clientWidth * 2 - 1, 1 - p.y / zone.clientHeight * 2), camera);
+  const nom = rayon.intersectObjects(etiquettes.filter(s => s.visible), false)[0]?.object.userData;
+  const vu = rayon.intersectObjects(volumes, false)[0];
+  if (double && vu) {
+    Object.assign(but, { x: vu.point.x, z: vu.point.z, d: Math.max(3, but.d * .5) });
+    return animer3d();
+  }
+  let lieu = nom?.lieu;
+  if (!nom && vu) {
+    const { point, face: { normal } } = vu;
+    const cle = `${Math.floor(point.x - normal.x * .03)},${Math.floor(point.z - normal.z * .03)}`;
+    lieu = lieuDe(cle, Math.floor(point.y / NIVEAU));
+  }
+  if (lieu) carteVisite(lieu.nom, nomEtage(lieu.niveau));
+  else carteVisite(nom?.zone?.nom);
+}
+async function ouvrirVisite() {
+  CALQUES.splice(CALQUES.findIndex(c => c[0] === 'vue3d'), 1);      // « retour » quitte la page
+  toucher3d = toucherVisite;
+  $('tout3d').textContent = '⌂ Tout';
+  $('noms3d').hidden = $('rangLeg3d').hidden = true;
+  let donnees;
+  try { donnees = await lireVisite(VISITE); }
+  catch (e) {
+    $('vue3d').classList.add('ouvert');
+    return aide3d('Ce lien est incomplet ou abîmé. Demande qu’on te le renvoie en entier.', true);
+  }
+  Object.assign(options, donnees.o, { leg3d: true });
+  charger(donnees);
+  $('titreVisite').textContent = document.title = donnees.t;
+  $('noms3d').hidden = !lieux.length;
+  $('rangLeg3d').hidden = !zones.length;
+  $('rangLeg3d').style.display = zones.length ? '' : 'none';
+  $('noms3d').style.display = lieux.length ? '' : 'none';
+  $('legendes3d').classList.add('on');
+  await ouvrir3D();
+  if (!monde) return;
+  aide3d('Un doigt : tourner · Deux doigts : déplacer et zoomer');
+  $('tourVisite').hidden = !lieux.length && !zones.length;
+  $('tourVisite').onclick = () => {
+    if (tourEnCours) { arreterTour(); return carteVisite(); }
+    $('tourVisite').textContent = '■ Arrêter';
+    allerA(etapes(), 0);
+  };
+  $('c3d').addEventListener('pointerdown', arreterTour);
+  $('tout3d').addEventListener('click', () => { arreterTour(); carteVisite(); });
+}
+if (VISITE) ouvrirVisite();
 </script>
 <!-- mastercode:modules:start -->
 <script>
