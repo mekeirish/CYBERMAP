@@ -280,6 +280,15 @@ function peindreGrille(g, ox, oy, t, l, h) {
     }
 }
 
+function rayonCoin(t) {              // arrondi des angles
+  return t * .24;
+}
+// Un carreau dont seuls les angles extérieurs de la forme sont arrondis
+function formeCarreau(p, x, y, type, x1, y1, t) {
+  const meme = (a, b) => cases.get(`${a},${b}`) === type;
+  const angle = (sx, sy) => meme(x + sx, y) || meme(x, y + sy) ? 0 : rayonCoin(t);
+  p.roundRect(x1, y1, t + .5, t + .5, [angle(-1, -1), angle(1, -1), angle(1, 1), angle(-1, 1)]);
+}
 function estEsplanade(x, y) {        // route large : fait partie d'un carré 2×2 de route
   const r = (a, b) => cases.get(`${a},${b}`) === 'r';
   return [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dx, dy]) =>
@@ -289,17 +298,21 @@ function estEsplanade(x, y) {        // route large : fait partie d'un carré 2�
 function tracerContour(p, x, y, type, x1, y1, t, d) {
   const meme = (a, b) => cases.get(`${a},${b}`) === type;
   const cx = x1 + t / 2, cy = y1 + t / 2;
+  const r = rayonCoin(t);
   for (const [nx, ny] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
     if (meme(x + nx, y + ny)) continue;
     const tx = -ny, ty = nx;
     const bout = s => {
       let a = t / 2;
-      if (!meme(x + s * tx, y + s * ty)) a -= d;                  // angle sortant
+      if (!meme(x + s * tx, y + s * ty)) a -= d + r;              // angle sortant
       else if (meme(x + s * tx + nx, y + s * ty + ny)) a += d;    // angle rentrant
       return [cx + nx * (t / 2 - d) + tx * s * a, cy + ny * (t / 2 - d) + ty * s * a];
     };
     p.moveTo(...bout(-1));
     p.lineTo(...bout(1));
+    if (meme(x + tx, y + ty)) continue;
+    const a = cx + (nx + tx) * (t / 2 - d), b = cy + (ny + ty) * (t / 2 - d);
+    p.quadraticCurveTo(a, b, a - nx * r, b - ny * r);            // coin arrondi
   }
 }
 
@@ -324,21 +337,42 @@ function hasard(x, y, i) {           // toujours le même détail pour un même 
   const v = Math.sin(x * 127.1 + y * 311.7 + i * 74.7) * 43758.5453;
   return v - Math.floor(v);
 }
-// Rond-point : 9 carreaux de route en carré 3×3, reliés par des rues d'un carreau
+// Rond-point : carré 3×3 de route (les 4 coins peuvent être en trottoir)
 function rondsPoints() {
   const r = (x, y) => cases.get(`${x},${y}`) === 'r';
   const liste = [];
   for (const [cle, type] of cases) {
-    if (type !== 'r') continue;
+    if (type !== 'r' && type !== 't') continue;
     const [x, y] = xy(cle);
     let plein = true;
-    for (let i = 0; i < 9 && plein; i++) plein = r(x + i % 3, y + Math.floor(i / 3));
+    for (let i = 0; i < 9 && plein; i++) {
+      const a = x + i % 3, b = y + Math.floor(i / 3);
+      const coin = i % 2 === 0 && i !== 4;
+      plein = r(a, b) || (coin && cases.get(`${a},${b}`) === 't');
+    }
     if (!plein) continue;
     const large = [i => r(x + i, y - 1), i => r(x + i, y + 3), i => r(x - 1, y + i), i => r(x + 3, y + i)]
       .some(cote => (cote(0) && cote(1)) || (cote(1) && cote(2)));
     if (!large) liste.push({ x, y });
   }
   return liste;
+}
+// Comble le vide laissé par un angle arrondi avec le sol qui le touche
+function peindreDessous(g, t, liste) {
+  const sols = { r: '#161d2b', t: '#384254', v: '#0c2e20' };
+  const r = rayonCoin(t);
+  g.save();
+  for (const { x, y, x1, y1, type } of liste) {
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const cote = cases.get(`${x + sx},${y}`), autre = cases.get(`${x},${y + sy}`);
+      if (cote === type || autre === type || (!cote && !autre)) continue;
+      const sol = [cote, autre, cases.get(`${x + sx},${y + sy}`)].find(v => sols[v]);
+      if (!sol) continue;
+      g.fillStyle = sols[sol];
+      g.fillRect(sx < 0 ? x1 : x1 + t - r, sy < 0 ? y1 : y1 + t - r, r + .5, r + .5);
+    }
+  }
+  g.restore();
 }
 function peindreSol(g, t, liste) {   // routes, trottoirs et espaces verts
   const surfaces = { r: new Path2D(), t: new Path2D(), v: new Path2D() };
@@ -352,7 +386,7 @@ function peindreSol(g, t, liste) {   // routes, trottoirs et espaces verts
     if (!surfaces[type]) continue;
     if (dansRond.has(`${x},${y}`)) continue;     // dessiné en rond plus loin
     tracerContour(bords[type], x, y, type, x1, y1, t, 0);
-    surfaces[type].rect(x1, y1, t + .5, t + .5);
+    formeCarreau(surfaces[type], x, y, type, x1, y1, t);
     if (type === 't' && options.tex && t >= 20) {
       joints.moveTo(x1 + t / 2, y1); joints.lineTo(x1 + t / 2, y1 + t);
       joints.moveTo(x1, y1 + t / 2); joints.lineTo(x1 + t, y1 + t / 2);
@@ -386,6 +420,29 @@ function peindreArbre(g, x, y, r) {
   g.fillStyle = '#23894f';
   g.beginPath(); g.arc(x - r * .2, y - r * .25, r * .55, 0, 7); g.fill();
 }
+// Trottoir posé au coin d'un rond-point : le rond vient ensuite creuser son arc
+function trottoirCoin(g, cx, cy, sx, sy, t) {
+  const libreX = cases.get(`${cx + sx},${cy}`) !== 't';
+  const libreY = cases.get(`${cx},${cy + sy}`) !== 't';
+  const r = libreX && libreY ? rayonCoin(t) : 0;
+  const bx = sx * 1.5 * t, by = sy * 1.5 * t;    // angle extérieur, vu du centre
+  const ax = sx * .5 * t, ay = sy * .5 * t;
+  g.save();
+  g.beginPath();
+  g.moveTo(ax, ay);
+  g.lineTo(bx, ay);
+  g.arcTo(bx, by, ax, by, r);
+  g.lineTo(ax, by);
+  g.fillStyle = '#384254';
+  g.fill();
+  g.strokeStyle = '#9aabc8';
+  g.beginPath();
+  if (libreX) { g.moveTo(bx, ay); g.lineTo(bx, by - sy * r); }
+  if (libreY) { g.moveTo(ax, by); g.lineTo(bx - sx * r, by); }
+  if (r) { g.moveTo(bx, by - sy * r); g.quadraticCurveTo(bx, by, bx - sx * r, by); }
+  g.stroke();
+  g.restore();
+}
 function peindreRondsPoints(g, ox, oy, t) {
   const rond = (r, fond, trait) => {
     g.beginPath();
@@ -400,7 +457,12 @@ function peindreRondsPoints(g, ox, oy, t) {
     const entrees = [];
     for (let i = -1; i <= 1; i++)
       for (const [quart, cx, cy] of [[0, x + 3, y + 1 + i], [2, x - 1, y + 1 - i], [1, x + 1 - i, y + 3], [3, x + 1 + i, y - 1]])
-        if (cases.get(`${cx},${cy}`) === 'r') entrees.push([quart * Math.PI / 2, i]);
+        if (cases.get(`${cx},${cy}`) === 'r'
+          && cases.get(`${Math.max(x, Math.min(x + 2, cx))},${Math.max(y, Math.min(y + 2, cy))}`) === 'r')
+          entrees.push([quart * Math.PI / 2, i]);
+    const trottoirs = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+      .filter(([sx, sy]) => cases.get(`${x + 1 + sx},${y + 1 + sy}`) === 't');
+    for (const [sx, sy] of trottoirs) trottoirCoin(g, x + 1 + sx, y + 1 + sy, sx, sy, t);
     rond(1.47, '#161d2b', '#56698f');
     for (const [angle, i] of entrees) {            // les rues entrent dans le rond
       g.save(); g.rotate(angle);
@@ -412,6 +474,11 @@ function peindreRondsPoints(g, ox, oy, t) {
       for (const b of [i - .5, i + .5]) { g.moveTo(bord(b), b * t); g.lineTo(t * 1.5, b * t); }
       g.stroke();
       g.restore();
+    }
+    g.strokeStyle = '#9aabc8';                     // bordure en arc du trottoir
+    for (const [sx, sy] of trottoirs) {
+      const milieu = Math.atan2(sy, sx);
+      g.beginPath(); g.arc(0, 0, 1.47 * t, milieu - .46, milieu + .46); g.stroke();
     }
     rond(.7, '#0c2e20', '#1f9d55');                // îlot central
     rond(.2, '#0b111e', NEON);
@@ -427,8 +494,8 @@ function peindreBatiments(g, t, liste) {
       toits[type] = new Path2D(); contours[type] = new Path2D(); facades[type] = new Path2D();
     }
     tracerContour(contours[type], x, y, type, x1, y1, t, 0);
-    toits[type].rect(x1, y1, t + .5, t + .5);
-    if (h && cases.get(`${x},${y + 1}`) !== type) facades[type].rect(x1, y1 + t, t + .5, h);
+    formeCarreau(toits[type], x, y, type, x1, y1, t);
+    if (h) formeCarreau(facades[type], x, y, type, x1, y1 + h, t);
   }
   g.save();
   g.lineCap = 'round';
@@ -454,11 +521,35 @@ function peindreBatiments(g, t, liste) {
 }
 function peindreMurs(g, ox, oy, t) {
   if (!murs.size) return;
-  const p = new Path2D();
-  for (const cle of murs) {
+  const segments = [...murs].map(cle => {
     const [x, y, sens] = cle.split(',');
-    p.moveTo(ox + x * t, oy + y * t);
-    p.lineTo(ox + (+x + (sens === 'h' ? 1 : 0)) * t, oy + (+y + (sens === 'v' ? 1 : 0)) * t);
+    return [[+x, +y], [+x + (sens === 'h' ? 1 : 0), +y + (sens === 'v' ? 1 : 0)]];
+  });
+  const noeuds = new Map();            // murs qui se rejoignent en chaque point
+  for (const [a, b] of segments)
+    for (const [ici, la] of [[a, b], [b, a]]) {
+      const n = noeuds.get(ici.join()) || { ici, vers: [] };
+      n.vers.push([la[0] - ici[0], la[1] - ici[1]]);
+      noeuds.set(ici.join(), n);
+    }
+  const coude = point => {             // deux murs d'équerre : coin arrondi
+    const { vers } = noeuds.get(point.join());
+    return vers.length === 2 && vers[0][0] * vers[1][0] + vers[0][1] * vers[1][1] === 0;
+  };
+  const r = rayonCoin(t);
+  const X = x => ox + x * t, Y = y => oy + y * t;
+  const p = new Path2D();
+  for (const [a, b] of segments) {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const debut = coude(a) ? r : 0, fin = coude(b) ? r : 0;
+    p.moveTo(X(a[0]) + dx * debut, Y(a[1]) + dy * debut);
+    p.lineTo(X(b[0]) - dx * fin, Y(b[1]) - dy * fin);
+  }
+  for (const { ici, vers: [u, v] } of noeuds.values()) {
+    if (!coude(ici)) continue;
+    const x = X(ici[0]), y = Y(ici[1]);
+    p.moveTo(x + u[0] * r, y + u[1] * r);
+    p.quadraticCurveTo(x, y, x + v[0] * r, y + v[1] * r);
   }
   g.save();
   g.lineCap = 'round';
@@ -503,6 +594,7 @@ function peindreElements(g, ox, oy, t, l, h) {
     if (x1 > l || y1 > h || x1 + t < 0 || y1 + t * 1.4 < 0) continue;
     liste.push({ x, y, x1, y1, type });
   }
+  peindreDessous(g, t, liste);
   peindreSol(g, t, liste);
   peindreRondsPoints(g, ox, oy, t);
   peindreBatiments(g, t, liste);
