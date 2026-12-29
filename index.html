@@ -15,8 +15,10 @@ button.on{border-color:var(--neon);color:var(--neon);box-shadow:0 0 10px #00e5ff
 button.fort{background:var(--neon);border-color:var(--neon);color:#021018;font-weight:700}
 
 header{display:flex;gap:5px;align-items:center;flex:none;background:var(--barre);border-bottom:1px solid var(--ligne);padding:calc(8px + env(safe-area-inset-top)) 8px 8px}
-header b{margin-right:auto;color:var(--neon);letter-spacing:2px;white-space:nowrap}
+header b{flex:1;min-width:0;padding:8px 0;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:var(--neon);letter-spacing:1px;white-space:nowrap}
 header button{padding:8px 7px;font-size:12px}
+#annuler,#retablir{width:36px;font-size:17px;line-height:1}
+#annuler:disabled,#retablir:disabled{opacity:.3}
 
 nav{flex:none;background:var(--barre);border-top:1px solid var(--ligne);padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
 #palette{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding-bottom:7px}
@@ -31,6 +33,11 @@ nav{flex:none;background:var(--barre);border-top:1px solid var(--ligne);padding:
 #bascules button.on{opacity:1}
 canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #mode{position:absolute;left:10px;top:10px;display:none}
+#trait{position:absolute;left:10px;top:10px;display:flex;border:1px solid var(--ligne);border-radius:9px;overflow:hidden;background:#0b111ee6}
+#trait button{border:0;border-radius:0;background:none;padding:9px 11px;font:12px system-ui,sans-serif;opacity:.6}
+#trait button.on{opacity:1;background:#00e5ff22;box-shadow:none}
+#recentrer{position:absolute;left:10px;bottom:10px;width:42px;height:42px;padding:9px;background:#0b111ee6;color:var(--neon)}
+#recentrer svg{display:block;width:100%;height:100%}
 #retirer{position:absolute;right:10px;bottom:10px;display:none}
 #flottant{position:absolute;display:none;gap:6px;filter:drop-shadow(0 4px 12px #000)}
 
@@ -57,11 +64,22 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .boite h2{font-size:14px;color:var(--neon);letter-spacing:1px}
 .rangee{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 #nom{width:100%;background:var(--fond);border:1px solid var(--ligne);border-radius:8px;padding:12px;font-size:16px;user-select:text;-webkit-user-select:text}
+#souvenir{display:flex;flex-direction:column;gap:8px}
+#souvenir input,#souvenir textarea{width:100%;background:var(--fond);border:1px solid var(--ligne);border-radius:8px;padding:12px;color:inherit;font:inherit;font-size:16px;resize:none}
 #liste{overflow-y:auto;display:flex;flex-direction:column;gap:6px}
 .ligne{display:flex;align-items:center;gap:8px;background:var(--case);border-radius:8px;padding:6px 8px}
 .ligne input{width:20px;height:20px;accent-color:var(--neon)}
 .ligne i{width:10px;height:10px;border-radius:50%;flex:none}
 .ligne span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#listeCartes{overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+#listeCartes .ligne{border:1px solid transparent;padding:7px 8px;cursor:pointer}
+#listeCartes .ligne.active{border-color:var(--neon)}
+#listeCartes canvas{width:46px;height:46px;border-radius:6px;background:var(--fond);flex:none}
+#listeCartes small{display:block;margin-top:3px;font:11px system-ui,sans-serif;color:#8fa6c4}
+#listeCartes input{flex:1;width:auto;min-width:0;height:auto;padding:9px;background:var(--fond);border:1px solid var(--neon);border-radius:8px;font-size:16px}
+#listeCartes .danger{border-color:#ff2d55;color:#ff6b85}
+#panneau .rangee button,#cartes .rangee button{flex:auto}
+#infoCartes{font:12px/1.4 system-ui,sans-serif;color:#8fa6c4}
 #apercu img{max-width:100%;max-height:70%}
 #apercu p{margin:12px;text-align:center}
 </style>
@@ -100,8 +118,8 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 <body>
 <header>
   <b>CARTE</b>
-  <button id="annuler">Annuler</button>
-  <button id="ouvrir">Ouvrir</button>
+  <button id="annuler" aria-label="Annuler" disabled>↶</button>
+  <button id="retablir" aria-label="Rétablir" disabled>↷</button>
   <button id="legendes">Légendes</button>
   <button id="exporter">PNG</button>
 </header>
@@ -118,11 +136,19 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 <div id="zone">
   <canvas id="c"></canvas>
   <button id="mode">Sélection : ensemble</button>
+  <div id="trait">
+    <button data-t="toucher">Un par un</button>
+    <button data-t="pinceau">Pinceau</button>
+    <button data-t="remplir">Rectangle</button>
+  </div>
   <div id="flottant">
     <button id="enregistrer" class="fort">Enregistrer</button>
     <button id="vider">✕</button>
   </div>
   <button id="retirer">Retirer le cadre</button>
+  <button id="recentrer" aria-label="Voir toute la carte">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="2.2"/></svg>
+  </button>
 </div>
 
 <nav>
@@ -142,6 +168,10 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <div class="boite">
     <h2>NOM DE LA LÉGENDE</h2>
     <input id="nom" maxlength="32" placeholder="Ex : Cité universitaire" autocomplete="off">
+    <div id="souvenir">
+      <input id="annee" maxlength="24" placeholder="Année (facultatif) : 2009 – 2012" autocomplete="off">
+      <textarea id="note" rows="3" maxlength="140" placeholder="Petit souvenir (facultatif)"></textarea>
+    </div>
     <div class="rangee">
       <button id="supprimer">Supprimer</button>
       <button id="fermerNom">Annuler</button>
@@ -158,6 +188,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
       <button id="tout">Tout</button>
       <button id="aucun">Aucun</button>
       <button id="fermerListe">Fermer</button>
+      <button id="partager">Partager</button>
       <button id="lancer" class="fort">Exporter PNG</button>
     </div>
   </div>
@@ -167,6 +198,18 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <img alt="Carte exportée">
   <p>Appui long sur l'image pour l'enregistrer.</p>
   <button>Fermer</button>
+</div>
+<div class="voile" id="cartes">
+  <div class="boite">
+    <h2>MES CARTES</h2>
+    <div id="listeCartes"></div>
+    <p id="infoCartes"></p>
+    <div class="rangee">
+      <button id="fermerCartes">Fermer</button>
+      <button id="ouvrir">Ouvrir un PNG</button>
+      <button id="nouvelle" class="fort">Nouvelle</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -211,11 +254,17 @@ let selection = new Set();
 let parBloc = false;
 const options = { leg: true, tex: true, relief: true, ico: true, neon: true, grille: true, focus: true };
 try { Object.assign(options, JSON.parse(localStorage.getItem('ma-carte-options'))); } catch (e) {}
+options.trait ??= 'toucher';         // toucher, pinceau ou remplir (rectangle)
+options.souvenirs ??= true;          // années et notes sous les légendes
+const nouvelId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+let carte = { id: nouvelId(), nom: 'Ma carte' };   // la carte ouverte
+let refaire = [];                    // états annulés, pour « Rétablir »
+let enAttente = null;                // dernière version pas encore rangée dans IndexedDB
 let focusExport = true;              // mise en avant des légendes dans le PNG
 
 const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: [...murs] });
 const instantane = () => JSON.stringify(contenu());
-const projet = () => ({ ...contenu(), n: numero, vue });
+const projet = () => ({ ...contenu(), n: numero, vue, id: carte.id, nom: carte.nom, titre: titreCarte });
 const xy = cle => cle.split(',').map(Number);
 const cellules = zone => zone.cases.filter(k => cases.has(k));
 const zonesVivantes = () => zones.filter(z => cellules(z).length);
@@ -228,18 +277,59 @@ function charger(p) {
   zones = (p.z || [])                // retire les légendes fantômes
     .map(z => ({ ...z, cases: cellules(z) }))
     .filter(z => z.cases.length);
-  numero = p.n || numero;
-  if (p.vue) vue = p.vue;
+  numero = p.n || 1;
+  carte = { id: p.id || nouvelId(), nom: p.nom || 'Ma carte' };
+  Object.assign(titreCarte, { texte: '', taille: .04, x: .5, y: .09 }, p.titre);
+  historique = [];
+  refaire = [];
   selection.clear();
+  if (p.vue) vue = p.vue; else centrer();
 }
-function sauver() {
-  try { localStorage.setItem(CLE, JSON.stringify(projet())); } catch (e) {}
+let minuterie = 0;
+function sauver() {                  // tout de suite en local, puis dans IndexedDB
+  enAttente = JSON.stringify({ ...projet(), date: Date.now() });
+  try { localStorage.setItem(CLE, enAttente); } catch (e) { localStorage.removeItem(CLE); }
+  clearTimeout(minuterie);
+  minuterie = setTimeout(ranger, 500);
+  majBoutons();
 }
+/* ---------- Bibliothèque de cartes (IndexedDB) ---------- */
+const base = new Promise((ok, non) => {
+  const demande = indexedDB.open('cybermap', 1);
+  demande.onupgradeneeded = () => demande.result.createObjectStore('cartes', { keyPath: 'id' });
+  demande.onsuccess = () => ok(demande.result);
+  demande.onerror = () => non(demande.error);
+});
+base.catch(() => {});
+async function magasin(action, valeur) {      // put, delete ou getAll
+  const db = await base;
+  return new Promise((ok, non) => {
+    const lot = db.transaction('cartes', action === 'getAll' ? 'readonly' : 'readwrite');
+    const demande = lot.objectStore('cartes')[action](valeur);
+    lot.oncomplete = () => ok(demande.result);
+    lot.onabort = lot.onerror = () => non(lot.error);
+  });
+}
+const lireCartes = async () => (await magasin('getAll')).sort((a, b) => b.date - a.date);
+async function ranger() {            // écrit la dernière version ; sans effet si rien n'a changé
+  clearTimeout(minuterie);
+  if (!enAttente) return;
+  const texte = enAttente;
+  enAttente = null;
+  try { await magasin('put', JSON.parse(texte)); } catch (e) { enAttente ??= texte; }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) ranger(); });
 function memoriser(avant) {
   if (avant === instantane()) return;
   historique.push(avant);
   if (historique.length > 100) historique.shift();
+  refaire = [];                      // nouvelle action : plus rien à rétablir
   sauver();
+}
+function majBoutons() {
+  $('annuler').disabled = !historique.length;
+  $('retablir').disabled = !refaire.length;
+  document.querySelector('header b').textContent = `${carte.nom} ▾`;
 }
 
 /* ---------- Dessin cyber (écran et PNG) ---------- */
@@ -842,6 +932,7 @@ function placerBoutons() {
   const barre = $('flottant');
   const visible = outil === 'select' && selection.size > 0;
   barre.style.display = visible ? 'flex' : 'none';
+  $('trait').style.display = ['select', 'cadre', 'main'].includes(outil) ? 'none' : 'flex';
   $('mode').style.display = outil === 'select' ? 'block' : 'none';
   $('retirer').style.display = outil === 'cadre' && cadre ? 'block' : 'none';
   if (!visible) return;
@@ -872,6 +963,7 @@ function afficher() {
   peindreCadre(ctx, vue.x, vue.y, vue.t);
   if (options.leg) peindreLegendes(ctx, vue.x, vue.y, vue.t, legendesEcran());
   peindreGuides();
+  peindreEbauche();
   placerBoutons();
 }
 
@@ -935,11 +1027,48 @@ function poser(c, p) {               // un toucher pose, un second toucher retir
   }
   if (outil === 'gomme' && Math.min(dx, dy) < .22 && murs.delete(bord)) return;
   const cle = `${c.x},${c.y}`;
-  if (outil === 'gomme' || cases.get(cle) === outil) {
-    cases.delete(cle);               // le carreau effacé quitte aussi sa légende
-    zones.forEach(z => z.cases = z.cases.filter(k => k !== cle));
-    zones = zones.filter(z => z.cases.length);
-  } else cases.set(cle, outil);
+  if (outil === 'gomme' || cases.get(cle) === outil) effacer([cle]);
+  else cases.set(cle, outil);
+}
+function remplir({ x, y, l, h }) {   // rectangle : surface pleine, enceinte de murs, ou zone à effacer
+  if (outil === 'mur') {
+    for (let i = x; i < x + l; i++) murs.add(`${i},${y},h`).add(`${i},${y + h},h`);
+    for (let j = y; j < y + h; j++) murs.add(`${x},${j},v`).add(`${x + l},${j},v`);
+    return;
+  }
+  const cles = [];
+  for (let i = x; i < x + l; i++) for (let j = y; j < y + h; j++) cles.push(`${i},${j}`);
+  if (outil !== 'gomme') return cles.forEach(cle => cases.set(cle, outil));
+  effacer(cles);
+  for (const mur of murs) {          // les murs partent, sauf ceux d'un voisin resté en place
+    const [a, b, sens] = mur.split(',');
+    const cotes = [[+a, +b], sens === 'h' ? [+a, b - 1] : [a - 1, +b]];
+    const touche = cotes.some(([i, j]) => i >= x && i < x + l && j >= y && j < y + h);
+    if (touche && !cotes.some(c => cases.has(c.join()))) murs.delete(mur);
+  }
+}
+function pinceau(p, q) {             // peint, efface ou trace des murs entre deux positions du doigt
+  if (outil !== 'mur') {
+    const cles = [];
+    parcourir(carreau(p), carreau(q), c => cles.push(`${c.x},${c.y}`));
+    if (outil !== 'gomme') return cles.forEach(cle => cases.set(cle, outil));
+    effacer(cles);
+  }
+  const n = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / vue.t * 6) || 1;
+  for (let i = 0; i <= n; i++) {
+    const fx = (p.x + (q.x - p.x) * i / n - vue.x) / vue.t;
+    const fy = (p.y + (q.y - p.y) * i / n - vue.y) / vue.t;
+    const dx = Math.abs(fx - Math.round(fx)), dy = Math.abs(fy - Math.round(fy));
+    if (Math.min(dx, dy) > .3 || Math.max(dx, dy) < .25) continue;   // trop loin d'une ligne, ou sur un croisement
+    const mur = dx < dy ? `${Math.round(fx)},${Math.floor(fy)},v` : `${Math.floor(fx)},${Math.round(fy)},h`;
+    outil === 'mur' ? murs.add(mur) : murs.delete(mur);
+  }
+}
+function effacer(cles) {             // les carreaux effacés quittent aussi leur légende
+  const partis = new Set(cles.filter(cle => cases.delete(cle)));
+  if (!partis.size) return;
+  zones.forEach(z => z.cases = z.cases.filter(cle => !partis.has(cle)));
+  zones = zones.filter(z => z.cases.length);
 }
 function parcourir(a, b, action) {   // tous les carreaux entre deux points
   const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), 1);
@@ -992,10 +1121,13 @@ canvas.addEventListener('pointerdown', e => {
   } else if (doigts.size === 1) {
     const commun = { avant: instantane(), selectionAvant: new Set(selection) };
     const c = carreau(p);
-    const pose = legendeSous(p);
+    const trait = ['select', 'cadre', 'main'].includes(outil) ? '' : options.trait;
+    const sous = legendeSous(p);
+    const net = sous && surEtiquette(sous, p);       // vraiment dessus, pas seulement dans la marge
+    const pose = trait && trait !== 'toucher' && !net ? null : sous;
     if (e.button === 1) geste = { mode: 'main', p };
     else if (pose) geste = {         // on attrape une étiquette
-      mode: 'legende', zone: pose.zone, large: pose.large, bouge: false,
+      mode: 'legende', zone: pose.zone, large: pose.large, bouge: false, net,
       centre: [(pose.boite[0] + pose.boite[2]) / 2, pose.bout[1]], c, p, ...commun
     };
     else if (outil === 'main') geste = { mode: 'main', p };
@@ -1006,7 +1138,11 @@ canvas.addEventListener('pointerdown', e => {
       const ajouter = !selection.has(cle);
       choisir(c, ajouter);
       geste = { mode: 'choisir', c, ajouter, ...commun };
-    } else geste = { mode: 'toucher', c, p, ...commun };
+    } else if (trait === 'pinceau') {
+      geste = { mode: 'pinceau', p, ...commun };
+      pinceau(p, p);
+    } else if (trait === 'remplir') geste = { mode: 'remplir', c, fin: c, ...commun };
+    else geste = { mode: 'toucher', c, p, ...commun };
   }
   afficher();
 });
@@ -1035,6 +1171,11 @@ canvas.addEventListener('pointermove', e => {
   } else if (geste.mode === 'toucher') {
     // le doigt glisse : ce n'est plus un toucher, on déplace la carte
     if (Math.hypot(p.x - geste.p.x, p.y - geste.p.y) > 10) geste = { mode: 'main', p };
+  } else if (geste.mode === 'pinceau') {
+    pinceau(geste.p, p);
+    geste.p = p;
+  } else if (geste.mode === 'remplir') {
+    geste.fin = c;
   } else if (geste.mode === 'main') {
     vue.x += p.x - geste.p.x;
     vue.y += p.y - geste.p.y;
@@ -1056,13 +1197,17 @@ function fin(e) {
   if (doigts.size === 0) {
     const touche = geste && (geste.mode === 'toucher' ||     // simple toucher, même sur une étiquette
       (geste.mode === 'legende' && !geste.bouge && !['select', 'cadre', 'main'].includes(outil)));
-    if (touche && e.type === 'pointerup') poser(geste.c, geste.p);
+    const fini = e.type === 'pointerup';
+    const aModifier = fini && geste?.mode === 'legende' && !geste.bouge && geste.net ? geste.zone : null;
+    if (touche && fini && !aModifier) poser(geste.c, geste.p);
+    if (fini && geste?.mode === 'remplir') remplir(rectangle(geste.c, geste.fin));
     const avant = geste && geste.avant;
     if (geste?.mode === 'taille' && cadre && cadre.l * cadre.h === 1)
       cadre = JSON.parse(avant).f;   // un simple toucher ne remplace pas le cadre
     geste = null;
     if (avant) memoriser(avant);
     sauver();
+    if (aModifier) ouvrirNom(aModifier);   // toucher une étiquette : la modifier
   } else if (geste && geste.mode === 'pince' && doigts.size >= 2) {
     geste.m = milieu();
   }
@@ -1075,6 +1220,8 @@ canvas.addEventListener('wheel', e => {
   zoomer(position(e), e.deltaY < 0 ? 1.15 : .87);
   afficher();
 }, { passive: false });
+// Sans cela, le « clic » qui suit un toucher tomberait sur la fenêtre qui vient de s'ouvrir
+canvas.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
 
 
@@ -1122,7 +1269,17 @@ function estDivise(element) {
 function sousTitre(zone) {
   const elements = elementsZone(zone);
   const noms = [...new Set(elements.map(e => estDivise(e) ? 'Bloc' : CATEGORIES[e.type][0]))].join(' + ').toUpperCase();
-  return elements.length > 1 ? `${noms} ×${elements.length}` : noms;
+  const quoi = elements.length > 1 ? `${noms} ×${elements.length}` : noms;
+  return options.souvenirs && zone.annee ? `${quoi} · ${zone.annee}` : quoi;
+}
+function lignesNote(zone) {          // la note, coupée en lignes courtes
+  if (!options.souvenirs || !zone.note) return [];
+  const lignes = [''];
+  for (const mot of zone.note.split(/\s+/)) {
+    const suite = `${lignes.at(-1)} ${mot}`.trim();
+    if (suite.length > 30 && lignes.at(-1)) lignes.push(mot); else lignes[lignes.length - 1] = suite;
+  }
+  return lignes.map(ligne => ligne.length > 34 ? ligne.slice(0, 33) + '…' : ligne);
 }
 function largeurLegende(zone) {      // en carreaux
   ctx.save();
@@ -1130,8 +1287,10 @@ function largeurLegende(zone) {      // en carreaux
   const titre = ctx.measureText(zone.nom.toUpperCase()).width / 100;
   ctx.font = `100px ${POLICE_TEXTE}`;
   const sous = ctx.measureText(sousTitre(zone)).width * .62 / 100;
+  ctx.font = '100px system-ui, sans-serif';
+  const note = Math.max(0, ...lignesNote(zone).map(l => ctx.measureText(l).width)) * .66 / 100;
   ctx.restore();
-  return Math.max(titre, sous, 4) * RATIO + RATIO;
+  return Math.max(titre, sous, note, 4) * RATIO + RATIO;
 }
 function chemin(a, b) {              // trait droit puis incliné à 45°, ou incliné puis droit
   const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -1146,7 +1305,7 @@ function composerLegende(zone, elements, hub, debut, sens, large) {
   return {
     zone, elements, hub, sens, large,
     bout: [bout, y],
-    boite: [Math.min(debut, bout), y - RATIO * 1.7, Math.max(debut, bout), y + RATIO * 1.2],
+    boite: [Math.min(debut, bout), y - RATIO * 1.7, Math.max(debut, bout), y + RATIO * (1.2 + .85 * lignesNote(zone).length)],
     traces: [...elements.map(e => chemin(e.a, hub)), [hub, [bout, y]]]
   };
 }
@@ -1255,7 +1414,9 @@ let memoireLegendes = { cle: '', poses: [] };
 function legendesEcran() {           // recalculé seulement si la carte change
   if (geste?.mode === 'legende' && geste.bouge)   // pendant le déplacement : fluide
     return memoireLegendes.poses.map(e => e.zone === geste.zone ? legendeFixe(e.zone) : e);
-  const cle = instantane();
+  if (geste?.mode === 'pinceau')                  // pendant le trait : placement figé
+    return memoireLegendes.poses.filter(e => zones.includes(e.zone));
+  const cle = instantane() + options.souvenirs;
   if (cle !== memoireLegendes.cle || memoireLegendes.poses.some(e => !zones.includes(e.zone)))
     memoireLegendes = { cle, poses: placerLegendes() };   // zones recréées : on repart d'elles
   return memoireLegendes.poses;
@@ -1268,6 +1429,10 @@ function legendeSous(p) {            // l'étiquette sous le doigt, avec une mar
     const demi = Math.max((d - b) / 2, 22 / vue.t);
     return x > a - mx && x < c + mx && Math.abs(y - (b + d) / 2) < demi;
   });
+}
+function surEtiquette({ boite: [a, b, c, d] }, p) {   // le doigt touche-t-il le texte lui-même ?
+  const x = (p.x - vue.x) / vue.t, y = (p.y - vue.y) / vue.t;
+  return x >= a && x <= c && y >= b && y <= d;
 }
 // Aimante l'étiquette aux autres (bords et lignes), sinon à la demi-case
 function aimanter(x, y, sens, large) {
@@ -1292,6 +1457,29 @@ function peindreGuides() {           // lignes d'alignement pendant le déplacem
   ctx.fillStyle = '#00e5ff99';
   if (x !== undefined) ctx.fillRect(vue.x + x * vue.t, 0, 1, canvas.clientHeight);
   if (y !== undefined) ctx.fillRect(0, vue.y + y * vue.t, canvas.clientWidth, 1);
+  ctx.restore();
+}
+function peindreEbauche() {          // le rectangle en cours, avec sa taille
+  if (geste?.mode !== 'remplir') return;
+  const { x, y, l, h } = rectangle(geste.c, geste.fin);
+  const x1 = vue.x + x * vue.t, y1 = vue.y + y * vue.t;
+  const couleur = CATEGORIES[outil]?.[1] || (outil === 'gomme' ? '#ff2d55' : '#eef4ff');
+  ctx.save();
+  if (outil !== 'mur') {
+    ctx.fillStyle = couleur + '55';
+    ctx.fillRect(x1, y1, l * vue.t, h * vue.t);
+  }
+  ctx.strokeStyle = couleur;
+  ctx.lineWidth = outil === 'mur' ? 4 : 2;
+  ctx.strokeRect(x1, y1, l * vue.t, h * vue.t);
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = FOND;
+  const texte = `${l} × ${h}`, cx = x1 + l * vue.t / 2, cy = Math.max(66, y1 - 9);
+  ctx.strokeText(texte, cx, cy);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(texte, cx, cy);
   ctx.restore();
 }
 function peindreLegendes(g, ox, oy, t, poses) {
@@ -1355,6 +1543,9 @@ function peindreLegendes(g, ox, oy, t, poses) {
     g.fillStyle = couleur + 'c0';
     g.font = `${f * .56}px ${POLICE_TEXTE}`;
     g.fillText(sousTitre(e.zone), x, cy + f * .8);
+    g.fillStyle = '#b9c9e0';
+    g.font = `${f * .64}px system-ui, sans-serif`;
+    lignesNote(e.zone).forEach((ligne, i) => g.fillText(ligne, x, cy + f * (1.6 + i * .85)));
     g.restore();
   }
 }
@@ -1728,9 +1919,7 @@ function creerCalqueTitre() {
     }
     placer();
   };
-  const garder = () => {
-    try { localStorage.setItem('ma-carte-titre', JSON.stringify(titreCarte)); } catch (e) {}
-  };
+  const garder = () => sauver();     // le titre appartient à la carte ouverte
   const basculer = ouvert => {
     fiche.classList.toggle('ouvert', ouvert);
     window.dispatchEvent(new Event('resize'));   // recadre l'image dans la place restante
@@ -1790,7 +1979,7 @@ function crc32(octets) {
 
 async function ajouterProjet(blob) {
   const png = new Uint8Array(await blob.arrayBuffer());
-  const texte = new TextEncoder().encode('tEXtcarte\0' + JSON.stringify({ ...contenu(), titre: titreCarte }));
+  const texte = new TextEncoder().encode('tEXtcarte\0' + JSON.stringify({ ...contenu(), nom: carte.nom, titre: titreCarte }));
   const morceau = new Uint8Array(texte.length + 8);
   const octets = new DataView(morceau.buffer);
   octets.setUint32(0, texte.length - 4);
@@ -1826,8 +2015,24 @@ async function exporter() {
   ajouterTitre(img);
   const brut = await new Promise(ok => img.toBlob(ok, 'image/png'));
   const blob = await ajouterProjet(brut);
-  const nom = `carte-${numero}.png`;
-  if (window.claude?.use) {          // test dans la page Claude
+  const court = carte.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+  const nom = `${court || 'carte'}-${numero}.png`;
+  let partage = false;               // menu de partage du téléphone, sinon téléchargement
+  if (exporter.partager) {
+    const fichier = new File([blob], nom, { type: 'image/png' });
+    try {
+      if (navigator.canShare?.({ files: [fichier] })) {
+        await navigator.share({ files: [fichier], title: carte.nom });
+        partage = true;
+      }
+    } catch (e) {
+      if (e.name === 'AbortError') return;   // partage refermé sans choisir
+    }
+  }
+  if (partage) {
+    // déjà envoyé
+  } else if (window.claude?.use) {          // test dans la page Claude
     const dl = await window.claude.use('downloads');
     if (!dl) return montrer(blob);
     try { await dl.save({ filename: nom, data: blob }); } catch (e) { return montrer(blob); }
@@ -1848,9 +2053,11 @@ let enEdition = null;                // légende en cours de modification
 function ouvrirNom(zone) {
   enEdition = zone || null;
   $('nom').value = zone ? zone.nom : '';
+  $('annee').value = zone?.annee || '';
+  $('note').value = zone?.note || '';
   $('supprimer').style.display = zone ? 'block' : 'none';
   $('dialogue').classList.add('ouvert');
-  $('nom').focus();
+  if (!zone) $('nom').focus();       // en modification, le clavier attend qu'on touche un champ
 }
 
 function finDialogue(action) {
@@ -1858,8 +2065,9 @@ function finDialogue(action) {
   const nom = $('nom').value.trim();
   if (action === 'valider') {
     if (!nom) return $('nom').focus();
-    if (enEdition) enEdition.nom = nom;
-    else zones.push({ nom, cases: [...selection], on: true });
+    const zone = enEdition || { cases: [...selection], on: true };
+    Object.assign(zone, { nom, annee: $('annee').value.trim(), note: $('note').value.trim() });
+    if (!enEdition) zones.push(zone);
     selection.clear();
   }
   if (action === 'supprimer') {
@@ -1867,7 +2075,7 @@ function finDialogue(action) {
     selection.clear();
   }
   $('dialogue').classList.remove('ouvert');
-  $('nom').blur();
+  document.activeElement?.blur();
   memoriser(avant);
   afficher();
   if ($('panneau').classList.contains('ouvert')) remplirListe();
@@ -1910,21 +2118,28 @@ function remplirListe() {
 function ouvrirPanneau(titre) {
   $('titrePanneau').textContent = titre;
   remplirListe();
-  let option = $('optionFocus');
-  if (!option) {                     // case « focus » du PNG, créée une seule fois
-    option = document.createElement('label');
-    option.id = 'optionFocus';
-    option.className = 'ligne';
+  const option = (id, libelle, valeur, changer) => {   // case à cocher, créée une seule fois
+    if ($(id)) return $(id);
+    const ligne = document.createElement('label');
+    ligne.id = id;
+    ligne.className = 'ligne';
     const coche = document.createElement('input');
     coche.type = 'checkbox';
-    coche.checked = focusExport;
-    coche.onchange = () => { focusExport = coche.checked; };
+    coche.checked = valeur;
+    coche.onchange = () => changer(coche.checked);
     const texte = document.createElement('span');
-    texte.textContent = 'Focus sur les éléments à légende';
-    option.append(coche, texte);
-    $('liste').after(option);
-  }
-  option.style.display = titre === 'LÉGENDES À AFFICHER' ? '' : 'none';
+    texte.textContent = libelle;
+    ligne.append(coche, texte);
+    $('liste').after(ligne);
+    return ligne;
+  };
+  option('optionFocus', 'Focus sur les éléments à légende', focusExport, v => { focusExport = v; })
+    .style.display = titre === 'LÉGENDES À AFFICHER' ? '' : 'none';
+  option('optionSouvenirs', 'Années et souvenirs', options.souvenirs, v => {
+    options.souvenirs = v;
+    try { localStorage.setItem('ma-carte-options', JSON.stringify(options)); } catch (e) {}
+    afficher();
+  });
   $('panneau').classList.add('ouvert');
 }
 
@@ -1958,11 +2173,15 @@ $('nom').onkeydown = e => { if (e.key === 'Enter') finDialogue('valider'); };
 
 $('legendes').onclick = () => ouvrirPanneau('LÉGENDES');
 $('exporter').onclick = () => planche.ouvrir();
-$('lancer').onclick = async () => {
+const sortirPng = async partager => {
   $('panneau').classList.remove('ouvert');
+  afficher();
+  exporter.partager = partager;
   await exporter();
   planche.rafraichir();              // l'aperçu suit les options choisies
 };
+$('lancer').onclick = () => sortirPng(false);
+$('partager').onclick = () => sortirPng(true);
 $('fermerListe').onclick = () => { $('panneau').classList.remove('ouvert'); afficher(); planche.rafraichir(); };
 const cocher = valeur => { const avant = instantane(); zones.forEach(z => z.on = valeur); memoriser(avant); remplirListe(); };
 $('tout').onclick = () => cocher(!zonesVivantes().every(z => z.on));   // 2e clic : tout décocher
@@ -1977,13 +2196,25 @@ document.querySelectorAll('#bascules button').forEach(b => {
   };
 });
 
-$('annuler').onclick = () => {
-  if (!historique.length) return;
-  const s = JSON.parse(historique.pop());
+function voyager(de, vers) {         // Annuler et Rétablir : même trajet, dans les deux sens
+  if (!de.length) return;
+  vers.push(instantane());
+  const s = JSON.parse(de.pop());
   cases = new Map(s.c); cadre = s.f; zones = s.z; murs = new Set(s.m);
   selection.clear();
   sauver(); afficher();
-};
+}
+$('annuler').onclick = () => voyager(historique, refaire);
+$('retablir').onclick = () => voyager(refaire, historique);
+$('recentrer').onclick = () => { centrer(); sauver(); afficher(); };
+document.querySelectorAll('#trait button').forEach(b => {
+  b.classList.toggle('on', b.dataset.t === options.trait);
+  b.onclick = () => {
+    options.trait = b.dataset.t;
+    document.querySelectorAll('#trait button').forEach(x => x.classList.toggle('on', x === b));
+    try { localStorage.setItem('ma-carte-options', JSON.stringify(options)); } catch (e) {}
+  };
+});
 $('retirer').onclick = () => {
   const avant = instantane();
   cadre = null;
@@ -1996,36 +2227,176 @@ $('fichier').onchange = async e => {
   e.target.value = '';
   if (!f) return;
   const p = await lireProjet(f).catch(() => null);
-  const titre = document.querySelector('header b');
   if (!Array.isArray(p?.c)) {
-    titre.textContent = 'PNG ?';
-    setTimeout(() => titre.textContent = 'CARTE', 2500);
+    $('infoCartes').textContent = 'Aucune carte dans cette image. Il faut le PNG d’origine : WhatsApp et Facebook la retirent en compressant.';
     return;
   }
-  const avant = instantane();
-  charger({ c: p.c, f: p.f, z: p.z, m: p.m });
-  if (p.titre) {                     // le titre revient avec la carte
-    Object.assign(titreCarte, p.titre);
-    try { localStorage.setItem('ma-carte-titre', JSON.stringify(titreCarte)); } catch (e) {}
-  }
-  memoriser(avant); centrer(); afficher();
+  await ouvrirCarte({ c: p.c, f: p.f, z: p.z, m: p.m, titre: p.titre, nom: p.nom || 'Carte importée' });
 };
 $('apercu').querySelector('button').onclick = () => $('apercu').classList.remove('ouvert');
+async function remplirCartes() {
+  await ranger();
+  let toutes;
+  try { toutes = await lireCartes(); } catch (e) {
+    $('infoCartes').textContent = 'Stockage indisponible (navigation privée ?) : seule la carte ouverte est gardée. Exporte-la en PNG.';
+    return;
+  }
+  $('infoCartes').textContent = enAttente ? 'Mémoire du téléphone pleine : la carte n’a pas pu être rangée. Exporte-la en PNG.' : '';
+  $('listeCartes').replaceChildren(...toutes.map(p => {
+    const bouton = (texte, action) => {
+      const b = document.createElement('button');
+      b.textContent = texte;
+      b.onclick = e => { e.stopPropagation(); action(b); };
+      return b;
+    };
+    const ligne = document.createElement('div');
+    ligne.className = p.id === carte.id ? 'ligne active' : 'ligne';
+    const nom = document.createElement('span'), detail = document.createElement('small');
+    const jour = new Date(p.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+    detail.textContent = `${p.c.length} carreaux · ${jour}`;
+    nom.append(p.nom, detail);
+    ligne.onclick = () => p.id === carte.id ? $('cartes').classList.remove('ouvert') : ouvrirCarte(p);
+
+    const renommer = bouton('✎', () => {
+      const champ = document.createElement('input');
+      champ.value = p.nom;
+      champ.maxLength = 32;
+      champ.onclick = e => e.stopPropagation();
+      champ.onkeydown = e => { if (e.key === 'Enter') champ.blur(); };
+      champ.onblur = async () => {
+        p.nom = champ.value.trim() || p.nom;
+        if (p.id === carte.id) { carte.nom = p.nom; sauver(); } else await magasin('put', p).catch(() => {});
+        remplirCartes();
+      };
+      nom.replaceWith(champ);
+      champ.focus();
+      champ.select();
+    });
+    const supprimer = bouton('✕', async b => {
+      if (!b.classList.contains('danger')) {         // premier toucher : on demande confirmation
+        b.className = 'danger';
+        b.textContent = 'Supprimer ?';
+        setTimeout(() => { b.className = ''; b.textContent = '✕'; }, 3000);
+        return;
+      }
+      await magasin('delete', p.id).catch(() => {});
+      if (p.id === carte.id) {       // la carte ouverte disparaît : on montre la suivante
+        charger(toutes.find(q => q.id !== p.id) || { c: [] });
+        sauver();
+        afficher();
+      }
+      remplirCartes();
+    });
+    ligne.append(miniature(p.c), nom, renommer, supprimer);
+    return ligne;
+  }));
+}
+document.querySelector('header b').onclick = () => { $('cartes').classList.add('ouvert'); remplirCartes(); };
+$('fermerCartes').onclick = () => $('cartes').classList.remove('ouvert');
+$('nouvelle').onclick = async () => {
+  await ouvrirCarte({ c: [], nom: 'Nouvelle carte' });
+  $('cartes').classList.add('ouvert');
+  await remplirCartes();
+  $('listeCartes').querySelector('.active button').click();   // on la nomme tout de suite
+};
+function miniature(c) {              // petit plan de la carte, un point de couleur par carreau
+  const image = document.createElement('canvas');
+  image.width = image.height = 92;
+  const pts = c.map(([cle, type]) => [...xy(cle), type]).filter(p => CATEGORIES[p[2]]);
+  if (!pts.length) return image;
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  for (const [x, y] of pts) {
+    x1 = Math.min(x1, x); x2 = Math.max(x2, x + 1);
+    y1 = Math.min(y1, y); y2 = Math.max(y2, y + 1);
+  }
+  const t = Math.min(80 / (x2 - x1), 80 / (y2 - y1), 14);
+  const g = image.getContext('2d');
+  g.translate(46 - (x1 + x2) / 2 * t, 46 - (y1 + y2) / 2 * t);
+  for (const [x, y, type] of pts) {
+    g.fillStyle = CATEGORIES[type][1];
+    g.fillRect(x * t, y * t, t + .5, t + .5);
+  }
+  return image;
+}
+/* ---------- Mes cartes ---------- */
+async function ouvrirCarte(p) {      // range la carte actuelle, puis montre l'autre
+  await ranger();
+  charger(p);
+  sauver();
+  afficher();
+  $('cartes').classList.remove('ouvert');
+}
 
 /* ---------- Démarrage ---------- */
 function centrer() {
-  const points = [...cases.keys()].map(xy);
-  if (!points.length) return;
-  const moyenne = i => points.reduce((s, p) => s + p[i], 0) / points.length;
-  vue.x = canvas.clientWidth / 2 - moyenne(0) * vue.t;
-  vue.y = canvas.clientHeight / 2 - moyenne(1) * vue.t;
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  const inclure = (a, b, c, d) => {
+    x1 = Math.min(x1, a); y1 = Math.min(y1, b);
+    x2 = Math.max(x2, c); y2 = Math.max(y2, d);
+  };
+  for (const cle of [...cases.keys(), ...murs]) { const [x, y] = xy(cle); inclure(x, y, x + 1, y + 1); }
+  if (cadre) inclure(cadre.x, cadre.y, cadre.x + cadre.l, cadre.y + cadre.h);
+  if (options.leg) for (const { boite } of placerLegendes()) inclure(...boite);
+  const large = canvas.clientWidth, haut = canvas.clientHeight;
+  if (x1 === Infinity) {             // carte vide : retour au point de départ
+    vue = { x: 0, y: 0, t: 32 };
+    return;
+  }
+  const moyenne = (a, b) => (a + b) / 2;
+  // 56 px en haut et en bas : la carte ne passe pas sous les boutons
+  const t = Math.min(56, Math.max(4, Math.min((large - 24) / (x2 - x1), (haut - 112) / (y2 - y1))));
+  vue = { x: large / 2 - moyenne(x1, x2) * t, y: haut / 2 - moyenne(y1, y2) * t, t };
 }
+/* ---------- Bouton retour du téléphone : ferme la fenêtre ouverte, pas l'appli ---------- */
+const CALQUES = [                    // du plus haut au plus bas, avec le bouton qui le ferme
+  ['dialogue', '#fermerNom'], ['cartes', '#fermerCartes'], ['panneau', '#fermerListe'],
+  ['apercu', '#apercu button'], ['titreFiche', '#titreFiche .fort'], ['planche', '#planche .pied button']
+];
+const calquesOuverts = () => CALQUES.filter(([id]) => $(id).classList.contains('ouvert') &&
+  (id !== 'titreFiche' || $('planche').classList.contains('ouvert')));
+let retourEnCours = 0;
+function synchroRetour() {           // une étape d'historique par fenêtre ouverte
+  if (retourEnCours) return;
+  const voulu = calquesOuverts().length;
+  let etape = history.state?.calque || 0;
+  while (etape < voulu) history.pushState({ calque: ++etape }, '');
+  if (etape > voulu) {
+    retourEnCours = setTimeout(() => { retourEnCours = 0; }, 400);
+    history.go(voulu - etape);
+  }
+}
+window.addEventListener('popstate', () => {
+  if (retourEnCours) {               // c'est nous qui reculions
+    clearTimeout(retourEnCours);
+    retourEnCours = 0;
+    return synchroRetour();
+  }
+  const etape = history.state?.calque || 0;
+  for (const [, fermer] of calquesOuverts().slice(0, Math.max(0, calquesOuverts().length - etape)))
+    document.querySelector(fermer).click();
+});
+if (history.state?.calque) history.replaceState(null, '');
+for (const [id] of CALQUES)
+  new MutationObserver(synchroRetour).observe($(id), { attributes: true, attributeFilter: ['class'] });
+let brouillon = null;
 try {
-  const p = JSON.parse(localStorage.getItem(CLE));
-  if (p) charger(p);
-} catch (e) {}
+  brouillon = JSON.parse(localStorage.getItem(CLE));
+  if (brouillon) charger({ titre: { ...titreCarte }, ...brouillon });
+} catch (e) { brouillon = null; }
 choisirOutil('b');
 new ResizeObserver(afficher).observe(canvas);
+async function demarrer() {          // retrouve la carte la plus récente dans IndexedDB
+  navigator.storage?.persist?.().catch(() => {});   // demande au téléphone de ne pas faire le ménage
+  const toutes = await lireCartes().catch(() => []);
+  const mieux = brouillon
+    ? toutes.find(p => p.id === brouillon.id && p.date > brouillon.date)
+    : toutes[0];
+  if (mieux && !historique.length && !doigts.size) charger(mieux);
+  sauver();
+  afficher();
+}
+majBoutons();
+demarrer();
 </script>
 <!-- mastercode:modules:start -->
 <script>
