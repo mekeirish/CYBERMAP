@@ -128,6 +128,31 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #lieu3d[hidden]{display:none}
 #lieu3d input,#lieu3d select{flex:1;width:100%;min-width:0;padding:11px;background:var(--fond);color:inherit;border:1px solid var(--ligne);border-radius:8px;font:16px system-ui,sans-serif}
 #lieu3d .rang3d button{flex:auto}
+#rangLeg3d{display:flex;justify-content:flex-end;gap:4px;margin-right:0}
+#cote3d{align-items:flex-end}
+#rangLeg3d button:first-child{width:28px;font-size:13px}
+#rangLeg3d button:last-child{width:62px}
+#listeLeg3d{pointer-events:auto;width:200px;max-height:46vh;overflow-y:auto;padding:6px;background:#0b111ef5;border:1px solid var(--neon);border-radius:10px;font:13px system-ui,sans-serif}
+#listeLeg3d[hidden]{display:none}
+#listeLeg3d label{display:flex;align-items:center;gap:8px;padding:7px 4px}
+#listeLeg3d label i{flex:none;width:10px;height:10px;border-radius:3px}
+#listeLeg3d label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#listeLeg3d>button{width:100%!important;margin-bottom:4px}
+#couleurs3d button{flex:1;min-width:0;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:10px system-ui,sans-serif}
+#couleurs3d button i{width:26px;height:14px;border-radius:4px;border:1px solid #ffffff55}
+#palette3d{display:flex;flex-direction:column;gap:8px}
+#palette3d[hidden]{display:none}
+#teintes3d,#ambiances3d{display:flex;gap:7px;overflow-x:auto;padding:2px}
+#teintes3d>*{flex:none;width:34px;height:34px;min-width:0;padding:0;border-radius:50%;border:2px solid #ffffff33}
+#teintes3d>.on{border-color:#fff;box-shadow:0 0 8px #fff8}
+#teintes3d label{position:relative;display:grid;place-items:center;background:conic-gradient(#f55,#ff5,#5f5,#5ff,#55f,#f5f,#f55)}
+#teintes3d input{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#teintes3d button.defaut3d{background:var(--fond);font-size:16px}
+.titre3dp{font:11px system-ui,sans-serif;color:#8fa6c4}
+#ambiances3d button{flex:none;display:flex;align-items:center;gap:6px;height:36px;padding:0 10px;font:11px system-ui,sans-serif}
+#ambiances3d i{width:14px;height:14px;border-radius:50%}
+#partout3d{height:36px;font:12px system-ui,sans-serif}
+#fiche3d.peint>.rang3d:nth-child(2),#fiche3d.peint>#rangEtages3d,#fiche3d.peint>#nouveau3d,#fiche3d.peint>#lieu3d{display:none!important}
 #apercu img{max-width:100%;max-height:70%}
 #apercu p{margin:12px;text-align:center}
 </style>
@@ -289,12 +314,21 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
     <button id="tout3d">Tout</button>
     <button id="dessus3d">Dessus</button>
     <button id="noms3d" class="on">Noms</button>
+    <div id="rangLeg3d"><button id="choixLeg3d" aria-label="Choisir les légendes à afficher">☰</button><button id="legendes3d">Légendes</button></div>
+    <div id="listeLeg3d" hidden></div>
   </div>
   <div id="fiche3d">
     <div class="rang3d"><b id="titre3d"></b><button id="pivoter3d">⟳ 90°</button><button id="fermerFiche3d" aria-label="Fermer la fiche">✕</button></div>
     <div class="rang3d"><span>Hauteur</span><button id="moins3d">−</button><output id="hauteur3d"></output><button id="plus3d">+</button><button data-h="2">×2</button><button data-h="3">×3</button></div>
     <div class="rang3d" id="portee3d"><span>Pour</span><button data-p="tout">Tout le bâtiment</button><button data-p="bloc">Ce bloc</button></div>
     <div class="rang3d" id="rangEtages3d"><span>Étage</span><div id="etages3d"></div></div>
+    <div class="rang3d" id="couleurs3d"><span>Couleurs</span></div>
+    <div id="palette3d" hidden>
+      <div id="teintes3d"></div>
+      <span class="titre3dp">Ambiance complète</span>
+      <div id="ambiances3d"></div>
+      <button id="partout3d"></button>
+    </div>
     <button id="nouveau3d" class="fort"></button>
     <div id="lieu3d" hidden>
       <input id="nomLieu" maxlength="32" placeholder="Nom : Cyber café" autocomplete="off">
@@ -359,6 +393,7 @@ let enAttente = null;                // dernière version pas encore rangée dan
 let etages = new Map();              // "x,y" -> nombre d'étages (1 si absent)
 let tours = new Map();               // "x,y" -> quarts de tour donnés à la structure (0 à 3)
 let portails = new Set();            // parmi les murs, ceux qui sont des portails
+let teintes = new Map();             // "x,y" -> couleurs choisies en 3D : {f: façade, t: toit, n: néon, w: fenêtres}
 let lieux = [];                      // vus seulement en 3D : {nom, type, niveau, cases:[...], annee, note}
 // Sport et Stade sont des terrains : au sol, avec un mur seulement si on leur met un étage
 const estTerrain = type => type === 'stade' || type === 'sport';
@@ -367,8 +402,9 @@ const aHauteur = type => estBati(type) || estTerrain(type);
 const etagesDe = cle => etages.get(cle) || 1;
 // Formes enregistrées : un portail est un mur suivi de « ,p » ; un étage porte aussi le quart de tour
 const ecrireMurs = () => [...murs].map(k => portails.has(k) ? `${k},p` : k);
-const ecrireEtages = () => [...new Set([...etages.keys(), ...tours.keys()])]
-  .map(k => tours.get(k) ? [k, etagesDe(k), tours.get(k)] : [k, etagesDe(k)]);
+const ecrireEtages = () => [...new Set([...etages.keys(), ...tours.keys(), ...teintes.keys()])]
+  .map(k => teintes.has(k) ? [k, etagesDe(k), tours.get(k) || 0, teintes.get(k)]
+    : tours.get(k) ? [k, etagesDe(k), tours.get(k)] : [k, etagesDe(k)]);
 function lireMurs(liste = []) {
   murs = new Set(liste.map(k => k.replace(/,p$/, '')));
   portails = new Set(liste.filter(k => k.endsWith(',p')).map(k => k.slice(0, -2)));
@@ -376,10 +412,11 @@ function lireMurs(liste = []) {
 function lireEtages(liste = []) {
   etages = new Map(liste.map(([k, n]) => [k, n]));
   tours = new Map(liste.filter(e => e[2]).map(([k, , tour]) => [k, tour]));
+  teintes = new Map(liste.filter(e => e[3]).map(([k, , , teinte]) => [k, teinte]));
 }
 function nettoyerEtages() {          // suit le dessin : carreaux effacés, repeints ou ajoutés
   for (const k of portails) if (!murs.has(k)) portails.delete(k);
-  for (const suivi of [etages, tours])
+  for (const suivi of [etages, tours, teintes])
     for (const cle of suivi.keys()) if (!aHauteur(cases.get(cle))) suivi.delete(cle);
   const vus = new Set();
   for (const [cle, n] of [...etages]) {
@@ -389,6 +426,9 @@ function nettoyerEtages() {          // suit le dessin : carreaux effacés, repe
       if (!etages.has(k)) etages.set(k, n);
     }
   }
+  for (const [cle, teinte] of [...teintes])      // un carreau ajouté prend aussi ses couleurs
+    for (const k of groupe3d(cle, false))
+      if (!teintes.has(k)) teintes.set(k, teinte);
   lieux = lieux.map(l => ({ ...l, cases: l.cases.filter(k => aHauteur(cases.get(k)) && etagesDe(k) > l.niveau) }))
     .filter(l => l.cases.length);
 }
@@ -1255,7 +1295,7 @@ function entreeDe(cles) {
   return { cle: `${x},${y}`, tour: face.tour };
 }
 // Tourne avec murs, portails, étages, légendes et lieux : 90° vers la droite, sinon 180°.
-// Rend { nouveau: « ancien carreau -> nouveau », quart }, ou null s'il n'y a pas la place.
+// Rend { nouveau: « ancien carreau -> nouveau », quarts }, ou null s'il n'y a pas la place.
 function pivoter(cles) {
   const pris = new Set(cles), pts = cles.map(xy);
   const x0 = Math.min(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1]));
@@ -1300,9 +1340,10 @@ function pivoter(cles) {
     for (const [voisin, bord] of passages(...xy(cle)))
       if (murs.has(bord) && (pris.has(voisin) || !aHauteur(cases.get(voisin)))) bords.add(bord);
   const tournes = [...bords].map(bord => [nouveauBord(bord), portails.has(bord)]);
-  const anciens = cles.map(k => [nouveau(k), cases.get(k), etages.get(k), quarts.get(k)]);
-  for (const k of cles) { cases.delete(k); etages.delete(k); tours.delete(k); }
-  for (const [k, type, n, tour] of anciens) {
+  const anciens = cles.map(k => [nouveau(k), cases.get(k), etages.get(k), quarts.get(k), teintes.get(k)]);
+  for (const k of cles) { cases.delete(k); etages.delete(k); tours.delete(k); teintes.delete(k); }
+  for (const [k, type, n, tour, teinte] of anciens) {
+    if (teinte) teintes.set(k, teinte);
     cases.set(k, type);
     if (n) etages.set(k, n);
     if (tour !== undefined) tours.set(k, tour);
@@ -2821,7 +2862,7 @@ function creerMonde(T) {
   grille.position.y = -.025;
   scene.add(terre, grille);
 
-  const paroi = (allume) => {        // 4 carreaux × 4 étages de fenêtres, communs à tous les bâtiments
+  const paroi = (allume, vitre) => {        // 4 carreaux × 4 étages de fenêtres, communs à tous les bâtiments
     const texture = image3d(T, 1024, 1024, g => {
       g.fillStyle = allume ? '#000' : '#d6dcea';
       g.fillRect(0, 0, 1024, 1024);
@@ -2834,7 +2875,7 @@ function creerMonde(T) {
         for (const f of [38, 150]) {
           const h = hasard(i * 2 + (f > 100), j, 31);
           if (!allume) { g.fillStyle = '#f4f7ff'; g.fillRect(x + f - 7, y + 53, 82, 132); }
-          g.fillStyle = allume ? (h > .72 ? '#ffd08a' : h > .6 ? '#5fd8ff' : '#071018') : '#1b2740';
+          g.fillStyle = allume ? (h > .6 ? vitre || (h > .72 ? '#ffd08a' : '#5fd8ff') : '#071018') : '#1b2740';
           g.fillRect(x + f, y + 60, 68, 118);
           g.fillStyle = allume ? '#000' : '#f4f7ff';
           g.fillRect(x + f + 31, y + 60, 6, 118);
@@ -2850,28 +2891,30 @@ function creerMonde(T) {
   for (const nom of ['sol', 'bati', 'noms', 'choix']) scene.add(groupes[nom] = new T.Group());
   monde = {
     T, rendu, scene, lune, ...groupes, camera: new T.PerspectiveCamera(50, 1, .1, 900), rayon: new T.Raycaster(),
-    murs: paroi(false), lumieres: paroi(true), matieres: {}, volumes: [], etiquettes: [],
+    murs: paroi(false), lumieres: paroi(true), matieres: {}, vitres: {}, paroi, volumes: [], etiquettes: [],
     mode: 'survol', avecNoms: true, choix: null,
     survol: { x: 0, z: 0, d: 20, az: .6, inc: .8 }, but: { x: 0, z: 0, d: 20, az: .6, inc: .8 },
     oeil: { x: 0, y: .5, z: 0, cap: 0, tangage: 0 }, vol: null, anime: 0, dernier: 0, taille: 10, centre: [0, 0]
   };
   $('c3d').addEventListener('webglcontextrestored', () => actualiser3D(true));
 }
-function matiere3d(type, sorte) {    // une matière par catégorie, partagée
-  const cle = `${type} ${sorte} ${options.tex}`;
+// Une matière par catégorie, partagée ; « perso » et « vitre » : couleurs choisies pour un bâtiment
+function matiere3d(type, sorte, perso, vitre) {
+  const cle = `${type} ${sorte} ${options.tex} ${perso || ''} ${vitre || ''}`;
   if (monde.matieres[cle]) return monde.matieres[cle];
-  const { T } = monde, teinte = new T.Color(CATEGORIES[type][1]);
-  const sombre = part => teinte.clone().lerp(new T.Color('#101a2e'), part);
+  const { T } = monde, teinte = new T.Color(perso || CATEGORIES[type][1]);
+  const sombre = part => perso ? teinte.clone() : teinte.clone().lerp(new T.Color('#101a2e'), part);
+  const lumieres = vitre ? monde.vitres[vitre] ||= monde.paroi(true, vitre) : monde.lumieres;
   let m;
   if (sorte === 'facade') m = new T.MeshLambertMaterial({
     color: sombre(.42), map: options.tex ? monde.murs : null,
-    emissive: options.tex ? '#ffffff' : sombre(.8), emissiveMap: options.tex ? monde.lumieres : null, emissiveIntensity: .85
+    emissive: options.tex ? '#ffffff' : sombre(.8).multiplyScalar(perso ? .2 : 1), emissiveMap: options.tex ? lumieres : null, emissiveIntensity: .85
   });
   if (sorte === 'toit') m = new T.MeshLambertMaterial({ color: sombre(.62) });
   if (sorte === 'neon') m = new T.MeshBasicMaterial({ color: teinte, toneMapped: false });
   if (sorte === 'icone') m = new T.MeshBasicMaterial({
     transparent: true, depthWrite: false, map: image3d(T, 128, 128, g => {
-      peindreGlyphe(g, 64, 64, 104, type, CATEGORIES[type][1]);
+      peindreGlyphe(g, 64, 64, 104, type, perso || CATEGORIES[type][1]);
     })
   });
   if (sorte === 'vitrine') m = new T.MeshBasicMaterial({
@@ -2991,7 +3034,8 @@ function construireBati() {          // volumes, liserés lumineux, devantures
   let sommet = 1;
   for (const { type, n, cles } of structures3d()) {
     const boucles = contours3d(cles, type);
-    const lisere = liseres[type] ||= new Tas3d();
+    const teinte = teintes.get(cles[0]) || {}, sorteNeon = `${type}|${teinte.n || ''}`;
+    const lisere = liseres[sorteNeon] ||= new Tas3d();
     if (estTerrain(type)) {
       construireStade(boucles, n, cles, lisere);
       continue;
@@ -3015,20 +3059,24 @@ function construireBati() {          // volumes, liserés lumineux, devantures
     for (const q of boucles) lisere.ruban(q.map(s => s.a), true, .06, h - .02, h + .05);
     for (const [tas, sorte] of [[fenetres, 'facade'], [aveugle, 'aveugle'], [toit, 'toit']]) {
       if (!tas.p.length) continue;
-      const m = volume3d(tas, sorte === 'aveugle' ? matiereAveugle(type) : matiere3d(type, sorte));
+      const m = volume3d(tas, sorte === 'aveugle' ? matiereAveugle(type, teinte.f)
+        : sorte === 'toit' ? matiere3d(type, sorte, teinte.t) : matiere3d(type, sorte, teinte.f, teinte.w));
       m.userData.bloc = { type, n, cles: new Set(cles) };
       monde.volumes.push(m);
       bati.add(m);
     }
-    if (entree && cles.includes(entree.cle)) construirePorte(entree, type);
+    if (entree && cles.includes(entree.cle)) construirePorte(entree, type, teinte.n);
     if (options.ico && ICONES[type]) {
       const [x, z] = centre3d(cles);
-      const e = Math.min(.42, .3 + cles.length * .02), dessin = icones[type] ||= new Tas3d();
+      const e = Math.min(.42, .3 + cles.length * .02), dessin = icones[sorteNeon] ||= new Tas3d();
       dessin.quad([x - e, h + .015, z + e], [x + e, h + .015, z + e], [x + e, h + .015, z - e], [x - e, h + .015, z - e], [0, 1, 0]);
     }
   }
-  for (const [type, tas] of Object.entries(liseres)) bati.add(volume3d(tas, matiere3d(type, 'neon'), false));
-  for (const [type, tas] of Object.entries(icones)) bati.add(volume3d(tas, matiere3d(type, 'icone'), false));
+  for (const [liste, sorte] of [[liseres, 'neon'], [icones, 'icone']])
+    for (const [cle, tas] of Object.entries(liste)) {
+      const [type, couleur] = cle.split('|');
+      bati.add(volume3d(tas, matiere3d(type, sorte, couleur), false));
+    }
   for (const lieu of lieux) {
     const vitrine = new Tas3d();
     for (const s of pansDe(lieu))
@@ -3064,8 +3112,8 @@ function centre3d(cles) {            // centre du carreau le plus au milieu
   return [c[0] + .5, c[1] + .5];
 }
 /* ---------- Vue 3D : stade, porte d'entrée, portails, trottoirs ---------- */
-function matiereAveugle(type) {      // façade sans fenêtre : dalles et joints seulement
-  const cle = `${type} aveugle ${options.tex}`;
+function matiereAveugle(type, perso) {      // façade sans fenêtre : dalles et joints seulement
+  const cle = `${type} aveugle ${options.tex} ${perso || ''}`;
   if (monde.matieres[cle]) return monde.matieres[cle];
   const { T } = monde;
   if (options.tex && !monde.enduit) {
@@ -3079,31 +3127,35 @@ function matiereAveugle(type) {      // façade sans fenêtre : dalles et joints
     monde.enduit.wrapS = monde.enduit.wrapT = T.RepeatWrapping;
     monde.enduit.anisotropy = 8;
   }
-  const couleur = new T.Color(CATEGORIES[type][1]).lerp(new T.Color('#101a2e'), .42);
+  const couleur = perso ? new T.Color(perso) : new T.Color(CATEGORIES[type][1]).lerp(new T.Color('#101a2e'), .42);
   return monde.matieres[cle] = new T.MeshLambertMaterial({ color: couleur, map: options.tex ? monde.enduit : null, emissive: '#050a12' });
 }
 function matiereFixe(cle, creer) {   // gardée d'une construction à l'autre
   return monde.matieres[cle] ||= creer(monde.T);
 }
-const treillis = () => matiereFixe('treillis', T => {
+const treillis = perso => matiereFixe(`treillis ${perso || ''}`, T => {
   const map = image3d(T, 128, 128, g => {
-    g.strokeStyle = '#c9f7e2'; g.lineWidth = 3;
+    g.strokeStyle = perso ? '#ffffff' : '#c9f7e2'; g.lineWidth = 3;
     g.beginPath();
     for (let i = -128; i <= 128; i += 21.333) { g.moveTo(i, 0); g.lineTo(i + 128, 128); g.moveTo(i + 128, 0); g.lineTo(i, 128); }
     g.stroke();
   });
   map.wrapS = map.wrapT = T.RepeatWrapping;
   map.anisotropy = 8;
-  return new T.MeshLambertMaterial({ map, transparent: true, alphaTest: .25, side: T.DoubleSide, emissive: '#1c5a44' });
+  return new T.MeshLambertMaterial({ map, color: perso || '#ffffff', transparent: true, alphaTest: .25, side: T.DoubleSide,
+    emissive: perso ? new T.Color(perso).multiplyScalar(.25) : '#1c5a44' });
 });
 function construireStade(boucles, n, cles, lisere) {       // la pelouse reste au sol, dans tous les cas
   const { T, bati } = monde, h = n > 1 ? n * NIVEAU : .55;
+  const teinte = teintes.get(cles[0]) || {};
   const pelouse = new Tas3d();       // invisible : sert seulement à toucher le stade
   pelouse.toit(T, boucles, .02);
   const sol = volume3d(pelouse, matiereFixe('toucher', T => new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })), false);
   sol.userData.bloc = { type: cases.get(cles[0]), n, cles: new Set(cles) };
   monde.volumes.push(sol);
   bati.add(sol);
+  if (teinte.t)                      // sol coloré, les lignes du terrain restent lisibles
+    bati.add(volume3d(pelouse, matiereFixe(`terrain ${teinte.t}`, T => new T.MeshLambertMaterial({ color: teinte.t, transparent: true, opacity: .62, depthWrite: false })), false));
 
   const cloture = new Tas3d(), montants = new Tas3d(), enceinte = new Tas3d();
   for (const boucle of boucles) {
@@ -3131,19 +3183,19 @@ function construireStade(boucles, n, cles, lisere) {       // la pelouse reste a
   if (n > 1)                         // au-dessus d'un portail, le mur continue
     for (const s of boucles.flat())
       if (portails.has(s.bord)) enceinte.ruban([s.a, s.b], false, .16, NIVEAU, h);
-  if (cloture.p.length) bati.add(volume3d(cloture, treillis(), false));
-  if (montants.p.length) bati.add(volume3d(montants, matiereFixe('montant', T => new T.MeshLambertMaterial({ color: '#9fd9c2' }))));
-  if (enceinte.p.length) bati.add(volume3d(enceinte, matiereFixe('enceinte', T => new T.MeshLambertMaterial({ color: '#3f8f74' }))));
+  if (cloture.p.length) bati.add(volume3d(cloture, treillis(teinte.f), false));
+  if (montants.p.length) bati.add(volume3d(montants, matiereFixe(`montant ${teinte.f || ''}`, T => new T.MeshLambertMaterial({ color: teinte.f || '#9fd9c2' }))));
+  if (enceinte.p.length) bati.add(volume3d(enceinte, matiereFixe(`enceinte ${teinte.f || ''}`, T => new T.MeshLambertMaterial({ color: teinte.f || '#3f8f74' }))));
 }
 function poteau3d(tas, [x, y], large, h, bas = 0) {
   tas.ruban([[x - large / 2, y], [x + large / 2, y]], false, large, bas, h);
 }
-function construirePorte({ cle, tour }, type) {            // porte vitrée, marche et auvent lumineux
+function construirePorte({ cle, tour }, type, perso) {            // porte vitrée, marche et auvent lumineux
   const { bati, T } = monde, face = COTES[tour].join(), porte = new Tas3d();
   const pans = monde.facades.get(cle).filter(s => s.face.join() === face);
   for (const s of pans) porte.facade(s, .05, NIVEAU - .06, .015);
-  const couleur = CATEGORIES[type][1];
-  bati.add(volume3d(porte, matiereFixe(`porte ${type}`, T => new T.MeshBasicMaterial({
+  const couleur = perso || CATEGORIES[type][1];
+  bati.add(volume3d(porte, matiereFixe(`porte ${type} ${perso || ''}`, T => new T.MeshBasicMaterial({
     transparent: true, alphaTest: .5, map: image3d(T, 256, 190, (g, l, h) => {
       g.fillStyle = '#0a1220'; g.fillRect(44, 22, 168, h - 22);        // encadrement
       const verre = g.createLinearGradient(0, 30, 0, h);
@@ -3166,7 +3218,7 @@ function construirePorte({ cle, tour }, type) {            // porte vitrée, mar
     bati.add(m);
   };
   plaque(.8, .2, 0, .09, matiereFixe('marche', T => new T.MeshLambertMaterial({ color: '#a9b6cc' })));
-  plaque(.84, .26, .7, .05, matiere3d(type, 'neon'));
+  plaque(.84, .26, .7, .05, matiere3d(type, 'neon', perso));
 }
 function construireMurs3d(sol) {     // murs et portails, décalés vers l'extérieur contre une structure
   const plein = cle => estBati(cases.get(cle)) || (estTerrain(cases.get(cle)) && etagesDe(cle) > 1);
@@ -3256,11 +3308,10 @@ function construireTrottoirs(sol, matiere, b) {
   sol.add(plateau, volume3d(bordure, matiereFixe('bordure', T => new T.MeshLambertMaterial({ color: '#8d9bb8' })), false));
 }
 const nomEtage = n => n ? `${n}${n === 1 ? 'er' : 'e'} étage` : 'Rez-de-chaussée';
-function construireNoms() {          // légendes du plan et lieux enregistrés
+function construireNoms() {          // légendes du plan et lieux enregistrés, chacun avec son bouton
   const { T, noms } = monde;
   vider3d(noms);
   monde.etiquettes = [];
-  if (!monde.avecNoms) return;
   const etiquette = (titre, sous, type, ancres, donnees) => {
     const couleur = CATEGORIES[type][1], glyphe = ICONES[type] ? 44 : 0;
     const mesure = document.createElement('canvas').getContext('2d');
@@ -3290,15 +3341,15 @@ function construireNoms() {          // légendes du plan et lieux enregistrés
     noms.add(s);
     monde.etiquettes.push(s);
   };
-  if (options.leg)
-    for (const zone of zonesVivantes().filter(z => z.on)) {
+  if (options.leg3d !== false)
+    for (const zone of zonesVivantes().filter(legendeEn3d)) {
       const grand = elementsZone(zone).reduce((a, b) => b.pts.length > a.pts.length ? b : a);
       const cles = grand.pts.map(p => p.join());
       const haut = estBati(grand.type) ? Math.max(...cles.map(etagesDe)) * NIVEAU : .3;
       const [x, z] = centre3d(cles);
       etiquette(zone.nom, options.souvenirs ? zone.annee || '' : '', grand.type, [{ p: new T.Vector3(x, haut + .25, z) }], { zone });
     }
-  for (const lieu of lieux) {
+  for (const lieu of monde.avecNoms ? lieux : []) {
     const y = (lieu.niveau + .72) * NIVEAU, ancres = [];
     for (const s of pansDe(lieu))
       ancres.push({ p: new T.Vector3((s.a[0] + s.b[0]) / 2 + s.nx * .12, y, (s.a[1] + s.b[1]) / 2 + s.ny * .12), nx: s.nx, nz: s.ny,
@@ -3637,6 +3688,7 @@ function remplirFiche3d() {
   $('lieu3d').hidden = !saisie;
   $('effacerLieu').style.display = lieu ? '' : 'none';
   $('etendre3d').classList.toggle('on', etendre);
+  remplirCouleurs();
 }
 function montrerChoix3d() {          // carreaux choisis en surbrillance, amenés au-dessus de la fiche
   const { T } = monde;
@@ -3666,6 +3718,7 @@ function montrerChoix3d() {          // carreaux choisis en surbrillance, amené
       Object.assign(monde.but, { x: x + .5 + Math.sin(monde.but.az) * recul, z: z + .5 + Math.cos(monde.but.az) * recul });
     }
   }
+  marque.visible = !monde.choix?.partie;      // pendant qu'on colore, rien ne masque le bâtiment
   animer3d();
 }
 function changer3d(action, tout) {         // une modification annulable, sauvegardée, puis redessinée
@@ -3750,6 +3803,158 @@ function brancherFiche3d() {
     choisir3d(choix.cle, choix.niveau);
   };
 }
+/* ---------- Vue 3D : couleurs d'un bâtiment et légendes ---------- */
+const PALETTE = ['#00e5ff', '#4d9fff', '#7d6bff', '#a46bff', '#ff3df2', '#ff2d55', '#ff7a1a', '#ffd23f', '#c6ff2e', '#2ee66b', '#17b890', '#eef4ff', '#5b6b85', '#141c2e'];
+const AMBIANCES = [                  // nom, façade, toit, néon, fenêtres
+  ['Synthwave', '#3b1d6e', '#1d0f3d', '#ff3df2', '#00e5ff'],
+  ['Matrix', '#0f3d2a', '#08231a', '#2ee66b', '#b8ff6a'],
+  ['Ambre', '#6e4415', '#33210d', '#ffb020', '#ffe2a0'],
+  ['Glace', '#8fb8d8', '#3d5a78', '#d8f6ff', '#5fd8ff'],
+  ['Braise', '#5e1622', '#2a0b12', '#ff2d55', '#ff9a3c'],
+  ['Néon bleu', '#122a66', '#0a1736', '#00e5ff', '#4d9fff'],
+  ['Sable d’Oran', '#c9a374', '#8a5a3b', '#fff1cf', '#5fd8ff'],
+  ['Blanc d’Oran', '#dfe6f2', '#2b5f9e', '#4d9fff', '#ffd08a']
+];
+const melange = (a, b, part) => '#' + [1, 3, 5].map(i =>
+  Math.round(parseInt(a.substr(i, 2), 16) * (1 - part) + parseInt(b.substr(i, 2), 16) * part).toString(16).padStart(2, '0')).join('');
+// Les parties colorables, avec leur couleur d'origine
+function parties3d(cle) {
+  const type = cases.get(cle), c = CATEGORIES[type][1];
+  if (estTerrain(type)) {
+    const mur = etagesDe(cle) > 1;
+    return [['f', mur ? 'Mur' : 'Clôture', mur ? '#3f8f74' : '#9fd9c2'], ['t', 'Sol', melange(c, '#0a101d', .8)], ['n', 'Liseré', c]];
+  }
+  const liste = [['f', 'Façade', melange(c, '#101a2e', .42)], ['t', 'Toit', melange(c, '#101a2e', .62)], ['n', 'Néon', c]];
+  if (options.tex) liste.push(['w', 'Fenêtres', '#ffd08a']);
+  return liste;
+}
+function teinter(cles, changement) {      // null : retour aux couleurs d'origine
+  changer3d(() => cles.forEach(k => {
+    const teinte = changement ? { ...teintes.get(k), ...changement } : {};
+    for (const p in teinte) if (!teinte[p]) delete teinte[p];
+    Object.keys(teinte).length ? teintes.set(k, teinte) : teintes.delete(k);
+  }));
+}
+function pastille(couleur) {
+  const i = document.createElement('i');
+  i.style.background = couleur;
+  return i;
+}
+function remplirCouleurs() {
+  const { choix } = monde, { cle } = choix, parties = parties3d(cle), actuelle = teintes.get(cle) || {};
+  if (choix.saisie || !parties.some(p => p[0] === choix.partie)) choix.partie = null;
+  $('couleurs3d').style.display = choix.saisie ? 'none' : '';      // le formulaire a besoin de la place
+  const partie = parties.find(p => p[0] === choix.partie);
+  $('fiche3d').classList.toggle('peint', !!partie);
+  $('couleurs3d').replaceChildren($('couleurs3d').firstElementChild, ...parties.map(([p, nom, origine]) => {
+    const b = document.createElement('button');
+    b.append(pastille(actuelle[p] || origine), nom);
+    b.classList.toggle('on', p === choix.partie);
+    b.onclick = () => {                    // un 2e toucher referme la palette
+      choix.partie = choix.partie === p ? null : p;
+      choix.saisie = false;
+      remplirFiche3d();
+      montrerChoix3d();
+    };
+    return b;
+  }));
+  $('palette3d').hidden = !partie;
+  if (!partie) return;
+  const [p, , origine] = partie, choisie = actuelle[p];
+  const rond = couleur => {
+    const b = document.createElement('button');
+    b.style.background = couleur;
+    b.setAttribute('aria-label', couleur);
+    b.classList.toggle('on', couleur === choisie);
+    b.onclick = () => teinter(cible3d(), { [p]: couleur });
+    return b;
+  };
+  const libre = document.createElement('label'), champ = document.createElement('input');
+  champ.type = 'color';
+  champ.value = choisie || origine;
+  champ.setAttribute('aria-label', 'Choisir une autre couleur');
+  champ.onchange = () => teinter(cible3d(), { [p]: champ.value });
+  libre.append(champ);
+  libre.classList.toggle('on', !!choisie && !PALETTE.includes(choisie));
+  const defaut = document.createElement('button');
+  defaut.className = 'defaut3d';
+  defaut.textContent = '↺';
+  defaut.setAttribute('aria-label', 'Couleur d’origine');
+  defaut.onclick = () => teinter(cible3d(), { [p]: null });
+  const defile = $('teintes3d').scrollLeft;
+  $('teintes3d').replaceChildren(defaut, libre, ...PALETTE.map(rond));
+  $('teintes3d').scrollLeft = defile;
+  const ambiance = (nom, point, action) => {
+    const b = document.createElement('button');
+    b.append(pastille(point), nom);
+    b.onclick = action;
+    return b;
+  };
+  const defileA = $('ambiances3d').scrollLeft;
+  $('ambiances3d').replaceChildren(ambiance('Origine', parties[2][2], () => teinter(cible3d(), null)),
+    ...AMBIANCES.map(([nom, f, t, n, w]) => ambiance(nom, `linear-gradient(135deg,${f} 50%,${n} 50%)`, () => teinter(cible3d(), { f, t, n, w }))));
+  $('ambiances3d').scrollLeft = defileA;
+  $('partout3d').textContent = `Ces couleurs sur tous les « ${CATEGORIES[cases.get(cle)][0]} »`;
+}
+$('partout3d').onclick = () => {
+  const { cle } = monde.choix, type = cases.get(cle), modele = teintes.get(cle);
+  changer3d(() => {
+    for (const [k, autre] of cases)
+      if (autre === type) modele ? teintes.set(k, { ...modele }) : teintes.delete(k);
+  });
+};
+
+// Légendes de la 3D : leur propre choix ; au départ, celles cochées sur le plan
+const legendeEn3d = zone => zone.en3d ?? zone.on;
+function remplirLegendes3d() {
+  const liste = $('listeLeg3d'), vivantes = zonesVivantes();
+  const choisir = action => {
+    const avant = instantane();
+    action();
+    options.leg3d = true;
+    garderLegendes3d();
+    memoriser(avant);
+    $('annuler3d').disabled = !historique.length;
+  };
+  liste.textContent = vivantes.length ? '' : 'Aucune légende. Crée-les sur le plan.';
+  if (!vivantes.length) return;
+  const tout = document.createElement('button');
+  tout.textContent = vivantes.every(legendeEn3d) ? 'Tout décocher' : 'Tout cocher';
+  tout.onclick = () => { const valeur = !vivantes.every(legendeEn3d); choisir(() => vivantes.forEach(z => z.en3d = valeur)); };
+  liste.append(tout, ...vivantes.map(zone => {
+    const ligne = document.createElement('label'), coche = document.createElement('input'), nom = document.createElement('span');
+    coche.type = 'checkbox';
+    coche.checked = legendeEn3d(zone);
+    coche.onchange = () => choisir(() => { zone.en3d = coche.checked; });
+    nom.textContent = zone.nom;
+    ligne.append(coche, pastille(couleurZone(zone)), nom);
+    return ligne;
+  }));
+}
+function garderLegendes3d() {          // applique, mémorise le bouton et redessine
+  try { localStorage.setItem('ma-carte-options', JSON.stringify(options)); } catch (e) {}
+  $('legendes3d').classList.toggle('on', options.leg3d !== false);
+  if (!monde) return;
+  remplirLegendes3d();
+  construireNoms();
+  animer3d();
+}
+$('legendes3d').classList.toggle('on', options.leg3d !== false);
+$('legendes3d').onclick = () => { options.leg3d = options.leg3d === false; garderLegendes3d(); };
+$('choixLeg3d').onclick = () => {
+  const liste = $('listeLeg3d');
+  liste.hidden = !liste.hidden;
+  $('choixLeg3d').classList.toggle('on', !liste.hidden);
+  if (!liste.hidden) { fermerFiche3d(); remplirLegendes3d(); }
+};
+const fermerLegendes3d = () => {
+  $('listeLeg3d').hidden = true;
+  $('choixLeg3d').classList.remove('on');
+};
+$('c3d').addEventListener('pointerdown', fermerLegendes3d);
+$('fermer3d').addEventListener('click', fermerLegendes3d);
+$('annuler3d').addEventListener('click', () => { if (!$('listeLeg3d').hidden) remplirLegendes3d(); });
+$('retablir3d').addEventListener('click', () => { if (!$('listeLeg3d').hidden) remplirLegendes3d(); });
 /* ---------- Vue 3D : ouverture ---------- */
 const ouverte3d = () => $('vue3d').classList.contains('ouvert');
 function actualiser3D(tout) {        // après une modification ; « tout » : le sol aussi
