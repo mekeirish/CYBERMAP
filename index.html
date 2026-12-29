@@ -404,6 +404,22 @@ function rayonCoin(t) {              // arrondi des angles
   return t * .24;
 }
 let nez = [];                        // trottoirs reculés en courbe devant les ronds-points
+let grandsCoins = new Map();         // « x,y,sx,sy » -> rayon en carreaux
+// Structures qui longent la courbe d'un rond-point : même centre que le trottoir, donc largeur régulière
+function preparerCoins() {
+  const type = (x, y) => cases.get(`${x},${y}`);
+  const liste = new Map();
+  for (const { x, y } of rondsPoints())
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const a = x + 1 + 2 * sx, b = y + 1 + 2 * sy;        // le carreau derrière le trottoir
+      const ici = type(a, b);
+      if (!ici || ici === 'r' || ici === 't') continue;
+      if ([[a - sx, b - sy], [a, b - sy], [a - sx, b]].some(p => type(...p) !== 't')) continue;
+      const ample = type(a + sx, b) === ici && type(a, b + sy) === ici;
+      liste.set(`${a},${b},${-sx},${-sy}`, ample ? 1 : .5);
+    }
+  return liste;
+}
 // Grande courbe convexe (rayon 2 carreaux) qui passe en dehors de l'anneau
 function preparerNez(ox, oy, t) {
   return rondsPoints().flatMap(({ x, y }) =>
@@ -452,7 +468,7 @@ function rayonAngle(x, y, type, sx, sy, t) {
   const sol = ['r', 't', 'v'];
   const colle = v => v && sol.includes(type) && (!sol.includes(v) || (type === 'r' && v === 't'));
   if (colle(cases.get(`${x + sx},${y}`)) || colle(cases.get(`${x},${y + sy}`))) return 0;
-  return rayonCoin(t);
+  return (grandsCoins.get(`${x},${y},${sx},${sy}`) || 0) * t || rayonCoin(t);
 }
 // Un carreau dont seuls les angles extérieurs de la forme sont arrondis
 function formeCarreau(p, x, y, type, x1, y1, t) {
@@ -480,6 +496,8 @@ function tracerContour(p, x, y, type, x1, y1, t, d) {
       if (!meme(x + s * tx, y + s * ty))                          // angle sortant
         a -= d + rayonAngle(x, y, type, nx + s * tx, ny + s * ty, t);
       else if (meme(x + s * tx + nx, y + s * ty + ny)) a += d;    // angle rentrant
+      if (type === 't')                                           // la structure voisine s'arrondit : on s'arrête avant
+        a -= (grandsCoins.get(`${x + nx},${y + ny},${s * tx - nx},${s * ty - ny}`) || 0) * t;
       return [cx + nx * (t / 2 - d) + tx * s * a, cy + ny * (t / 2 - d) + ty * s * a];
     };
     p.moveTo(...bout(-1));
@@ -578,12 +596,25 @@ function peindreSol(g, t, liste) {   // routes, trottoirs et espaces verts
   for (const p of rondsPoints())
     for (let i = 0; i < 9; i++) dansRond.add(`${p.x + i % 3},${p.y + Math.floor(i / 3)}`);
   for (const { x, y, x1, y1, type } of liste) {
+    let grand = false;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const r = (grandsCoins.get(`${x},${y},${sx},${sy}`) || 0) * t;
+      if (!r) continue;
+      grand = true;
+      if (cases.get(`${x + sx},${y + sy}`) !== 't') continue;
+      surfaces.t.rect(x1 - .5, y1 - .5, t + 1, t + 1);     // le trottoir passe sous l'angle arrondi
+      if (options.tex && t >= 20) paver(pave, x, y, x1, y1, t);
+      if (type !== 'v') continue;
+      const a = sx < 0 ? x1 : x1 + t, b = sy < 0 ? y1 : y1 + t;
+      bords.t.moveTo(a - sx * r, b);
+      bords.t.arcTo(a, b, a, b - sy * r, r);
+    }
     if (!surfaces[type]) continue;
     if (type === 'r' && dansRond.has(`${x},${y}`)) continue;   // dessiné en rond
     tracerContour(bords[type], x, y, type, x1, y1, t, 0);
     formeCarreau(surfaces[type], x, y, type, x1, y1, t);
     if (type === 't' && options.tex && t >= 20) paver(pave, x, y, x1, y1, t);
-    if (type === 'v' && options.tex && t >= 12 && hasard(x, y, 3) > .55)
+    if (type === 'v' && !grand && options.tex && t >= 12 && hasard(x, y, 3) > .55)
       arbres.push([x1 + t * (.3 + hasard(x, y, 5) * .4), y1 + t * (.3 + hasard(y, x, 7) * .4), t * (.13 + hasard(x, y, 11) * .07)]);
   }
   g.save();
@@ -617,10 +648,12 @@ function peindreSol(g, t, liste) {   // routes, trottoirs et espaces verts
   g.lineWidth = Math.max(1, t / 28);
   g.strokeStyle = '#b4c3dc';           // arête du trottoir
   g.stroke(bords.t);
-  for (const { arc, dalles } of nez) {
-    g.save(); g.clip(dalles); g.stroke(arc); g.restore();
-  }
   g.restore();
+  g.lineWidth = Math.max(1, t / 28);
+  g.strokeStyle = '#b4c3dc';
+  for (const { arc, sous } of nez) {   // même épaisseur que sur les bords droits
+    g.save(); g.clip(sous); g.stroke(arc); g.restore();
+  }
   g.fillStyle = '#0c2e20';
   g.fill(surfaces.v);
   g.lineWidth = Math.max(1, t / 28);
@@ -762,20 +795,31 @@ function peindreMurs(g, ox, oy, t) {
     const { vers } = noeuds.get(point.join());
     return vers.length === 2 && vers[0][0] * vers[1][0] + vers[0][1] * vers[1][1] === 0;
   };
-  const r = rayonCoin(t);
+  const amples = new Map();            // grands arrondis, à suivre par le mur qui borde la structure
+  for (const [cle, rayon] of grandsCoins) {
+    const [x, y, sx, sy] = cle.split(',').map(Number);
+    amples.set(`${x + (sx > 0)},${y + (sy > 0)}`, { rayon, sens: `${-sx},${-sy}` });
+  }
+  const arrondi = point => {           // rayon du coin, 0 si les murs ne tournent pas ici
+    if (!coude(point)) return 0;
+    const [u, v] = noeuds.get(point.join()).vers;
+    const ample = amples.get(point.join());
+    return ample?.sens === `${u[0] + v[0]},${u[1] + v[1]}` ? ample.rayon * t : rayonCoin(t);
+  };
   const X = x => ox + x * t, Y = y => oy + y * t;
   const p = new Path2D();
   for (const [a, b] of segments) {
     const dx = b[0] - a[0], dy = b[1] - a[1];
-    const debut = coude(a) ? r : 0, fin = coude(b) ? r : 0;
+    const debut = arrondi(a), fin = arrondi(b);
     p.moveTo(X(a[0]) + dx * debut, Y(a[1]) + dy * debut);
     p.lineTo(X(b[0]) - dx * fin, Y(b[1]) - dy * fin);
   }
   for (const { ici, vers: [u, v] } of noeuds.values()) {
-    if (!coude(ici)) continue;
+    const r = arrondi(ici);
+    if (!r) continue;
     const x = X(ici[0]), y = Y(ici[1]);
     p.moveTo(x + u[0] * r, y + u[1] * r);
-    p.quadraticCurveTo(x, y, x + v[0] * r, y + v[1] * r);
+    p.arcTo(x, y, x + v[0] * r, y + v[1] * r, r);
   }
   g.save();
   g.lineCap = 'round';
@@ -857,6 +901,7 @@ function peindreStades(g, ox, oy, t) {   // terrain tracé sur les stades rectan
 }
 // Focus : tout est voilé, puis les éléments à légende sont repeints en pleine lumière
 function peindreCarte(g, ox, oy, t, l, h, focus) {
+  grandsCoins = preparerCoins();     // sur la carte entière, avant le filtre du focus
   peindreElements(g, ox, oy, t, l, h);
   if (!focus) return peindreChoisis(g, ox, oy, t);
   const vedettes = reunion(zonesVivantes().filter(z => z.on)
@@ -900,10 +945,14 @@ function peindreChoisis(g, ox, oy, t) {
         for (const [nx, ny] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
           if (a(nx, ny)) continue;
           const tx = -ny, ty = nx;
-          const bout = s => a(s * tx, s * ty) ? t / 2 : t / 2 - d;
+          const rayon = s => Math.max(0, rayonAngle(x, y, 'b', nx + s * tx, ny + s * ty, t) - d);
+          const bout = s => a(s * tx, s * ty) ? t / 2 : t / 2 - d - rayon(s);
           const cx = x1 + t / 2 + nx * (t / 2 - d), cy = y1 + t / 2 + ny * (t / 2 - d);
           lisere.moveTo(cx - tx * bout(-1), cy - ty * bout(-1));
           lisere.lineTo(cx + tx * bout(1), cy + ty * bout(1));
+          if (a(tx, ty) || !rayon(1)) continue;
+          const px = cx + tx * (t / 2 - d), py = cy + ty * (t / 2 - d);
+          lisere.arcTo(px, py, px - nx * rayon(1), py - ny * rayon(1), rayon(1));
         }
       }
       const couleur = CATEGORIES.b[1];
