@@ -360,8 +360,10 @@ let etages = new Map();              // "x,y" -> nombre d'étages (1 si absent)
 let tours = new Map();               // "x,y" -> quarts de tour donnés à la structure (0 à 3)
 let portails = new Set();            // parmi les murs, ceux qui sont des portails
 let lieux = [];                      // vus seulement en 3D : {nom, type, niveau, cases:[...], annee, note}
-const estBati = type => !!type && !['r', 't', 'v', 'stade'].includes(type);
-const aHauteur = type => estBati(type) || type === 'stade';      // le stade peut recevoir un mur
+// Sport et Stade sont des terrains : au sol, avec un mur seulement si on leur met un étage
+const estTerrain = type => type === 'stade' || type === 'sport';
+const estBati = type => !!type && !['r', 't', 'v'].includes(type) && !estTerrain(type);
+const aHauteur = type => estBati(type) || estTerrain(type);
 const etagesDe = cle => etages.get(cle) || 1;
 // Formes enregistrées : un portail est un mur suivi de « ,p » ; un étage porte aussi le quart de tour
 const ecrireMurs = () => [...murs].map(k => portails.has(k) ? `${k},p` : k);
@@ -387,7 +389,7 @@ function nettoyerEtages() {          // suit le dessin : carreaux effacés, repe
       if (!etages.has(k)) etages.set(k, n);
     }
   }
-  lieux = lieux.map(l => ({ ...l, cases: l.cases.filter(k => estBati(cases.get(k)) && etagesDe(k) > l.niveau) }))
+  lieux = lieux.map(l => ({ ...l, cases: l.cases.filter(k => aHauteur(cases.get(k)) && etagesDe(k) > l.niveau) }))
     .filter(l => l.cases.length);
 }
 let focusExport = true;              // mise en avant des légendes dans le PNG
@@ -863,7 +865,7 @@ function peindreBatiments(g, t, liste) {
     }
     tracerContour(contours[type], x, y, type, x1, y1, t, 0);
     formeCarreau(toits[type], x, y, type, x1, y1, t);
-    const auSol = type === 'stade' && etagesDe(`${x},${y}`) === 1;      // stade sans mur : à plat
+    const auSol = estTerrain(type) && etagesDe(`${x},${y}`) === 1;      // terrain sans mur : à plat
     if (h && !auSol) formeCarreau(facades[type], x, y, type, x1, y1 + h, t);
   }
   g.save();
@@ -1026,7 +1028,7 @@ function peindreElements(g, ox, oy, t, l, h) {
 function peindreStades(g, ox, oy, t) {   // terrain tracé sur les stades rectangulaires
   const vus = new Set();
   for (const [cle, type] of cases) {
-    if (type !== 'stade' || vus.has(cle)) continue;
+    if (!estTerrain(type) || vus.has(cle)) continue;
     const pts = ensemble(cle).map(k => { vus.add(k); return xy(k); });
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     const x = Math.min(...xs), y = Math.min(...ys);
@@ -1038,7 +1040,7 @@ function peindreStades(g, ox, oy, t) {   // terrain tracé sur les stades rectan
     g.translate(ox + (x + l / 2) * t, oy + (y + h / 2) * t);
     if (H > L) g.rotate(Math.PI / 2);     // le terrain suit le grand côté
     const a = Math.max(L, H) / 2, b = Math.min(L, H) / 2;
-    g.strokeStyle = CATEGORIES.stade[1] + '90';
+    g.strokeStyle = CATEGORIES[type][1] + '90';
     g.lineWidth = Math.max(1, t / 30);
     g.beginPath(); g.roundRect(-a, -b, 2 * a, 2 * b, b); g.stroke();   // piste
     g.beginPath();
@@ -2651,7 +2653,7 @@ function groupe3d(depart, passeMurs, meme = () => true) {
 function structures3d() {            // un volume par bloc de même hauteur
   const vus = new Set(), liste = [];
   for (const [cle, type] of cases) {
-    if (vus.has(cle) || (!estBati(type) && type !== 'stade')) continue;
+    if (vus.has(cle) || !aHauteur(type)) continue;
     const n = etagesDe(cle);
     const cles = groupe3d(cle, false, k => etagesDe(k) === n);
     cles.forEach(k => vus.add(k));
@@ -2924,7 +2926,7 @@ function construireSol() {           // le plan lui-même sert de sol : routes, 
       peindreDessous(g, t, liste);
       peindreRondsPoints(g, ox, oy, t);
       peindreSol(g, t, liste);
-      peindreBatiments(g, t, liste.filter(e => e.type === 'stade'));
+      peindreBatiments(g, t, liste.filter(e => estTerrain(e.type)));
       peindreStades(g, ox, oy, t);
     } finally { Object.assign(options, { relief, neon }); }
   });
@@ -2990,7 +2992,7 @@ function construireBati() {          // volumes, liserés lumineux, devantures
   for (const { type, n, cles } of structures3d()) {
     const boucles = contours3d(cles, type);
     const lisere = liseres[type] ||= new Tas3d();
-    if (type === 'stade') {
+    if (estTerrain(type)) {
       construireStade(boucles, n, cles, lisere);
       continue;
     }
@@ -3099,7 +3101,7 @@ function construireStade(boucles, n, cles, lisere) {       // la pelouse reste a
   const pelouse = new Tas3d();       // invisible : sert seulement à toucher le stade
   pelouse.toit(T, boucles, .02);
   const sol = volume3d(pelouse, matiereFixe('toucher', T => new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })), false);
-  sol.userData.bloc = { type: 'stade', n, cles: new Set(cles) };
+  sol.userData.bloc = { type: cases.get(cles[0]), n, cles: new Set(cles) };
   monde.volumes.push(sol);
   bati.add(sol);
 
@@ -3167,7 +3169,7 @@ function construirePorte({ cle, tour }, type) {            // porte vitrée, mar
   plaque(.84, .26, .7, .05, matiere3d(type, 'neon'));
 }
 function construireMurs3d(sol) {     // murs et portails, décalés vers l'extérieur contre une structure
-  const plein = cle => estBati(cases.get(cle)) || (cases.get(cle) === 'stade' && etagesDe(cle) > 1);
+  const plein = cle => estBati(cases.get(cle)) || (estTerrain(cases.get(cle)) && etagesDe(cle) > 1);
   const muret = new Tas3d(), barreaux = new Tas3d(), poteaux = new Tas3d(), decales = new Map();
   for (const { points, cle, portail } of tronconsMurs()) {
     const [x, y, sens] = xy3(cle);
@@ -3595,7 +3597,7 @@ function faceVers(cle, vers) {
   return faces.length ? faces.reduce((a, b) => accord(b) > accord(a) ? b : a) : undefined;
 }
 function choisir3d(cle, niveau, face) {      // face : 0 nord, 1 est, 2 sud, 3 ouest
-  if (cases.get(cle) === 'stade') niveau = 0;        // le stade n'a pas d'étage
+  if (estTerrain(cases.get(cle))) niveau = 0;        // un terrain n'a pas d'étage
   const lieu = lieuDe(cle, niveau);
   const portee = monde.choix && cible3d().includes(cle) ? monde.choix.portee : 'tout';
   face ??= lieu?.face ?? (monde.choix?.cle === cle ? monde.choix.face : faceVers(cle));
@@ -3613,7 +3615,7 @@ function remplirFiche3d() {
   const type = cases.get(cle), n = etagesDe(cle);
   const zone = zonesVivantes().find(z => z.cases.includes(cle));
   const titre = $('titre3d'), detail = document.createElement('small');
-  const stade = type === 'stade';
+  const stade = estTerrain(type);
   detail.textContent = [zone && CATEGORIES[type][0], stade ? 'Terrain au sol' : nomEtage(niveau), pris.length > 1 && `${pris.length} carreaux`].filter(Boolean).join(' · ');
   titre.replaceChildren(lieu ? lieu.nom : zone ? zone.nom : CATEGORIES[type][0], detail);
   $('hauteur3d').textContent = stade ? (n > 1 ? `Mur ×${n}` : 'Grillage') : `${n} niveau${n > 1 ? 'x' : ''}`;
@@ -3682,7 +3684,7 @@ function hauteur3d(n) {
     $('hauteur3d').textContent = `« ${nom} » est là`;
     if (etagesDe(monde.choix.cle) === n) return aide3d(`${nom} : ${nomEtage(niveau)}`);
   }
-  changer3d(() => cles.forEach(k => etages.set(k, n)), cases.get(monde.choix.cle) === 'stade');
+  changer3d(() => cles.forEach(k => etages.set(k, n)), estTerrain(cases.get(monde.choix.cle)));
 }
 function etendre3d(cle) {            // ajoute ou retire un carreau au lieu en cours de saisie
   const { choix } = monde;
@@ -3703,7 +3705,7 @@ function fermerFiche3d() {
   montrerChoix3d();
 }
 function brancherFiche3d() {
-  $('typeLieu').append(...Object.entries(CATEGORIES).filter(([id]) => estBati(id) && id !== 'b').map(([id, [nom]]) => new Option(nom, id)));
+  $('typeLieu').append(...Object.entries(CATEGORIES).filter(([id]) => (estBati(id) || id === 'sport') && id !== 'b').map(([id, [nom]]) => new Option(nom, id)));
   $('fermerFiche3d').onclick = fermerFiche3d;
   $('moins3d').onclick = () => hauteur3d(etagesDe(monde.choix.cle) - 1);
   $('plus3d').onclick = () => hauteur3d(etagesDe(monde.choix.cle) + 1);
