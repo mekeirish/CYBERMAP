@@ -80,6 +80,17 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #listeCartes .danger{border-color:#ff2d55;color:#ff6b85}
 #panneau .rangee button,#cartes .rangee button{flex:auto}
 #infoCartes{font:12px/1.4 system-ui,sans-serif;color:#8fa6c4}
+.titreCartes{display:flex;align-items:center;justify-content:space-between}
+#github{padding:5px 9px;border-radius:20px;font:11px system-ui,sans-serif}
+#github::before{content:'';display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:#5b6b85}
+#github.ok::before{background:#2ee66b}
+#github.attente::before{background:#ffd23f}
+#github.erreur::before{background:#ff2d55}
+#ficheGithub input{width:100%;background:var(--fond);border:1px solid var(--ligne);border-radius:8px;padding:12px;font-size:16px}
+#ficheGithub label,#ficheGithub p{font:12px/1.5 system-ui,sans-serif;color:#8fa6c4}
+#ficheGithub label input{margin-top:4px;color:var(--texte)}
+#ficheGithub a{color:var(--neon)}
+#ficheGithub .rangee button{flex:auto}
 #apercu img{max-width:100%;max-height:70%}
 #apercu p{margin:12px;text-align:center}
 </style>
@@ -201,13 +212,27 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 </div>
 <div class="voile" id="cartes">
   <div class="boite">
-    <h2>MES CARTES</h2>
+    <div class="titreCartes"><h2>MES CARTES</h2><button id="github">GitHub</button></div>
     <div id="listeCartes"></div>
     <p id="infoCartes"></p>
     <div class="rangee">
       <button id="fermerCartes">Fermer</button>
       <button id="ouvrir">Ouvrir un PNG</button>
       <button id="nouvelle" class="fort">Nouvelle</button>
+    </div>
+  </div>
+</div>
+<div class="voile" id="ficheGithub">
+  <div class="boite">
+    <h2>SAUVEGARDE GITHUB</h2>
+    <p id="etatGithub"></p>
+    <label>Jeton<input id="jeton" type="password" autocomplete="off"></label>
+    <label>Dépôt<input id="depot" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <p><a href="https://github.com/settings/tokens/new?scopes=repo&description=CYBERMAP" target="_blank" rel="noopener">Créer un jeton</a> · <a id="voirGithub" target="_blank" rel="noopener">Voir les fichiers</a></p>
+    <div class="rangee">
+      <button id="fermerGithub">Fermer</button>
+      <button id="quitterGithub">Déconnecter</button>
+      <button id="connecterGithub" class="fort">Connecter</button>
     </div>
   </div>
 </div>
@@ -316,7 +341,10 @@ async function ranger() {            // écrit la dernière version ; sans effet
   if (!enAttente) return;
   const texte = enAttente;
   enAttente = null;
-  try { await magasin('put', JSON.parse(texte)); } catch (e) { enAttente ??= texte; }
+  try {
+    await magasin('put', JSON.parse(texte));
+    programmerGithub();
+  } catch (e) { enAttente ??= texte; }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) ranger(); });
 function memoriser(avant) {
@@ -2266,6 +2294,7 @@ async function remplirCartes() {
       champ.onblur = async () => {
         p.nom = champ.value.trim() || p.nom;
         if (p.id === carte.id) { carte.nom = p.nom; sauver(); } else await magasin('put', p).catch(() => {});
+        programmerGithub();
         remplirCartes();
       };
       nom.replaceWith(champ);
@@ -2280,6 +2309,7 @@ async function remplirCartes() {
         return;
       }
       await magasin('delete', p.id).catch(() => {});
+      supprimerGithub(p.id);
       if (p.id === carte.id) {       // la carte ouverte disparaît : on montre la suivante
         charger(toutes.find(q => q.id !== p.id) || { c: [] });
         sauver();
@@ -2349,7 +2379,7 @@ function centrer() {
 }
 /* ---------- Bouton retour du téléphone : ferme la fenêtre ouverte, pas l'appli ---------- */
 const CALQUES = [                    // du plus haut au plus bas, avec le bouton qui le ferme
-  ['dialogue', '#fermerNom'], ['cartes', '#fermerCartes'], ['panneau', '#fermerListe'],
+  ['ficheGithub', '#fermerGithub'], ['dialogue', '#fermerNom'], ['cartes', '#fermerCartes'], ['panneau', '#fermerListe'],
   ['apercu', '#apercu button'], ['titreFiche', '#titreFiche .fort'], ['planche', '#planche .pied button']
 ];
 const calquesOuverts = () => CALQUES.filter(([id]) => $(id).classList.contains('ouvert') &&
@@ -2378,6 +2408,205 @@ window.addEventListener('popstate', () => {
 if (history.state?.calque) history.replaceState(null, '');
 for (const [id] of CALQUES)
   new MutationObserver(synchroRetour).observe($(id), { attributes: true, attributeFilter: ['class'] });
+/* ---------- Sauvegarde GitHub : un fichier par carte, dans le dossier « cartes » ---------- */
+const DOSSIER = 'cartes';
+const BRANCHE = 'cartes';            // branche à part : enregistrer une carte ne republie pas le site
+const github = { jeton: '', depot: 'mekeirish/CYBERMAP', vus: {}, supprimees: [], public: false };
+try { Object.assign(github, JSON.parse(localStorage.getItem('cybermap-github'))); } catch (e) {}
+github.verifie = false;              // droits et dépôt revérifiés à chaque lancement
+const garderGithub = () => {
+  try { localStorage.setItem('cybermap-github', JSON.stringify(github)); } catch (e) {}
+};
+const retenir = (id, sha) => { github.vus[id] = sha; garderGithub(); };   // dernière version commune
+
+async function api(chemin, { corps, methode = corps ? 'POST' : 'GET', brut } = {}) {
+  const reponse = await fetch('https://api.github.com' + chemin, {
+    method: methode,
+    cache: 'no-store',
+    headers: {
+      Authorization: `Bearer ${github.jeton}`,
+      Accept: brut ? 'application/vnd.github.raw+json' : 'application/vnd.github+json'
+    },
+    body: corps && JSON.stringify(corps)
+  });
+  if (!reponse.ok) throw Object.assign(new Error('GitHub'), { code: reponse.status });
+  return reponse.json();
+}
+const siAbsent = (promesse, code = 404) => promesse.catch(e => { if (e.code !== code) throw e; return null; });
+
+async function preparerDepot() {     // vérifie les droits, crée le dépôt ou la branche s'ils manquent
+  const [proprietaire, nom] = github.depot.split('/');
+  let depot = await siAbsent(api(`/repos/${github.depot}`));
+  if (!depot) {
+    const moi = await api('/user');
+    if (moi.login.toLowerCase() !== proprietaire.toLowerCase()) throw Object.assign(new Error('GitHub'), { code: 404 });
+    depot = await api('/user/repos', { corps: { name: nom, private: true, auto_init: true } });
+  }
+  if (!depot.permissions?.push) throw Object.assign(new Error('GitHub'), { code: 403 });
+  github.public = !depot.private;
+  if (!await siAbsent(api(`/repos/${github.depot}/git/ref/heads/${BRANCHE}`))) {
+    const git = `/repos/${github.depot}/git`;
+    const arbre = await api(`${git}/trees`, { corps: { tree: [{
+      path: `${DOSSIER}/LISEZMOI.md`, mode: '100644', type: 'blob',
+      content: 'Cartes enregistrées par CYBERMAP : un fichier par carte.\n'
+    }] } });
+    const commit = await api(`${git}/commits`, { corps: { message: 'Dossier des cartes', tree: arbre.sha, parents: [] } });
+    await api(`${git}/refs`, { corps: { ref: `refs/heads/${BRANCHE}`, sha: commit.sha } });
+  }
+  github.verifie = true;
+  garderGithub();
+}
+
+// Contenu du fichier : sans la date ni le zoom, pour n'envoyer que de vrais changements
+const fichierDe = p => JSON.stringify({
+  id: p.id, nom: p.nom, c: p.c, m: p.m || [], z: p.z || [], f: p.f || null, n: p.n || 1, titre: p.titre
+});
+async function empreinte(texte) {    // la même que celle calculée par GitHub
+  const octets = new TextEncoder().encode(texte);
+  const tout = new Blob([`blob ${octets.length}\0`, octets]);
+  const sha = await crypto.subtle.digest('SHA-1', await tout.arrayBuffer());
+  return [...new Uint8Array(sha)].map(o => o.toString(16).padStart(2, '0')).join('');
+}
+async function envoyer(id, texte, sha, message) {
+  let binaire = '';
+  for (const octet of new TextEncoder().encode(texte)) binaire += String.fromCharCode(octet);
+  const reponse = await api(`/repos/${github.depot}/contents/${DOSSIER}/${id}.json`, {
+    methode: 'PUT',
+    corps: { message, content: btoa(binaire), branch: BRANCHE, ...(sha && { sha }) }
+  });
+  retenir(id, reponse.content.sha);
+}
+async function recevoir(sha, copie) {   // télécharge une carte et la range sur le téléphone
+  const p = await api(`/repos/${github.depot}/git/blobs/${sha}`, { brut: true });
+  if (copie) return p;
+  const carteRecue = { ...p, date: Date.now() };
+  await magasin('put', carteRecue);
+  retenir(p.id, sha);
+  return carteRecue;
+}
+let syncEnCours = null, minuterieGithub = 0;
+function programmerGithub() {        // un seul envoi, 15 secondes après la dernière modification
+  if (!github.jeton) return;
+  clearTimeout(minuterieGithub);
+  minuterieGithub = setTimeout(synchroniser, 15000);
+}
+function supprimerGithub(id) {       // à retenir, même hors ligne, pour ne pas la voir revenir
+  if (github.vus[id]) github.supprimees.push(id);
+  garderGithub();
+  programmerGithub();
+}
+function synchroniser() {
+  if (!github.jeton || syncEnCours) return syncEnCours;
+  clearTimeout(minuterieGithub);
+  majGithub('attente', 'Synchronisation…');
+  syncEnCours = echanger().then(() => {
+    const heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    majGithub('ok', `À jour (${heure}).${github.public ? ' Attention : ce dépôt est public, tes cartes et tes souvenirs y sont lisibles par tous. Pour les garder privés, écris un autre nom de dépôt : il sera créé en privé.' : ' Dépôt privé.'}`);
+  }).catch(e => {
+    const raisons = {
+      401: 'Jeton refusé ou expiré : colle un nouveau jeton.',
+      403: 'GitHub refuse l’accès : le jeton doit avoir le droit « repo ».',
+      404: 'Dépôt introuvable avec ce jeton.',
+      409: 'Le dépôt a changé pendant l’envoi : nouvel essai bientôt.'
+    };
+    majGithub('erreur', raisons[e.code] || (e.code ? `Erreur GitHub ${e.code}.` : 'Pas de réseau : l’envoi se fera au retour de la connexion.'));
+    if (e.code === 404) github.verifie = false;
+    if (e.code === 409) programmerGithub();
+  }).finally(() => { syncEnCours = null; });
+  return syncEnCours;
+}
+async function echanger() {          // compare chaque carte avec sa dernière version commune
+  if (!github.verifie) await preparerDepot();
+  await ranger();
+  const dossier = await api(`/repos/${github.depot}/contents/${DOSSIER}?ref=${BRANCHE}`);
+  const distantes = new Map(dossier.filter(f => f.name.endsWith('.json')).map(f => [f.name.slice(0, -5), f.sha]));
+  const locales = new Map((await lireCartes()).map(p => [p.id, p]));
+  const recues = [], effacees = [...github.supprimees];
+  for (const id of new Set([...locales.keys(), ...distantes.keys()])) {
+    const p = locales.get(id), sha = distantes.get(id), vu = github.vus[id];
+    const tombe = JSON.stringify({ id, supprimee: true });       // marque laissée par une suppression
+    const morte = sha && sha === await empreinte(tombe);
+    if (!p) {
+      if (github.supprimees.includes(id)) {
+        if (!morte) await envoyer(id, tombe, sha, 'Suppression d’une carte');
+      } else if (!morte) recues.push(await recevoir(sha));
+      continue;
+    }
+    const texte = fichierDe(p), mienne = await empreinte(texte);
+    if (mienne === sha) retenir(id, sha);
+    else if (!sha || sha === vu) {   // modifiée ici seulement
+      if (sha || p.c.length || (p.m || []).length) await envoyer(id, texte, sha, p.nom);
+    } else if (mienne !== vu) {      // modifiée des deux côtés : on garde les deux
+      if (!morte) {
+        const autre = await recevoir(sha, true);
+        await magasin('put', { ...autre, id: nouvelId(), nom: `${autre.nom} (copie)`, date: Date.now() });
+        programmerGithub();
+      }
+      await envoyer(id, texte, sha, p.nom);
+    } else {                         // modifiée ou supprimée ailleurs seulement
+      const autre = morte ? null : { ...await recevoir(sha, true), date: Date.now() };
+      if (!await intacte(id, mienne)) continue;                  // on dessine dessus : au prochain passage
+      if (id === carte.id) {
+        charger(autre || [...locales.values()].find(q => q.id !== id) || { c: [] });
+        sauver();
+        afficher();
+      }
+      await (morte ? magasin('delete', id) : magasin('put', autre));
+      retenir(id, sha);
+    }
+  }
+  github.supprimees = github.supprimees.filter(id => !effacees.includes(id));
+  garderGithub();
+  if (recues.length && !cases.size && !murs.size && !historique.length && !github.vus[carte.id]) {
+    const vide = carte.id;           // téléphone neuf : on ouvre une carte retrouvée, pas la page blanche
+    charger(recues.sort((a, b) => b.c.length - a.c.length)[0]);
+    sauver();
+    afficher();
+    await magasin('delete', vide);
+  }
+  if ($('cartes').classList.contains('ouvert') && !$('listeCartes').querySelector('input')) remplirCartes();
+}
+async function intacte(id, attendue) {   // la carte ouverte n'a pas bougé pendant l'échange
+  if (id !== carte.id) return true;
+  return !geste && await empreinte(fichierDe(projet())) === attendue;
+}
+/* ---------- Fenêtre GitHub ---------- */
+function majGithub(etat, texte = '') {   // pastille du bouton et message de la fenêtre
+  const connecte = !!github.jeton;
+  $('github').className = connecte ? etat : '';
+  $('etatGithub').textContent = texte || (connecte
+    ? 'Connecté : tes cartes s’envoient toutes seules.'
+    : 'Colle un jeton classique (droit « repo ») : chaque carte sera gardée dans le dépôt et retrouvée sur tous tes appareils.');
+  $('jeton').placeholder = connecte ? 'Jeton enregistré' : 'ghp_…';
+  $('quitterGithub').style.display = connecte ? '' : 'none';
+  $('connecterGithub').textContent = connecte ? 'Synchroniser' : 'Connecter';
+  $('voirGithub').href = `https://github.com/${github.depot}/tree/${BRANCHE}/${DOSSIER}`;
+}
+$('github').onclick = () => {
+  $('jeton').value = '';
+  $('depot').value = github.depot;
+  $('ficheGithub').classList.add('ouvert');
+};
+$('fermerGithub').onclick = () => $('ficheGithub').classList.remove('ouvert');
+$('quitterGithub').onclick = () => {   // les cartes restent sur le téléphone et sur GitHub
+  github.jeton = '';
+  garderGithub();
+  majGithub('');
+};
+$('connecterGithub').onclick = async () => {
+  await syncEnCours;
+  const depot = $('depot').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/(\.git)?\/*$/, '');
+  if (!/^[\w.-]+\/[\w.-]+$/.test(depot)) return majGithub('erreur', 'Écris le dépôt sous la forme pseudo/depot.');
+  if (depot !== github.depot) Object.assign(github, { depot, vus: {}, supprimees: [] });
+  github.jeton = $('jeton').value.trim() || github.jeton;
+  $('jeton').value = '';
+  if (!github.jeton) return majGithub('', 'Colle d’abord ton jeton.');
+  garderGithub();
+  github.verifie = false;            // revérifie le dépôt et les droits
+  synchroniser();
+};
+document.addEventListener('visibilitychange', () => synchroniser());   // en quittant l'appli et en revenant
+window.addEventListener('online', () => synchroniser());
 let brouillon = null;
 try {
   brouillon = JSON.parse(localStorage.getItem(CLE));
@@ -2396,7 +2625,8 @@ async function demarrer() {          // retrouve la carte la plus récente dans 
   afficher();
 }
 majBoutons();
-demarrer();
+majGithub(github.jeton ? 'attente' : '');
+demarrer().then(synchroniser);
 </script>
 <!-- mastercode:modules:start -->
 <script>
