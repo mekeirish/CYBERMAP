@@ -91,6 +91,43 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #ficheGithub label input{margin-top:4px;color:var(--texte)}
 #ficheGithub a{color:var(--neon)}
 #ficheGithub .rangee button{flex:auto}
+#ouvrir3d{position:absolute;left:60px;bottom:10px;height:42px;padding:0 14px;background:#0b111ee6;color:var(--neon);font-weight:700}
+#vue3d{position:fixed;inset:0;z-index:4;display:none;background:#04070e}
+#vue3d.ouvert{display:block}
+#c3d{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#haut3d{position:absolute;left:0;right:0;top:0;display:flex;gap:6px;padding:calc(10px + env(safe-area-inset-top)) 10px 10px;pointer-events:none}
+#haut3d>*,#cote3d>*{pointer-events:auto}
+#vue3d button{background:#0b111ee6}
+#haut3d>button{min-width:40px;height:40px;padding:0 10px}
+#haut3d button:disabled{opacity:.3}
+#mode3d{display:flex;margin-right:auto;border:1px solid var(--ligne);border-radius:9px;overflow:hidden}
+#mode3d button{border:0;border-radius:0;height:38px;padding:0 12px;font:12px system-ui,sans-serif;opacity:.7}
+#mode3d button.on{opacity:1;background:#07303f;box-shadow:none}
+#cote3d{position:absolute;right:10px;top:calc(62px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#cote3d button{width:52px;height:38px;padding:0;font:11px system-ui,sans-serif}
+#info3d{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));padding:0 20px;text-align:center;font:12px/1.5 system-ui,sans-serif;color:#9fd8e6;pointer-events:none;transition:opacity .5s}
+#manche{position:absolute;left:22px;bottom:calc(26px + env(safe-area-inset-bottom));width:112px;height:112px;border-radius:50%;border:1px solid #00e5ff66;background:#0b111e99;touch-action:none}
+#manche i{position:absolute;left:32px;top:32px;width:46px;height:46px;border-radius:50%;background:#00e5ff55;border:1px solid var(--neon)}
+#altitude{position:absolute;right:16px;bottom:calc(30px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+#altitude button{width:52px;height:46px;touch-action:none}
+#vue3d.marche #info3d{bottom:calc(158px + env(safe-area-inset-bottom))}
+#vue3d:not(.marche) #manche,#vue3d:not(.marche) #altitude{display:none}
+#fiche3d{position:absolute;left:0;right:0;bottom:0;display:none;flex-direction:column;gap:10px;max-height:62%;overflow-y:auto;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#0b111ef5;border-top:1px solid var(--neon);border-radius:14px 14px 0 0}
+#fiche3d.ouvert{display:flex}
+#fiche3d.ouvert~#manche,#fiche3d.ouvert~#altitude,#fiche3d.ouvert~#info3d{display:none}
+.rang3d{display:flex;align-items:center;gap:6px}
+.rang3d>span{flex:none;width:58px;font:12px system-ui,sans-serif;color:#8fa6c4}
+.rang3d button{min-width:42px;height:38px;padding:0 9px}
+.rang3d output{flex:1;text-align:center;font-weight:700;color:var(--neon);white-space:nowrap}
+#titre3d{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#titre3d small{display:block;margin-top:2px;font:11px system-ui,sans-serif;color:#8fa6c4}
+#etages3d{flex:1;display:flex;gap:5px;overflow-x:auto}
+#etages3d button{flex:none}
+#fiche3d .fort{background:var(--neon)}
+#lieu3d{display:flex;flex-direction:column;gap:8px}
+#lieu3d[hidden]{display:none}
+#lieu3d input,#lieu3d select{flex:1;width:100%;min-width:0;padding:11px;background:var(--fond);color:inherit;border:1px solid var(--ligne);border-radius:8px;font:16px system-ui,sans-serif}
+#lieu3d .rang3d button{flex:auto}
 #apercu img{max-width:100%;max-height:70%}
 #apercu p{margin:12px;text-align:center}
 </style>
@@ -160,6 +197,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <button id="recentrer" aria-label="Voir toute la carte">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="2.2"/></svg>
   </button>
+  <button id="ouvrir3d">3D</button>
 </div>
 
 <nav>
@@ -236,6 +274,37 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
     </div>
   </div>
 </div>
+<div id="vue3d">
+  <canvas id="c3d"></canvas>
+  <div id="haut3d">
+    <button id="fermer3d" aria-label="Fermer la 3D">✕</button>
+    <div id="mode3d"><button data-m="survol" class="on">Survol</button><button data-m="marche">Marche</button></div>
+    <button id="annuler3d" aria-label="Annuler">↶</button>
+    <button id="retablir3d" aria-label="Rétablir">↷</button>
+    <button id="photo3d">Photo</button>
+  </div>
+  <div id="cote3d">
+    <button id="tout3d">Tout</button>
+    <button id="dessus3d">Dessus</button>
+    <button id="noms3d" class="on">Noms</button>
+  </div>
+  <div id="fiche3d">
+    <div class="rang3d"><b id="titre3d"></b><button id="fermerFiche3d" aria-label="Fermer la fiche">✕</button></div>
+    <div class="rang3d"><span>Hauteur</span><button id="moins3d">−</button><output id="hauteur3d"></output><button id="plus3d">+</button><button data-h="2">×2</button><button data-h="3">×3</button></div>
+    <div class="rang3d" id="portee3d"><span>Pour</span><button data-p="tout">Tout le bâtiment</button><button data-p="bloc">Ce bloc</button></div>
+    <div class="rang3d"><span>Étage</span><div id="etages3d"></div></div>
+    <button id="nouveau3d" class="fort"></button>
+    <div id="lieu3d" hidden>
+      <input id="nomLieu" maxlength="32" placeholder="Nom : Cyber café" autocomplete="off">
+      <div class="rang3d"><select id="typeLieu"></select><input id="anneeLieu" maxlength="24" placeholder="Année" autocomplete="off"></div>
+      <input id="noteLieu" maxlength="140" placeholder="Petit souvenir (facultatif)" autocomplete="off">
+      <div class="rang3d"><button id="etendre3d">+ Carreaux</button><button id="effacerLieu">Supprimer</button><button id="garderLieu" class="fort">Enregistrer</button></div>
+    </div>
+  </div>
+  <div id="manche"><i></i></div>
+  <div id="altitude"><button data-v="1" aria-label="Monter">▲</button><button data-v="-1" aria-label="Descendre">▼</button></div>
+  <p id="info3d"></p>
+</div>
 
 <script>
 /* ---------- Catégories (ajouter une ligne = une nouvelle couleur) ---------- */
@@ -285,9 +354,26 @@ const nouvelId = () => Date.now().toString(36) + Math.random().toString(36).slic
 let carte = { id: nouvelId(), nom: 'Ma carte' };   // la carte ouverte
 let refaire = [];                    // états annulés, pour « Rétablir »
 let enAttente = null;                // dernière version pas encore rangée dans IndexedDB
+let etages = new Map();              // "x,y" -> nombre d'étages (1 si absent)
+let lieux = [];                      // vus seulement en 3D : {nom, type, niveau, cases:[...], annee, note}
+const estBati = type => !!type && !['r', 't', 'v', 'stade'].includes(type);
+const etagesDe = cle => etages.get(cle) || 1;
+function nettoyerEtages() {          // suit le dessin : carreaux effacés, repeints ou ajoutés
+  for (const cle of etages.keys()) if (!estBati(cases.get(cle))) etages.delete(cle);
+  const vus = new Set();
+  for (const [cle, n] of [...etages]) {
+    if (vus.has(cle)) continue;
+    for (const k of ensemble(cle)) { // un carreau ajouté prend la hauteur de son bloc
+      vus.add(k);
+      if (!etages.has(k)) etages.set(k, n);
+    }
+  }
+  lieux = lieux.map(l => ({ ...l, cases: l.cases.filter(k => estBati(cases.get(k)) && etagesDe(k) > l.niveau) }))
+    .filter(l => l.cases.length);
+}
 let focusExport = true;              // mise en avant des légendes dans le PNG
 
-const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: [...murs] });
+const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: [...murs], e: [...etages], l: lieux });
 const instantane = () => JSON.stringify(contenu());
 const projet = () => ({ ...contenu(), n: numero, vue, id: carte.id, nom: carte.nom, titre: titreCarte });
 const xy = cle => cle.split(',').map(Number);
@@ -299,6 +385,8 @@ function charger(p) {
   cases = new Map(p.c.filter(([, type]) => CATEGORIES[type]));
   murs = new Set(p.m || []);
   cadre = p.f || null;
+  etages = new Map(p.e || []);
+  lieux = p.l || [];
   zones = (p.z || [])                // retire les légendes fantômes
     .map(z => ({ ...z, cases: cellules(z) }))
     .filter(z => z.cases.length);
@@ -309,6 +397,7 @@ function charger(p) {
   refaire = [];
   selection.clear();
   if (p.vue) vue = p.vue; else centrer();
+  actualiser3D(true);
 }
 let minuterie = 0;
 function sauver() {                  // tout de suite en local, puis dans IndexedDB
@@ -348,6 +437,7 @@ async function ranger() {            // écrit la dernière version ; sans effet
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) ranger(); });
 function memoriser(avant) {
+  nettoyerEtages();
   if (avant === instantane()) return;
   historique.push(avant);
   if (historique.length > 100) historique.shift();
@@ -780,6 +870,21 @@ function peindreBatiments(g, t, liste) {
 }
 function peindreMurs(g, ox, oy, t) {
   if (!murs.size) return;
+  const p = new Path2D();
+  for (const { points } of tronconsMurs())
+    points.forEach(([x, y], i) => i ? p.lineTo(ox + x * t, oy + y * t) : p.moveTo(ox + x * t, oy + y * t));
+  g.save();
+  g.lineCap = 'round';
+  g.strokeStyle = '#02040a';
+  g.lineWidth = Math.max(2.5, t * .14);
+  g.stroke(p);
+  g.strokeStyle = '#d9a866';
+  g.lineWidth = Math.max(1.2, t * .06);
+  g.stroke(p);
+  g.restore();
+}
+// Les murs en lignes continues, coins arrondis compris (en carreaux) : sert au dessin et à la 3D
+function tronconsMurs() {
   const segments = [...murs].map(cle => {
     const [x, y, sens] = cle.split(',');
     return [[+x, +y], [+x + (sens === 'h' ? 1 : 0), +y + (sens === 'v' ? 1 : 0)]];
@@ -804,32 +909,24 @@ function peindreMurs(g, ox, oy, t) {
     if (!coude(point)) return 0;
     const [u, v] = noeuds.get(point.join()).vers;
     const ample = amples.get(point.join());
-    return ample?.sens === `${u[0] + v[0]},${u[1] + v[1]}` ? ample.rayon * t : rayonCoin(t);
+    return ample?.sens === `${u[0] + v[0]},${u[1] + v[1]}` ? ample.rayon : rayonCoin(1);
   };
-  const X = x => ox + x * t, Y = y => oy + y * t;
-  const p = new Path2D();
+  const troncons = [];
   for (const [a, b] of segments) {
-    const dx = b[0] - a[0], dy = b[1] - a[1];
-    const debut = arrondi(a), fin = arrondi(b);
-    p.moveTo(X(a[0]) + dx * debut, Y(a[1]) + dy * debut);
-    p.lineTo(X(b[0]) - dx * fin, Y(b[1]) - dy * fin);
+    const dx = b[0] - a[0], dy = b[1] - a[1], debut = arrondi(a), fin = arrondi(b);
+    troncons.push({ points: [[a[0] + dx * debut, a[1] + dy * debut], [b[0] - dx * fin, b[1] - dy * fin]], bords: [[a, b]] });
   }
   for (const { ici, vers: [u, v] } of noeuds.values()) {
     const r = arrondi(ici);
     if (!r) continue;
-    const x = X(ici[0]), y = Y(ici[1]);
-    p.moveTo(x + u[0] * r, y + u[1] * r);
-    p.arcTo(x, y, x + v[0] * r, y + v[1] * r, r);
+    const points = [];
+    for (let i = 0; i <= 14; i++) {
+      const s = 1 - Math.sin(i / 14 * Math.PI / 2), c = 1 - Math.cos(i / 14 * Math.PI / 2);
+      points.push([ici[0] + (u[0] * s + v[0] * c) * r, ici[1] + (u[1] * s + v[1] * c) * r]);
+    }
+    troncons.push({ points, bords: [u, v].map(d => [ici, [ici[0] + d[0], ici[1] + d[1]]]) });
   }
-  g.save();
-  g.lineCap = 'round';
-  g.strokeStyle = '#02040a';
-  g.lineWidth = Math.max(2.5, t * .14);
-  g.stroke(p);
-  g.strokeStyle = '#d9a866';
-  g.lineWidth = Math.max(1.2, t * .06);
-  g.stroke(p);
-  g.restore();
+  return troncons;
 }
 function peindreIcones(g, ox, oy, t) {   // filigrane, seulement sur les bâtiments sans nom
   if (!options.ico || t < 16) return;
@@ -2278,8 +2375,9 @@ function voyager(de, vers) {         // Annuler et Rétablir : même trajet, dan
   vers.push(instantane());
   const s = JSON.parse(de.pop());
   cases = new Map(s.c); cadre = s.f; zones = s.z; murs = new Set(s.m);
+  etages = new Map(s.e || []); lieux = s.l || [];
   selection.clear();
-  sauver(); afficher();
+  sauver(); afficher(); actualiser3D(true);
 }
 $('annuler').onclick = () => voyager(historique, refaire);
 $('retablir').onclick = () => voyager(refaire, historique);
@@ -2308,7 +2406,7 @@ $('fichier').onchange = async e => {
     $('infoCartes').textContent = 'Aucune carte dans cette image. Il faut le PNG d’origine : WhatsApp et Facebook la retirent en compressant.';
     return;
   }
-  await ouvrirCarte({ c: p.c, f: p.f, z: p.z, m: p.m, titre: p.titre, nom: p.nom || 'Carte importée' });
+  await ouvrirCarte({ c: p.c, f: p.f, z: p.z, m: p.m, e: p.e, l: p.l, titre: p.titre, nom: p.nom || 'Carte importée' });
 };
 $('apercu').querySelector('button').onclick = () => $('apercu').classList.remove('ouvert');
 async function remplirCartes() {
@@ -2378,6 +2476,976 @@ $('nouvelle').onclick = async () => {
   await remplirCartes();
   $('listeCartes').querySelector('.active button').click();   // on la nomme tout de suite
 };
+/* ---------- Vue 3D : formes ---------- */
+const NIVEAU = .8;                   // hauteur d'un étage, en carreaux
+
+// Carreaux de même catégorie qui se touchent ; « meme » ajoute une condition
+function groupe3d(depart, passeMurs, meme = () => true) {
+  const type = cases.get(depart), vus = new Set([depart]);
+  for (const cle of vus)
+    for (const [voisin, cloison] of passages(...xy(cle)))
+      if (cases.get(voisin) === type && (passeMurs || !murs.has(cloison)) && meme(voisin)) vus.add(voisin);
+  return [...vus];
+}
+function structures3d() {            // un volume par bloc de même hauteur
+  const vus = new Set(), liste = [];
+  for (const [cle, type] of cases) {
+    if (vus.has(cle) || (!estBati(type) && type !== 'stade')) continue;
+    const n = etagesDe(cle);
+    const cles = groupe3d(cle, false, k => etagesDe(k) === n);
+    cles.forEach(k => vus.add(k));
+    liste.push({ type, n, cles });
+  }
+  return liste;
+}
+// Tour d'un volume : petits segments { a, b, u1, u2, cle, nx, ny }, avec les mêmes arrondis que le plan
+function contours3d(cles, type) {
+  const dans = new Set(cles), departs = new Map(), boucles = [];
+  for (const cle of cles) {
+    const [x, y] = xy(cle);
+    for (const [nx, ny, ax, ay, bx, by] of [[0, -1, 0, 0, 1, 0], [1, 0, 1, 0, 1, 1], [0, 1, 1, 1, 0, 1], [-1, 0, 0, 1, 0, 0]]) {
+      if (dans.has(`${x + nx},${y + ny}`)) continue;
+      const cote = { cle, x, y, nx, ny, a: [x + ax, y + ay], b: [x + bx, y + by] };
+      const k = cote.a.join();
+      departs.has(k) ? departs.get(k).push(cote) : departs.set(k, [cote]);
+    }
+  }
+  for (const premier of [...departs.values()].flat()) {
+    if (premier.vu) continue;
+    const boucle = [];
+    let cote = premier;
+    while (cote && !cote.vu) {
+      cote.vu = true;
+      boucle.push(cote);
+      const suites = departs.get(cote.b.join()).filter(s => !s.vu);
+      cote = suites.find(s => s.cle === cote.cle) || suites[0];
+    }
+    const rayon = boucle.map((c, i) => {             // arrondi à la fin de chaque côté
+      const suite = boucle[(i + 1) % boucle.length];
+      if (suite.cle !== c.cle) return 0;
+      return rayonAngle(c.x, c.y, type, c.b[0] > c.x ? 1 : -1, c.b[1] > c.y ? 1 : -1, 1);
+    });
+    const segments = [];
+    const ajouter = (c, a, b, u1, u2, nx = c.nx, ny = c.ny) => segments.push({ a, b, u1, u2, cle: c.cle, nx, ny });
+    boucle.forEach((c, i) => {
+      const suite = boucle[(i + 1) % boucle.length];
+      const dx = c.b[0] - c.a[0], dy = c.b[1] - c.a[1];
+      const r0 = rayon[(i || boucle.length) - 1], r = rayon[i];
+      const fin = [c.b[0] - dx * r, c.b[1] - dy * r];
+      if (r0 + r < .999) ajouter(c, [c.a[0] + dx * r0, c.a[1] + dy * r0], fin, r0, 1 - r);
+      if (!r) return;
+      const n = r > .4 ? 12 : 5;
+      const ex = suite.b[0] - suite.a[0], ey = suite.b[1] - suite.a[1];
+      let avant = fin;
+      for (let k = 1; k <= n; k++) {
+        const f = k / n * Math.PI / 2, m = (k - .5) / n * Math.PI / 2;
+        const ici = [fin[0] + (dx * Math.sin(f) + ex * (1 - Math.cos(f))) * r, fin[1] + (dy * Math.sin(f) + ey * (1 - Math.cos(f))) * r];
+        const u = q => q <= .5 ? 1 - r + 2 * r * q : (2 * q - 1) * r;         // la texture tourne avec le mur
+        const [u1, u2] = k <= n / 2 ? [u((k - 1) / n), u(k / n)] : [Math.max(0, (2 * (k - 1) / n - 1) * r), u(k / n)];
+        ajouter(c, avant, ici, u1, u2, c.nx * Math.cos(m) + suite.nx * Math.sin(m), c.ny * Math.cos(m) + suite.ny * Math.sin(m));
+        avant = ici;
+      }
+    });
+    boucles.push(segments);
+  }
+  return boucles;
+}
+// Accumule des triangles, puis en fait une géométrie
+class Tas3d {
+  p = []; n = []; u = [];
+  quad(a, b, c, d, n, uv = [0, 0, 1, 0, 1, 1, 0, 1]) {
+    const s = [a, b, c, d];
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      this.p.push(...s[i]); this.n.push(...n); this.u.push(uv[2 * i], uv[2 * i + 1]);
+    }
+  }
+  facade(s, y1, y2, ecart = 0, v1 = 0, v2 = 1, du = 0) {   // un pan de mur vertical, vu de dehors
+    const ex = s.nx * ecart, ez = s.ny * ecart;
+    const [ax, az] = s.a, [bx, bz] = s.b;
+    this.quad([bx + ex, y1, bz + ez], [ax + ex, y1, az + ez], [ax + ex, y2, az + ez], [bx + ex, y2, bz + ez],
+      [s.nx, 0, s.ny], [s.u2 + du, v1, s.u1 + du, v1, s.u1 + du, v2, s.u2 + du, v2]);
+  }
+  ruban(points, ferme, large, y1, y2) {                    // muret ou liseré le long d'une ligne
+    const n = points.length, d = large / 2;
+    const cotes = points.map((q, i) => {
+      const avant = points[ferme ? (i + n - 1) % n : Math.max(0, i - 1)], apres = points[ferme ? (i + 1) % n : Math.min(n - 1, i + 1)];
+      const dir = (p, r) => { const x = r[0] - p[0], y = r[1] - p[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+      const u = i || ferme ? dir(avant, q) : dir(q, apres), v = i < n - 1 || ferme ? dir(q, apres) : u;
+      const mx = u[1] + v[1], my = -u[0] - v[0], l = Math.max(.7, Math.hypot(mx, my) ** 2 / 2);
+      return [[q[0] + mx * d / l, q[1] + my * d / l], [q[0] - mx * d / l, q[1] - my * d / l]];
+    });
+    for (let i = 0; i < (ferme ? n : n - 1); i++) {
+      const [a, b] = cotes[i], [c, e] = cotes[(i + 1) % n];
+      const lx = c[0] - a[0], ly = c[1] - a[1], l = Math.hypot(lx, ly) || 1, nx = ly / l, ny = -lx / l;
+      const h = ([x, y], z) => [x, z, y];
+      this.quad(h(c, y1), h(a, y1), h(a, y2), h(c, y2), [nx, 0, ny]);
+      this.quad(h(b, y1), h(e, y1), h(e, y2), h(b, y2), [-nx, 0, -ny]);
+      this.quad(h(b, y2), h(e, y2), h(c, y2), h(a, y2), [0, 1, 0]);
+    }
+    if (ferme) return;
+    for (const [[a, b], [c]] of [[cotes[0], cotes[1]], [[...cotes[n - 1]].reverse(), [cotes[n - 2][1]]]])
+      this.quad([a[0], y1, a[1]], [b[0], y1, b[1]], [b[0], y2, b[1]], [a[0], y2, a[1]], [a[0] - c[0], 0, a[1] - c[1]]);
+  }
+  toit(T, boucles, y) {
+    const aire = q => q.reduce((s, [x, z], i) => { const [a, b] = q[(i + 1) % q.length]; return s + x * b - a * z; }, 0);
+    const lignes = boucles.map(q => q.map(s => s.a));
+    const V = q => q.map(([x, z]) => new T.Vector2(x, z));
+    const contour = V(lignes.find(q => aire(q) > 0)), trous = lignes.filter(q => aire(q) < 0).map(V);
+    const points = [contour, ...trous].flat();
+    for (const face of T.ShapeUtils.triangulateShape(contour, trous)) {
+      let [a, b, c] = face.map(i => points[i]);
+      if ((b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y) < 0) [b, c] = [c, b];
+      for (const q of [a, b, c]) { this.p.push(q.x, y, q.y); this.n.push(0, 1, 0); this.u.push(q.x, q.y); }
+    }
+  }
+  geometrie(T) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(this.u, 2));
+    return g;
+  }
+}
+/* ---------- Vue 3D : décor ---------- */
+let moteur3d = null, monde = null;
+async function chargerMoteur() {     // three.js : téléchargé une fois, puis disponible hors ligne
+  if (moteur3d) return moteur3d;
+  const url = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+  let reponse;
+  try {
+    const cache = await caches.open('moteur-3d');
+    reponse = await cache.match(url);
+    if (!reponse) {
+      await cache.add(url);
+      reponse = await cache.match(url);
+    }
+  } catch (e) { reponse = await fetch(url); }
+  const lien = URL.createObjectURL(new Blob([await reponse.text()], { type: 'text/javascript' }));
+  try { moteur3d = await import(lien); } finally { URL.revokeObjectURL(lien); }
+  return moteur3d;
+}
+function image3d(T, l, h, dessiner) { // texture dessinée au canvas
+  const c = document.createElement('canvas');
+  c.width = l; c.height = h;
+  dessiner(c.getContext('2d'), l, h);
+  const texture = new T.CanvasTexture(c);
+  texture.colorSpace = T.SRGBColorSpace;
+  return texture;
+}
+function creerMonde(T) {
+  const rendu = new T.WebGLRenderer({ canvas: $('c3d'), antialias: true, powerPreference: 'high-performance' });
+  rendu.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  rendu.shadowMap.enabled = true;
+  rendu.shadowMap.type = T.PCFSoftShadowMap;
+  rendu.shadowMap.autoUpdate = false;
+  const scene = new T.Scene();
+  scene.background = image3d(T, 4, 512, (g, l, h) => {
+    const ciel = g.createLinearGradient(0, 0, 0, h);
+    [[0, '#02040a'], [.45, '#071226'], [.62, '#0c2740'], [1, '#050a14']].forEach(([p, c]) => ciel.addColorStop(p, c));
+    g.fillStyle = ciel; g.fillRect(0, 0, l, h);
+  });
+  scene.fog = new T.Fog('#081424', 60, 200);
+  scene.add(new T.HemisphereLight('#c4dcff', '#26344f', 2.1));
+  const lune = new T.DirectionalLight('#eaf2ff', 2.6);
+  lune.castShadow = true;
+  lune.shadow.mapSize.set(2048, 2048);
+  lune.shadow.normalBias = .04;
+  scene.add(lune, lune.target);
+  const terre = new T.Mesh(new T.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: '#0a1322' }));
+  terre.position.y = -.04;
+  terre.receiveShadow = true;
+  const grille = new T.GridHelper(400, 80, '#0f4a5c', '#0c2a3c');
+  grille.position.y = -.025;
+  scene.add(terre, grille);
+
+  const paroi = (allume) => {        // 4 carreaux × 4 étages de fenêtres, communs à tous les bâtiments
+    const texture = image3d(T, 1024, 1024, g => {
+      g.fillStyle = allume ? '#000' : '#d6dcea';
+      g.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+        const x = i * 256, y = j * 256;
+        if (!allume) {
+          g.fillStyle = '#aeb8cc'; g.fillRect(x, y + 238, 256, 18);              // dalle
+          g.fillStyle = '#eef2fb'; g.fillRect(x, y + 232, 256, 6);
+        }
+        for (const f of [38, 150]) {
+          const h = hasard(i * 2 + (f > 100), j, 31);
+          if (!allume) { g.fillStyle = '#f4f7ff'; g.fillRect(x + f - 7, y + 53, 82, 132); }
+          g.fillStyle = allume ? (h > .72 ? '#ffd08a' : h > .6 ? '#5fd8ff' : '#071018') : '#1b2740';
+          g.fillRect(x + f, y + 60, 68, 118);
+          g.fillStyle = allume ? '#000' : '#f4f7ff';
+          g.fillRect(x + f + 31, y + 60, 6, 118);
+        }
+      }
+    });
+    texture.wrapS = texture.wrapT = T.RepeatWrapping;
+    texture.repeat.set(.25, .25);
+    texture.anisotropy = Math.min(8, rendu.capabilities.getMaxAnisotropy());
+    return texture;
+  };
+  const groupes = {};
+  for (const nom of ['sol', 'bati', 'noms', 'choix']) scene.add(groupes[nom] = new T.Group());
+  monde = {
+    T, rendu, scene, lune, ...groupes, camera: new T.PerspectiveCamera(50, 1, .1, 900), rayon: new T.Raycaster(),
+    murs: paroi(false), lumieres: paroi(true), matieres: {}, volumes: [], etiquettes: [],
+    mode: 'survol', avecNoms: true, choix: null,
+    survol: { x: 0, z: 0, d: 20, az: .6, inc: .8 }, but: { x: 0, z: 0, d: 20, az: .6, inc: .8 },
+    oeil: { x: 0, y: .5, z: 0, cap: 0, tangage: 0 }, vol: null, anime: 0, dernier: 0, taille: 10, centre: [0, 0]
+  };
+  $('c3d').addEventListener('webglcontextrestored', () => actualiser3D(true));
+}
+function matiere3d(type, sorte) {    // une matière par catégorie, partagée
+  const cle = `${type} ${sorte} ${options.tex}`;
+  if (monde.matieres[cle]) return monde.matieres[cle];
+  const { T } = monde, teinte = new T.Color(CATEGORIES[type][1]);
+  const sombre = part => teinte.clone().lerp(new T.Color('#101a2e'), part);
+  let m;
+  if (sorte === 'facade') m = new T.MeshLambertMaterial({
+    color: sombre(.42), map: options.tex ? monde.murs : null,
+    emissive: options.tex ? '#ffffff' : sombre(.8), emissiveMap: options.tex ? monde.lumieres : null, emissiveIntensity: .85
+  });
+  if (sorte === 'toit') m = new T.MeshLambertMaterial({ color: sombre(.62) });
+  if (sorte === 'neon') m = new T.MeshBasicMaterial({ color: teinte, toneMapped: false });
+  if (sorte === 'icone') m = new T.MeshBasicMaterial({
+    transparent: true, depthWrite: false, map: image3d(T, 128, 128, g => {
+      peindreGlyphe(g, 64, 64, 104, type, CATEGORIES[type][1]);
+    })
+  });
+  if (sorte === 'vitrine') m = new T.MeshBasicMaterial({
+    map: image3d(T, 256, 205, (g, l, h) => {       // devanture éclairée d'un lieu enregistré
+      const c = CATEGORIES[type][1];
+      g.fillStyle = '#0a1220'; g.fillRect(0, 0, l, h);
+      g.fillStyle = c; g.fillRect(0, 0, l, 46);
+      g.fillStyle = '#ffffff55'; g.fillRect(0, 40, l, 6);
+      const verre = g.createLinearGradient(0, 56, 0, h);
+      verre.addColorStop(0, '#fff3d6'); verre.addColorStop(1, c);
+      g.fillStyle = verre;
+      g.fillRect(12, 58, 142, h - 84); g.fillRect(168, 58, 76, h - 66);
+      g.fillStyle = '#0a1220'; g.fillRect(80, 58, 6, h - 84); g.fillRect(228, 118, 6, 26);
+    })
+  });
+  return monde.matieres[cle] = m;
+}
+function vider3d(groupe) {           // libère la mémoire de la carte graphique
+  groupe.traverse(o => {
+    if (o.geometry && !o.isSprite) o.geometry.dispose();
+    if (o.userData.jetable) { o.material.map?.dispose(); o.material.dispose(); }
+  });
+  groupe.clear();
+}
+function limites3d() {
+  const pts = [...cases.keys(), ...murs].map(xy);
+  if (!pts.length) return { x1: -5, y1: -5, x2: 5, y2: 5 };
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  for (const [x, y] of pts) {
+    x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x + 1); y2 = Math.max(y2, y + 1);
+  }
+  return { x1: x1 - 1, y1: y1 - 1, x2: x2 + 1, y2: y2 + 1 };
+}
+function construireSol() {           // le plan lui-même sert de sol : routes, ronds-points, trottoirs, verdure
+  const { T, sol, rendu } = monde;
+  vider3d(sol);
+  grandsCoins = preparerCoins();
+  const b = limites3d(), L = b.x2 - b.x1, H = b.y2 - b.y1;
+  Object.assign(monde, { taille: Math.max(L, H, 6), centre: [(b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2], bornes: b });
+  const max = Math.min(4096, rendu.capabilities.maxTextureSize);
+  const t = Math.min(96, max / L, max / H);
+  const relief = options.relief, neon = options.neon;
+  const texture = image3d(T, Math.ceil(L * t), Math.ceil(H * t), g => {
+    const ox = -b.x1 * t, oy = -b.y1 * t, liste = [];
+    for (const [cle, type] of cases) {
+      const [x, y] = xy(cle);
+      liste.push({ x, y, x1: ox + x * t, y1: oy + y * t, type });
+    }
+    options.relief = options.neon = false;
+    try {
+      nez = preparerNez(ox, oy, t);
+      peindreDessous(g, t, liste);
+      peindreRondsPoints(g, ox, oy, t);
+      peindreSol(g, t, liste);
+      peindreBatiments(g, t, liste.filter(e => e.type === 'stade'));
+      peindreStades(g, ox, oy, t);
+    } finally { Object.assign(options, { relief, neon }); }
+  });
+  texture.anisotropy = rendu.capabilities.getMaxAnisotropy();
+  const plan = new T.Mesh(new T.PlaneGeometry(L, H).rotateX(-Math.PI / 2),
+    new T.MeshLambertMaterial({ map: texture, transparent: true, color: '#ffffff' }));
+  plan.userData.jetable = true;
+  plan.position.set(b.x1 + L / 2, 0, b.y1 + H / 2);
+  plan.receiveShadow = true;
+  sol.add(plan);
+
+  const muret = new Tas3d();         // murs extérieurs ; ceux des bâtiments sont déjà des façades
+  const bati = ([a, c]) => {
+    const x = Math.min(a[0], c[0]), y = Math.min(a[1], c[1]);
+    const cotes = a[1] === c[1] ? [`${x},${y}`, `${x},${y - 1}`] : [`${x},${y}`, `${x - 1},${y}`];
+    return cotes.some(k => estBati(cases.get(k)));
+  };
+  for (const { points, bords } of tronconsMurs())
+    if (!bords.every(bati)) muret.ruban(points, false, .13, 0, .42);
+  if (muret.p.length) sol.add(volume3d(muret, new T.MeshLambertMaterial({ color: '#d9a866' })));
+
+  const arbres = [];                 // mêmes endroits que sur le plan
+  for (const [cle, type] of cases) {
+    const [x, y] = xy(cle);
+    if (type !== 'v' || hasard(x, y, 3) <= .55) continue;
+    if ([[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([a, c]) => grandsCoins.has(`${x},${y},${a},${c}`))) continue;
+    arbres.push([x + .3 + hasard(x, y, 5) * .4, y + .3 + hasard(y, x, 7) * .4, .8 + hasard(x, y, 11) * .5]);
+  }
+  const ilots = rondsPoints().map(({ x, y }) => [x + 1.5, y + 1.5, 1]);
+  const semer = (liste, forme, couleur, h, brillant) => {
+    if (!liste.length) return;
+    const m = new T.InstancedMesh(forme, brillant ? new T.MeshBasicMaterial({ color: couleur }) : new T.MeshLambertMaterial({ color: couleur, flatShading: true }), liste.length);
+    liste.forEach(([x, z, e], i) => m.setMatrixAt(i, new T.Matrix4().makeScale(e, e, e).setPosition(x, h * e, z)));
+    m.castShadow = m.receiveShadow = !brillant;
+    m.userData.jetable = true;
+    sol.add(m);
+  };
+  semer(arbres, new T.CylinderGeometry(.035, .05, .4, 6), '#6b4a2f', .2);
+  semer(arbres, new T.IcosahedronGeometry(.27, 1), '#2f9d5c', .58);
+  semer(arbres, new T.IcosahedronGeometry(.18, 1), '#45b873', .84);
+  semer(ilots, new T.CylinderGeometry(.68, .7, .1, 40), '#7d8ba5', .05);
+  semer(ilots, new T.CylinderGeometry(.56, .56, .06, 40), '#1f6b43', .1);
+  semer(ilots, new T.CylinderGeometry(.05, .07, .9, 12), '#8fa3c4', .5);
+  semer(ilots, new T.SphereGeometry(.13, 16, 12), NEON, 1, true);
+}
+function volume3d(tas, matieres, ombre = true) {
+  const m = new monde.T.Mesh(tas.geometrie(monde.T), matieres);
+  m.castShadow = m.receiveShadow = ombre;
+  if (!Array.isArray(matieres) && !Object.values(monde.matieres).includes(matieres)) m.userData.jetable = true;
+  return m;
+}
+function construireBati() {          // volumes, liserés lumineux, devantures
+  const { T, bati, lune, taille, centre } = monde;
+  vider3d(bati);
+  grandsCoins = preparerCoins();
+  monde.volumes = [];
+  monde.facades = new Map();         // carreau -> pans de façade, pour les devantures et les noms
+  const liseres = {}, icones = {};
+  let sommet = 1;
+  for (const { type, n, cles } of structures3d()) {
+    const boucles = contours3d(cles, type);
+    const lisere = liseres[type] ||= new Tas3d();
+    if (type === 'stade') {          // tribune basse autour de la pelouse
+      const tribune = new Tas3d();
+      for (const q of boucles) {
+        tribune.ruban(q.map(s => s.a), true, .2, 0, .3);
+        lisere.ruban(q.map(s => s.a), true, .05, .3, .34);
+      }
+      bati.add(volume3d(tribune, matiere3d(type, 'toit')));
+      continue;
+    }
+    const h = n * NIVEAU;
+    sommet = Math.max(sommet, h);
+    const facade = new Tas3d(), toit = new Tas3d();
+    const du = Math.floor(hasard(...xy(cles[0]), 21) * 4);
+    for (const s of boucles.flat()) {
+      facade.facade(s, 0, h, 0, du, du + n, du + (xy(s.cle)[0] + xy(s.cle)[1]) % 4);
+      monde.facades.has(s.cle) ? monde.facades.get(s.cle).push(s) : monde.facades.set(s.cle, [s]);
+    }
+    toit.toit(T, boucles, h);
+    for (const q of boucles) lisere.ruban(q.map(s => s.a), true, .06, h - .02, h + .05);
+    const mur = volume3d(facade, matiere3d(type, 'facade')), dessus = volume3d(toit, matiere3d(type, 'toit'));
+    mur.userData.bloc = dessus.userData.bloc = { type, n, cles: new Set(cles) };
+    monde.volumes.push(mur, dessus);
+    bati.add(mur, dessus);
+    if (options.ico && ICONES[type]) {
+      const [x, z] = centre3d(cles);
+      const e = Math.min(.42, .3 + cles.length * .02), dessin = icones[type] ||= new Tas3d();
+      dessin.quad([x - e, h + .015, z + e], [x + e, h + .015, z + e], [x + e, h + .015, z - e], [x - e, h + .015, z - e], [0, 1, 0]);
+    }
+  }
+  for (const [type, tas] of Object.entries(liseres)) bati.add(volume3d(tas, matiere3d(type, 'neon'), false));
+  for (const [type, tas] of Object.entries(icones)) bati.add(volume3d(tas, matiere3d(type, 'icone'), false));
+  for (const lieu of lieux) {
+    const vitrine = new Tas3d();
+    for (const s of lieu.cases.flatMap(k => monde.facades.get(k) || []))
+      vitrine.facade(s, lieu.niveau * NIVEAU + .02, (lieu.niveau + 1) * NIVEAU - .06, .02);
+    if (!vitrine.p.length) continue;
+    const m = volume3d(vitrine, matiere3d(lieu.type, 'vitrine'), false);
+    bati.add(m);
+  }
+  const r = taille * .75 + sommet;   // l'ombre couvre toute la carte
+  lune.target.position.set(centre[0], 0, centre[1]);
+  lune.position.set(centre[0] - r * .55, r * 1.1 + sommet, centre[1] + r * .75);
+  Object.assign(lune.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .1, far: r * 4 });
+  lune.shadow.camera.updateProjectionMatrix();
+  monde.rendu.shadowMap.needsUpdate = true;
+  monde.sommet = sommet;
+}
+function centre3d(cles) {            // centre du carreau le plus au milieu
+  const pts = cles.map(xy);
+  const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length, my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  const c = pts.reduce((a, b) => Math.hypot(b[0] - mx, b[1] - my) < Math.hypot(a[0] - mx, a[1] - my) ? b : a);
+  return [c[0] + .5, c[1] + .5];
+}
+const nomEtage = n => n ? `${n}${n === 1 ? 'er' : 'e'} étage` : 'Rez-de-chaussée';
+function construireNoms() {          // légendes du plan et lieux enregistrés
+  const { T, noms } = monde;
+  vider3d(noms);
+  monde.etiquettes = [];
+  if (!monde.avecNoms) return;
+  const etiquette = (titre, sous, type, ancres, donnees) => {
+    const couleur = CATEGORIES[type][1], glyphe = ICONES[type] ? 44 : 0;
+    const mesure = document.createElement('canvas').getContext('2d');
+    mesure.font = '700 30px system-ui, sans-serif';
+    let l = mesure.measureText(titre).width;
+    mesure.font = '22px system-ui, sans-serif';
+    l = Math.ceil(Math.max(l, mesure.measureText(sous).width)) + glyphe + 40;
+    const h = sous ? 84 : 56;
+    const m = new T.SpriteMaterial({ sizeAttenuation: false, depthTest: false, depthWrite: false, fog: false, toneMapped: false,
+      map: image3d(T, l, h + 12, g => {
+        g.fillStyle = '#060b16e8'; g.strokeStyle = couleur; g.lineWidth = 2.5;
+        g.beginPath(); g.roundRect(2, 2, l - 4, h - 4, 10); g.fill(); g.stroke();
+        g.fillStyle = couleur;
+        g.beginPath(); g.moveTo(l / 2 - 9, h - 2); g.lineTo(l / 2 + 9, h - 2); g.lineTo(l / 2, h + 11); g.fill();
+        if (glyphe) peindreGlyphe(g, 34, h / 2, 36, type, couleur);
+        g.textBaseline = 'middle';
+        g.fillStyle = '#f4faff'; g.font = '700 30px system-ui, sans-serif';
+        g.fillText(titre, glyphe + 20, sous ? 28 : h / 2 + 1);
+        g.fillStyle = couleur; g.font = '22px system-ui, sans-serif';
+        if (sous) g.fillText(sous, glyphe + 20, 59);
+      }) });
+    const s = new T.Sprite(m);
+    s.center.set(.5, 0);
+    s.renderOrder = 10;
+    s.userData = { jetable: true, l, h: h + 12, ancres, ...donnees };
+    s.position.copy(ancres[0].p);
+    noms.add(s);
+    monde.etiquettes.push(s);
+  };
+  if (options.leg)
+    for (const zone of zonesVivantes().filter(z => z.on)) {
+      const grand = elementsZone(zone).reduce((a, b) => b.pts.length > a.pts.length ? b : a);
+      const cles = grand.pts.map(p => p.join());
+      const haut = estBati(grand.type) ? Math.max(...cles.map(etagesDe)) * NIVEAU : .3;
+      const [x, z] = centre3d(cles);
+      etiquette(zone.nom, options.souvenirs ? zone.annee || '' : '', grand.type, [{ p: new T.Vector3(x, haut + .25, z) }], { zone });
+    }
+  for (const lieu of lieux) {
+    const y = (lieu.niveau + .72) * NIVEAU, ancres = [];
+    for (const s of lieu.cases.flatMap(k => monde.facades.get(k) || []))
+      ancres.push({ p: new T.Vector3((s.a[0] + s.b[0]) / 2 + s.nx * .12, y, (s.a[1] + s.b[1]) / 2 + s.ny * .12), nx: s.nx, nz: s.ny,
+        poids: Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) });
+    ancres.sort((a, b) => b.poids - a.poids);
+    if (!ancres.length) {            // local sans façade : son nom flotte au-dessus du toit
+      const [x, z] = centre3d(lieu.cases);
+      ancres.push({ p: new T.Vector3(x, etagesDe(lieu.cases[0]) * NIVEAU + .15, z) });
+    }
+    const sous = [nomEtage(lieu.niveau), options.souvenirs && lieu.annee].filter(Boolean).join(' · ');
+    etiquette(lieu.nom, sous, lieu.type, ancres.slice(0, 12), { lieu });
+  }
+}
+function placerNoms() {              // taille constante à l'écran, et cachés derrière les bâtiments
+  const { T, camera, rayon, volumes, etiquettes, rendu } = monde;
+  const haut = rendu.getSize(new T.Vector2()).y;
+  const px = 2 * Math.tan(camera.fov * Math.PI / 360) / haut;
+  const vers = new T.Vector3(), larg = rendu.getSize(new T.Vector2()).x, prises = [];
+  const loin = s => s.userData.ancres[0].p.distanceToSquared(camera.position);
+  for (const s of [...etiquettes].sort((a, b) => loin(a) - loin(b))) {   // la plus proche d'abord
+    const { l, h, ancres } = s.userData;
+    s.scale.set(l * px * .44, h * px * .44, 1);
+    const libre = ancres.find(({ p, nx, nz }) => {
+      vers.subVectors(p, camera.position);
+      const d = vers.length();
+      if (nx !== undefined && vers.x * nx + vers.z * nz > 0) return false;    // façade tournée de l'autre côté
+      rayon.set(camera.position, vers.normalize());
+      rayon.far = d - .1;
+      return !rayon.intersectObjects(volumes, false).length;
+    });
+    rayon.far = Infinity;
+    s.visible = !!libre;
+    if (!libre) continue;
+    s.position.copy(libre.p);
+    vers.copy(libre.p).project(camera);                    // deux noms ne se chevauchent pas : zoomer révèle les autres
+    const x = (vers.x + 1) / 2 * larg, y = (1 - vers.y) / 2 * haut, L = l * .22, H = h * .44;
+    s.visible = vers.z < 1 && !prises.some(q => Math.abs(q.x - x) < q.L + L && y - H < q.y && q.y - q.H < y);
+    if (s.visible) prises.push({ x, y, L, H });
+  }
+}
+/* ---------- Vue 3D : caméra ---------- */
+const manche = { x: 0, y: 0, v: 0, touches: new Set() };   // manette, altitude et clavier
+function poserCamera() {
+  const { T, camera, survol: s, oeil: o, mode, vol } = monde;
+  if (mode === 'survol') {
+    camera.position.set(s.x + Math.sin(s.az) * Math.cos(s.inc) * s.d, Math.sin(s.inc) * s.d + .2, s.z + Math.cos(s.az) * Math.cos(s.inc) * s.d);
+    const p = camera.position, cle = `${Math.floor(p.x)},${Math.floor(p.z)}`;
+    if (estBati(cases.get(cle))) p.y = Math.max(p.y, etagesDe(cle) * NIVEAU + .4);      // jamais dans un bâtiment
+    camera.lookAt(s.x, .2, s.z);
+  } else {
+    camera.position.set(o.x, o.y, o.z);
+    camera.rotation.set(o.tangage, o.cap, 0, 'YXZ');
+  }
+  if (vol) {                         // passage en douceur d'une vue à l'autre
+    const f = Math.min(1, (performance.now() - vol.debut) / 800), k = f * f * (3 - 2 * f);
+    const p = camera.position.clone(), q = camera.quaternion.clone();
+    camera.position.lerpVectors(vol.p, p, k);
+    camera.position.y += Math.sin(Math.PI * k) * vol.saut;
+    camera.quaternion.slerpQuaternions(vol.q, q, k);
+    if (f === 1) monde.vol = null;
+  }
+  camera.near = mode === 'survol' && !vol ? Math.max(.05, s.d / 60) : .03;
+  camera.far = monde.taille * 6 + 300;
+  camera.updateProjectionMatrix();
+}
+function envoler3d() {
+  const { camera } = monde;
+  monde.vol = { p: camera.position.clone(), q: camera.quaternion.clone(), debut: performance.now(), saut: monde.taille * .04 };
+}
+function marcher3d(dt) {             // avance dans la direction du regard, sans traverser les bâtiments
+  const o = monde.oeil, T = manche.touches;
+  const cote = manche.x + (T.has('ArrowRight') || T.has('d')) - (T.has('ArrowLeft') || T.has('q') || T.has('a'));
+  const avance = -manche.y + (T.has('ArrowUp') || T.has('z') || T.has('w')) - (T.has('ArrowDown') || T.has('s'));
+  if (!cote && !avance && !manche.v) return false;
+  const v = (1.9 + Math.max(0, o.y - .5) * .9) * dt, s = Math.sin(o.cap), c = Math.cos(o.cap);
+  const plein = (x, y, z) => [[-.14, -.14], [.14, -.14], [.14, .14], [-.14, .14]].some(([a, b]) => {
+    const cle = `${Math.floor(x + a)},${Math.floor(z + b)}`;
+    return estBati(cases.get(cle)) && y < etagesDe(cle) * NIVEAU + .25;
+  });
+  const dx = (cote * c - avance * s) * v, dz = (-cote * s - avance * c) * v, dy = manche.v * v * 1.2;
+  const y = Math.max(.42, Math.min(monde.sommet + monde.taille, o.y + dy));
+  if (!plein(o.x, y, o.z)) o.y = y;
+  const b = monde.bornes, borne = (n, a, z) => Math.max(a - 25, Math.min(z + 25, n));
+  if (!plein(o.x + dx, o.y, o.z)) o.x = borne(o.x + dx, b.x1, b.x2);
+  if (!plein(o.x, o.y, o.z + dz)) o.z = borne(o.z + dz, b.y1, b.y2);
+  return true;
+}
+function animer3d() {                // ne dessine que si quelque chose bouge : la batterie est épargnée
+  if (monde && !monde.anime) monde.anime = requestAnimationFrame(image);
+  function image(heure) {
+    monde.anime = 0;
+    if (!$('vue3d').classList.contains('ouvert')) return;
+    const dt = Math.min(.05, (heure - monde.dernier) / 1000 || .016);
+    monde.dernier = heure;
+    let bouge = !!monde.vol;
+    if (monde.mode === 'marche' && !monde.vol) bouge = marcher3d(dt) || bouge;
+    const k = 1 - Math.exp(-dt * 16);
+    for (const n of ['x', 'z', 'd', 'az', 'inc']) {
+      const reste = monde.but[n] - monde.survol[n];
+      if (Math.abs(reste) < .0005) monde.survol[n] = monde.but[n];
+      else { monde.survol[n] += reste * k; bouge = true; }
+    }
+    poserCamera();
+    monde.camera.updateMatrixWorld();
+    if (!bouge || heure - (monde.tri || 0) > 120) { monde.tri = heure; placerNoms(); }
+    monde.rendu.render(monde.scene, monde.camera);
+    if (bouge) animer3d(); else monde.dernier = 0;
+  }
+}
+function cadrer3d(dessus) {          // toute la carte dans l'écran, au plus près
+  const { T, centre, bornes: b, but, sommet } = monde, essai = monde.camera.clone();
+  const az = dessus ? Math.round(but.az / (2 * Math.PI)) * 2 * Math.PI : but.az, inc = dessus ? 1.55 : .72;
+  const coins = [b.x1, b.x2].flatMap(x => [b.y1, b.y2].flatMap(z => [0, sommet].map(y => new T.Vector3(x, y, z))));
+  essai.far = 1e5;
+  essai.updateProjectionMatrix();
+  let d = 4;
+  for (; d < 2000; d *= 1.04) {
+    essai.position.set(centre[0] + Math.sin(az) * Math.cos(inc) * d, Math.sin(inc) * d, centre[1] + Math.cos(az) * Math.cos(inc) * d);
+    essai.lookAt(centre[0], 0, centre[1]);
+    essai.updateMatrixWorld();
+    if (coins.every(p => { const q = p.clone().project(essai); return q.z < 1 && Math.abs(q.x) < .97 && Math.abs(q.y) < .72; })) break;
+  }
+  Object.assign(but, { x: centre[0], z: centre[1], az, inc, d });
+  animer3d();
+}
+function changerMode3d(mode) {
+  const { oeil: o, but, survol } = monde;
+  if (mode === monde.mode) return;
+  envoler3d();
+  if (mode === 'marche') {           // on se pose sur la rue la plus proche, face au centre de la vue
+    const libres = [...cases].filter(([, type]) => ['r', 't', 'v'].includes(type)).map(([cle]) => xy(cle));
+    const loin = ([x, y]) => Math.hypot(x + .5 - but.x, y + .5 - but.z);
+    const [x, y] = libres.length ? libres.reduce((a, b) => loin(b) < loin(a) ? b : a) : [monde.bornes.x1, monde.bornes.y2];
+    Object.assign(o, { x: x + .5, y: .5, z: y + .5, tangage: .05 });
+    const pas = [0, 1, 2, 3].map(i => {              // le côté où la vue est la plus dégagée
+      let n = 0;
+      while (n < 14 && !estBati(cases.get(`${x - Math.round(Math.sin(i * Math.PI / 2)) * (n + 1)},${y - Math.round(Math.cos(i * Math.PI / 2)) * (n + 1)}`))
+        && cases.has(`${x - Math.round(Math.sin(i * Math.PI / 2)) * (n + 1)},${y - Math.round(Math.cos(i * Math.PI / 2)) * (n + 1)}`)) n++;
+      return n;
+    });
+    o.cap = pas.indexOf(Math.max(...pas)) * Math.PI / 2;
+  } else Object.assign(but, { x: o.x - Math.sin(o.cap) * 2, z: o.z - Math.cos(o.cap) * 2, az: o.cap, inc: .7, d: Math.min(monde.taille, 16) });
+  if (mode === 'survol') Object.assign(survol, but);
+  monde.mode = mode;
+  $('vue3d').classList.toggle('marche', mode === 'marche');
+  document.querySelectorAll('#mode3d button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+  aide3d(mode === 'marche' ? 'Manette : avancer · Glisse : regarder · ▲▼ : monter et descendre' : 'Un doigt : tourner · Deux doigts : déplacer et zoomer · Touche un bâtiment');
+  animer3d();
+}
+function aide3d(texte, reste) {
+  $('info3d').textContent = texte;
+  $('info3d').style.opacity = 1;
+  clearTimeout(aide3d.fin);
+  if (!reste) aide3d.fin = setTimeout(() => { $('info3d').style.opacity = 0; }, 5000);
+}
+/* ---------- Vue 3D : gestes ---------- */
+function gestes3d() {
+  const zone = $('c3d'), points = new Map();
+  let debut = null, toucher = { t: 0 };
+  const ici = e => { const r = zone.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const paire = () => {
+    const [a, b] = [...points.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, a: Math.atan2(b.y - a.y, b.x - a.x) };
+  };
+  const glisser = (dx, dy) => {      // le sol suit le doigt
+    const { but, camera, oeil: o, mode } = monde;
+    if (mode === 'marche') {
+      const p = { x: o.x, z: o.z };
+      o.x += (-dx * Math.cos(o.cap) - dy * Math.sin(o.cap)) * .01;
+      o.z += (dx * Math.sin(o.cap) - dy * Math.cos(o.cap)) * .01;
+      const cle = `${Math.floor(o.x)},${Math.floor(o.z)}`;
+      if (estBati(cases.get(cle)) && o.y < etagesDe(cle) * NIVEAU + .25) Object.assign(o, p);
+      return;
+    }
+    const e = but.d * 2 * Math.tan(camera.fov * Math.PI / 360) / zone.clientHeight, f = e / Math.max(.35, Math.sin(but.inc));
+    const b = monde.bornes, s = Math.sin(but.az), c = Math.cos(but.az);
+    but.x = Math.max(b.x1 - 5, Math.min(b.x2 + 5, but.x - dx * e * c - dy * f * s));
+    but.z = Math.max(b.y1 - 5, Math.min(b.y2 + 5, but.z + dx * e * s - dy * f * c));
+  };
+  const zoomer3d = f => { monde.but.d = Math.max(1.5, Math.min(monde.taille * 4 + 20, monde.but.d / f)); };
+
+  zone.addEventListener('pointerdown', e => {
+    if (!monde) return;
+    try { zone.setPointerCapture(e.pointerId); } catch (x) {}
+    const p = ici(e);
+    points.set(e.pointerId, p);
+    debut = points.size === 1 ? { ...p, t: e.timeStamp, bouge: false } : null;
+  });
+  zone.addEventListener('pointermove', e => {
+    const avant = points.get(e.pointerId);
+    if (!avant || !monde) return;
+    const p = ici(e), { but, oeil: o, mode } = monde;
+    if (points.size >= 2) {
+      const a = paire();
+      points.set(e.pointerId, p);
+      const b = paire();
+      glisser(b.x - a.x, b.y - a.y);
+      if (mode === 'survol') {
+        zoomer3d(b.d / a.d);
+        let tour = b.a - a.a;
+        if (Math.abs(tour) > Math.PI) tour -= Math.sign(tour) * 2 * Math.PI;
+        but.az += tour;
+      }
+    } else {
+      if (debut && !debut.bouge && Math.hypot(p.x - debut.x, p.y - debut.y) < 8) return;
+      if (debut) debut.bouge = true;
+      const dx = p.x - avant.x, dy = p.y - avant.y;
+      points.set(e.pointerId, p);
+      if (mode === 'survol' && (e.shiftKey || e.buttons === 2)) glisser(dx, dy);
+      else if (mode === 'survol') {
+        but.az -= dx * .007;
+        but.inc = Math.max(.08, Math.min(1.55, but.inc + dy * .006));
+      } else {
+        o.cap += dx * .0055;
+        o.tangage = Math.max(-1.3, Math.min(1.3, o.tangage + dy * .0045));
+      }
+    }
+    animer3d();
+  });
+  const fini = e => {
+    if (!points.delete(e.pointerId)) return;
+    const d = debut;
+    debut = null;
+    if (e.type !== 'pointerup' || !d || d.bouge || e.timeStamp - d.t > 600) return;
+    const double = e.timeStamp - toucher.t < 320 && Math.hypot(d.x - toucher.x, d.y - toucher.y) < 30;
+    toucher = { ...d, t: double ? 0 : e.timeStamp };
+    toucher3d(d, double);
+  };
+  zone.addEventListener('pointerup', fini);
+  zone.addEventListener('pointercancel', fini);
+  zone.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  zone.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (monde.mode === 'survol') zoomer3d(e.deltaY < 0 ? 1.15 : .87);
+    else glisser(0, e.deltaY < 0 ? 25 : -25);
+    animer3d();
+  }, { passive: false });
+
+  const pad = $('manche'), bouton = pad.querySelector('i');
+  const incliner = e => {
+    const r = pad.getBoundingClientRect(), R = r.width / 2;
+    let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R;
+    const l = Math.max(1, Math.hypot(x, y));
+    x /= l; y /= l;
+    Object.assign(manche, { x, y });
+    bouton.style.transform = `translate(${x * 34}px,${y * 34}px)`;
+    animer3d();
+  };
+  pad.onpointerdown = e => { try { pad.setPointerCapture(e.pointerId); } catch (x) {} incliner(e); };
+  pad.onpointermove = e => { if (e.buttons || e.pressure) incliner(e); };
+  pad.onpointerup = pad.onpointercancel = () => { manche.x = manche.y = 0; bouton.style.transform = ''; };
+  document.querySelectorAll('#altitude button').forEach(b => {
+    b.onpointerdown = () => { manche.v = +b.dataset.v; animer3d(); };
+    b.onpointerup = b.onpointercancel = b.onpointerleave = () => { manche.v = 0; };
+  });
+  const touche = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  window.addEventListener('keydown', e => {
+    if (!$('vue3d').classList.contains('ouvert') || /INPUT|SELECT/.test(e.target.tagName)) return;
+    manche.touches.add(touche(e));
+    if (monde?.mode === 'marche') animer3d();
+  });
+  window.addEventListener('keyup', e => manche.touches.delete(touche(e)));
+  window.addEventListener('blur', () => manche.touches.clear());
+}
+function toucher3d(p, double) {      // quel nom, quel bâtiment, quel carreau, quel étage ?
+  const { T, camera, rayon, etiquettes, volumes, but } = monde, zone = $('c3d');
+  rayon.setFromCamera(new T.Vector2(p.x / zone.clientWidth * 2 - 1, 1 - p.y / zone.clientHeight * 2), camera);
+  const nom = rayon.intersectObjects(etiquettes.filter(s => s.visible), false)[0]?.object.userData;
+  const choix = monde.choix;
+  if (nom?.lieu && !choix?.etendre) return choisir3d(nom.lieu.cases[0], nom.lieu.niveau);
+  const vu = rayon.intersectObjects(volumes, false)[0];
+  if (double && monde.mode === 'survol') {           // deux touchers : on s'approche de l'endroit
+    const sol = vu?.point || rayon.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), new T.Vector3());
+    if (sol) Object.assign(but, { x: sol.x, z: sol.z, d: Math.max(3, but.d * .5) });
+    return animer3d();
+  }
+  if (!vu) return fermerFiche3d();
+  const { cles, n } = vu.object.userData.bloc, { point, face: { normal } } = vu;
+  let cle = `${Math.floor(point.x - normal.x * .03)},${Math.floor(point.z - normal.z * .03)}`;
+  if (!cles.has(cle)) cle = [...cles].reduce((a, b) => {
+    const loin = k => { const [x, y] = xy(k); return Math.hypot(x + .5 - point.x, y + .5 - point.z); };
+    return loin(b) < loin(a) ? b : a;
+  });
+  const niveau = normal.y > .5 ? n - 1 : Math.max(0, Math.min(n - 1, Math.floor(point.y / NIVEAU)));
+  if (choix?.etendre) return etendre3d(cle);
+  choisir3d(cle, niveau);
+}
+/* ---------- Vue 3D : hauteur et lieux ---------- */
+const lieuDe = (cle, niveau) => lieux.find(l => l.niveau === niveau && l.cases.includes(cle));
+function choisir3d(cle, niveau) {
+  const lieu = lieuDe(cle, niveau);
+  const portee = monde.choix && cible3d().includes(cle) ? monde.choix.portee : 'tout';
+  monde.choix = { cle, niveau, portee, lieu, cases: lieu ? [...lieu.cases] : [cle], etendre: false, saisie: false };
+  $('fiche3d').classList.add('ouvert');
+  remplirFiche3d();
+  montrerChoix3d();
+}
+function cible3d() {                 // les carreaux dont on règle la hauteur
+  const { cle, portee } = monde.choix;
+  return groupe3d(cle, portee === 'tout');
+}
+function remplirFiche3d() {
+  const { cle, niveau, portee, lieu, saisie, cases: pris, etendre } = monde.choix;
+  const type = cases.get(cle), n = etagesDe(cle);
+  const zone = zonesVivantes().find(z => z.cases.includes(cle));
+  const titre = $('titre3d'), detail = document.createElement('small');
+  detail.textContent = [zone && CATEGORIES[type][0], nomEtage(niveau), pris.length > 1 && `${pris.length} carreaux`].filter(Boolean).join(' · ');
+  titre.replaceChildren(lieu ? lieu.nom : zone ? zone.nom : CATEGORIES[type][0], detail);
+  $('hauteur3d').textContent = `${n} niveau${n > 1 ? 'x' : ''}`;
+  $('moins3d').disabled = n < 2;
+  $('portee3d').style.display = groupe3d(cle, true).length > groupe3d(cle, false).length ? '' : 'none';
+  document.querySelectorAll('#portee3d button').forEach(b => b.classList.toggle('on', b.dataset.p === portee));
+  $('etages3d').replaceChildren(...Array.from({ length: n }, (_, i) => {
+    const b = document.createElement('button');
+    b.textContent = i ? i : 'RDC';
+    b.classList.toggle('on', i === niveau);
+    if (lieuDe(cle, i)) b.style.color = CATEGORIES[lieuDe(cle, i).type][1];
+    b.onclick = () => choisir3d(cle, i);
+    return b;
+  }));
+  $('etages3d').children[niveau]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  $('nouveau3d').hidden = saisie;
+  $('nouveau3d').textContent = lieu ? 'Modifier ce lieu' : `Enregistrer un lieu ici (${niveau ? nomEtage(niveau) : 'RDC'})`;
+  $('lieu3d').hidden = !saisie;
+  $('effacerLieu').style.display = lieu ? '' : 'none';
+  $('etendre3d').classList.toggle('on', etendre);
+}
+function montrerChoix3d() {          // carreaux choisis en surbrillance, amenés au-dessus de la fiche
+  const { T } = monde;
+  const marque = monde.scene.getObjectByName('marque') || new T.Group();
+  marque.name = 'marque';
+  monde.scene.add(marque);
+  vider3d(marque);
+  if (monde.choix) {
+    const { cases: pris, niveau, cle } = monde.choix, y1 = niveau * NIVEAU, y2 = y1 + NIVEAU;
+    const voile = new Tas3d();
+    for (const s of pris.flatMap(k => monde.facades.get(k) || [])) voile.facade(s, y1, y2, .035);
+    if (voile.p.length) marque.add(volume3d(voile, new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .32, depthWrite: false }), false));
+    for (const k of pris) {
+      const [x, z] = xy(k);
+      const boite = new T.BoxGeometry(1.02, NIVEAU, 1.02), aretes = new T.EdgesGeometry(boite);
+      boite.dispose();
+      const l = new T.LineSegments(aretes, new T.LineBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true, opacity: .9 }));
+      l.position.set(x + .5, y1 + NIVEAU / 2, z + .5);
+      l.renderOrder = 9;
+      l.userData.jetable = true;
+      marque.add(l);
+    }
+    const [x, z] = xy(cle), p = new T.Vector3(x + .5, y1, z + .5).project(monde.camera);
+    const libre = 1 - 2 * ($('c3d').clientHeight - $('fiche3d').offsetHeight - 30) / $('c3d').clientHeight;
+    if (monde.mode === 'survol' && (p.y < libre || p.y > .8 || Math.abs(p.x) > .85)) {
+      const recul = monde.but.d * .22 / Math.max(.5, Math.sin(monde.but.inc));       // la fiche couvre le bas
+      Object.assign(monde.but, { x: x + .5 + Math.sin(monde.but.az) * recul, z: z + .5 + Math.cos(monde.but.az) * recul });
+    }
+  }
+  animer3d();
+}
+function changer3d(action) {         // une modification annulable, sauvegardée, puis redessinée
+  const avant = instantane();
+  action();
+  memoriser(avant);
+  actualiser3D();
+}
+function hauteur3d(n) {
+  n = Math.max(1, Math.min(40, n));
+  const cles = cible3d();
+  const occupe = Math.max(0, ...lieux.filter(l => l.cases.some(k => cles.includes(k))).map(l => l.niveau + 1));
+  if (n < occupe) {
+    n = occupe;
+    const { nom, niveau } = lieux.find(l => l.niveau === occupe - 1 && l.cases.some(k => cles.includes(k)));
+    $('hauteur3d').textContent = `« ${nom} » est là`;
+    if (etagesDe(monde.choix.cle) === n) return aide3d(`${nom} : ${nomEtage(niveau)}`);
+  }
+  changer3d(() => cles.forEach(k => etages.set(k, n)));
+}
+function etendre3d(cle) {            // ajoute ou retire un carreau au lieu en cours de saisie
+  const { choix } = monde;
+  if (cases.get(cle) !== cases.get(choix.cle) || etagesDe(cle) <= choix.niveau) return;
+  const autre = lieuDe(cle, choix.niveau);
+  if (autre && autre !== choix.lieu) return;
+  const i = choix.cases.indexOf(cle);
+  if (i < 0) choix.cases.push(cle); else if (choix.cases.length > 1) choix.cases.splice(i, 1);
+  if (!choix.cases.includes(choix.cle)) choix.cle = choix.cases[0];
+  remplirFiche3d();
+  montrerChoix3d();
+}
+function fermerFiche3d() {
+  if (!monde?.choix) return;
+  document.activeElement?.blur();
+  monde.choix = null;
+  $('fiche3d').classList.remove('ouvert');
+  montrerChoix3d();
+}
+function brancherFiche3d() {
+  $('typeLieu').append(...Object.entries(CATEGORIES).filter(([id]) => estBati(id) && id !== 'b').map(([id, [nom]]) => new Option(nom, id)));
+  $('fermerFiche3d').onclick = fermerFiche3d;
+  $('moins3d').onclick = () => hauteur3d(etagesDe(monde.choix.cle) - 1);
+  $('plus3d').onclick = () => hauteur3d(etagesDe(monde.choix.cle) + 1);
+  document.querySelectorAll('#fiche3d [data-h]').forEach(b => b.onclick = () => hauteur3d(etagesDe(monde.choix.cle) * b.dataset.h));
+  document.querySelectorAll('#portee3d button').forEach(b => b.onclick = () => { monde.choix.portee = b.dataset.p; remplirFiche3d(); });
+  $('nouveau3d').onclick = () => {
+    const { choix } = monde, { lieu } = choix;
+    choix.saisie = true;
+    $('nomLieu').value = lieu?.nom || '';
+    $('typeLieu').value = lieu?.type || (cases.get(choix.cle) === 'b' ? 'shop' : cases.get(choix.cle));
+    $('anneeLieu').value = lieu?.annee || '';
+    $('noteLieu').value = lieu?.note || '';
+    remplirFiche3d();
+    if (!lieu) $('nomLieu').focus();
+  };
+  $('etendre3d').onclick = () => {
+    monde.choix.etendre = !monde.choix.etendre;
+    document.activeElement?.blur();
+    remplirFiche3d();
+  };
+  $('garderLieu').onclick = () => {
+    const nom = $('nomLieu').value.trim(), { choix } = monde;
+    if (!nom) return $('nomLieu').focus();
+    const donnees = { nom, type: $('typeLieu').value, niveau: choix.niveau, cases: [...choix.cases], annee: $('anneeLieu').value.trim(), note: $('noteLieu').value.trim() };
+    document.activeElement?.blur();
+    changer3d(() => { lieux = [...lieux.filter(l => l !== choix.lieu), donnees]; });
+    choisir3d(choix.cle, choix.niveau);
+  };
+  $('nomLieu').onkeydown = e => { if (e.key === 'Enter') $('garderLieu').click(); };
+  $('effacerLieu').onclick = () => {
+    const { choix } = monde;
+    changer3d(() => { lieux = lieux.filter(l => l !== choix.lieu); });
+    choisir3d(choix.cle, choix.niveau);
+  };
+}
+/* ---------- Vue 3D : ouverture ---------- */
+const ouverte3d = () => $('vue3d').classList.contains('ouvert');
+function actualiser3D(tout) {        // après une modification ; « tout » : le sol aussi
+  if (!monde || !ouverte3d()) return;
+  if (tout) construireSol();
+  construireBati();
+  construireNoms();
+  $('annuler3d').disabled = !historique.length;
+  $('retablir3d').disabled = !refaire.length;
+  const { choix } = monde;
+  if (choix) {                       // la fiche suit : le bâtiment a pu changer
+    if (!estBati(cases.get(choix.cle))) return fermerFiche3d();
+    choix.niveau = Math.min(choix.niveau, etagesDe(choix.cle) - 1);
+    if (!choix.saisie) {
+      choix.lieu = lieuDe(choix.cle, choix.niveau);
+      choix.cases = choix.lieu ? [...choix.lieu.cases] : [choix.cle];
+    }
+    remplirFiche3d();
+    montrerChoix3d();
+  }
+  animer3d();
+}
+function mesurer3d() {
+  const l = $('c3d').clientWidth, h = $('c3d').clientHeight;
+  if (!monde || !l || !h) return;
+  monde.rendu.setSize(l, h, false);
+  monde.camera.aspect = l / h;
+  monde.camera.fov = l < h ? 60 : 48;
+  monde.camera.updateProjectionMatrix();
+  animer3d();
+}
+async function ouvrir3D() {
+  $('vue3d').classList.add('ouvert');
+  aide3d('Chargement de la 3D…', true);
+  try {
+    const T = await chargerMoteur();
+    if (!monde) creerMonde(T);
+  } catch (e) {
+    return aide3d(moteur3d ? 'La 3D n’est pas disponible sur ce navigateur.' : 'La première ouverture de la 3D a besoin d’Internet. Réessaie une fois connecté.', true);
+  }
+  if (!ouverte3d()) return;
+  mesurer3d();
+  actualiser3D(true);
+  if (monde.mode === 'survol') {
+    cadrer3d();
+    Object.assign(monde.survol, monde.but, { d: monde.but.d * 1.5, inc: 1.3, az: monde.but.az - .5 });      // arrivée en douceur
+  }
+  aide3d(cases.size ? 'Un doigt : tourner · Deux doigts : déplacer et zoomer · Touche un bâtiment' : 'Dessine d’abord quelques bâtiments sur le plan.');
+}
+async function photo3d() {           // l'image de l'écran, en plus grand
+  const { rendu, T } = monde, taille = rendu.getSize(new T.Vector2()), ratio = rendu.getPixelRatio();
+  const marque = monde.scene.getObjectByName('marque');
+  if (marque) marque.visible = false;
+  rendu.setPixelRatio(Math.min(4, 2800 / Math.max(taille.x, taille.y)));
+  rendu.render(monde.scene, monde.camera);
+  const c = document.createElement('canvas');
+  c.width = rendu.domElement.width; c.height = rendu.domElement.height;
+  const g = c.getContext('2d');
+  g.drawImage(rendu.domElement, 0, 0);
+  const m = c.width * .025;
+  equerres(g, m, m, c.width - 2 * m, c.height - 2 * m, c.width * .06, c.width / 400);
+  rendu.setPixelRatio(ratio);
+  if (marque) marque.visible = true;
+  animer3d();
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${carte.nom.normalize('NFD').replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}-3d.png`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+gestes3d();
+brancherFiche3d();
+new ResizeObserver(mesurer3d).observe($('c3d'));
+$('ouvrir3d').onclick = ouvrir3D;
+$('fermer3d').onclick = () => {
+  fermerFiche3d();
+  manche.x = manche.y = manche.v = 0;
+  $('vue3d').classList.remove('ouvert');
+};
+document.querySelectorAll('#mode3d button').forEach(b => b.onclick = () => monde && changerMode3d(b.dataset.m));
+$('annuler3d').onclick = () => $('annuler').click();
+$('retablir3d').onclick = () => $('retablir').click();
+$('photo3d').onclick = () => monde && photo3d();
+$('tout3d').onclick = () => { if (monde) { changerMode3d('survol'); cadrer3d(); } };
+$('dessus3d').onclick = () => { if (monde) { changerMode3d('survol'); cadrer3d(true); } };
+$('noms3d').onclick = () => {
+  if (!monde) return;
+  monde.avecNoms = !monde.avecNoms;
+  $('noms3d').classList.toggle('on', monde.avecNoms);
+  construireNoms();
+  animer3d();
+};
 function miniature(c) {              // petit plan de la carte, un point de couleur par carreau
   const image = document.createElement('canvas');
   image.width = image.height = 92;
@@ -2428,6 +3496,7 @@ function centrer() {
 }
 /* ---------- Bouton retour du téléphone : ferme la fenêtre ouverte, pas l'appli ---------- */
 const CALQUES = [                    // du plus haut au plus bas, avec le bouton qui le ferme
+  ['fiche3d', '#fermerFiche3d'], ['vue3d', '#fermer3d'],
   ['ficheGithub', '#fermerGithub'], ['dialogue', '#fermerNom'], ['cartes', '#fermerCartes'], ['panneau', '#fermerListe'],
   ['apercu', '#apercu button'], ['titreFiche', '#titreFiche .fort'], ['planche', '#planche .pied button']
 ];
@@ -2508,7 +3577,8 @@ async function preparerDepot() {     // vérifie les droits, crée le dépôt ou
 
 // Contenu du fichier : sans la date ni le zoom, pour n'envoyer que de vrais changements
 const fichierDe = p => JSON.stringify({
-  id: p.id, nom: p.nom, c: p.c, m: p.m || [], z: p.z || [], f: p.f || null, n: p.n || 1, titre: p.titre
+  id: p.id, nom: p.nom, c: p.c, m: p.m || [], z: p.z || [], f: p.f || null, n: p.n || 1, titre: p.titre,
+  ...(p.e?.length && { e: p.e }), ...(p.l?.length && { l: p.l })      // seulement si la carte en a
 });
 async function empreinte(texte) {    // la même que celle calculée par GitHub
   const octets = new TextEncoder().encode(texte);
