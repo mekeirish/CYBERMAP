@@ -20,7 +20,7 @@ header button{padding:8px 7px;font-size:12px}
 
 nav{flex:none;background:var(--barre);border-top:1px solid var(--ligne);padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
 #palette{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding-bottom:7px}
-#palette button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;height:52px;padding:4px 1px;font:10.5px system-ui,sans-serif;white-space:nowrap;letter-spacing:-.2px}
+#palette button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;height:42px;padding:2px 1px;font:10.5px system-ui,sans-serif;white-space:nowrap;letter-spacing:-.2px}
 #palette i{width:22px;height:18px;border-radius:4px;border:2px solid var(--c);background:color-mix(in srgb,var(--c) 45%,transparent);box-shadow:0 0 7px var(--c)}
 #outils{display:flex;gap:6px}
 #outils button{flex:1;padding:12px 2px;font-size:12px}
@@ -45,6 +45,14 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #planche .pied{display:flex;gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:var(--barre);border-top:1px solid var(--ligne)}
 #planche .pied button{flex:1;padding:13px 0}
 #planche .pied .fort{flex:2}
+#planche canvas#titreCalque{display:none;box-shadow:none;cursor:move;touch-action:none}
+#titreFiche{display:none;flex-direction:column;gap:8px;padding:10px;background:var(--barre);border-top:1px solid var(--neon)}
+#titreFiche.ouvert{display:flex}
+#titreFiche textarea{width:100%;box-sizing:border-box;resize:none;padding:8px;border-radius:8px;border:1px solid var(--ligne);background:#05080f;color:#eafcff;font:16px system-ui,sans-serif}
+#titreFiche label{display:flex;align-items:center;gap:10px;font:12px system-ui,sans-serif;color:#9fd8e6}
+#titreFiche input{flex:1}
+#titreFiche div{display:flex;align-items:center;gap:8px}
+#titreFiche span{flex:1;font:11px system-ui,sans-serif;color:#9fd8e6}
 .boite{width:100%;max-width:420px;max-height:80vh;display:flex;flex-direction:column;gap:10px;background:var(--barre);border:1px solid var(--neon);border-radius:14px;padding:14px;box-shadow:0 0 24px #00e5ff33}
 .boite h2{font-size:14px;color:var(--neon);letter-spacing:1px}
 .rangee{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
@@ -166,6 +174,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 const CATEGORIES = {
   b:      ['Bâtiment',     '#4d9fff'],
   r:      ['Route',        '#8a9bb8'],
+  t:      ['Trottoir',     '#c3cede'],
   v:      ['Espace vert',  '#2ee66b'],
   fac:    ['Faculté',      '#a46bff'],
   cite:   ['Cité U',       '#00e5ff'],
@@ -325,29 +334,41 @@ function rondsPoints() {
   }
   return liste;
 }
-function peindreSol(g, t, liste) {   // routes et espaces verts, sans marquage
-  const surfaces = { r: new Path2D(), v: new Path2D() };
-  const bords = { r: new Path2D(), v: new Path2D() };
+function peindreSol(g, t, liste) {   // routes, trottoirs et espaces verts
+  const surfaces = { r: new Path2D(), t: new Path2D(), v: new Path2D() };
+  const bords = { r: new Path2D(), t: new Path2D(), v: new Path2D() };
+  const joints = new Path2D();         // dalles des trottoirs
   const arbres = [];
   const dansRond = new Set();
   for (const p of rondsPoints())
     for (let i = 0; i < 9; i++) dansRond.add(`${p.x + i % 3},${p.y + Math.floor(i / 3)}`);
   for (const { x, y, x1, y1, type } of liste) {
-    if (type !== 'r' && type !== 'v') continue;
+    if (!surfaces[type]) continue;
     if (dansRond.has(`${x},${y}`)) continue;     // dessiné en rond plus loin
     tracerContour(bords[type], x, y, type, x1, y1, t, 0);
     surfaces[type].rect(x1, y1, t + .5, t + .5);
+    if (type === 't' && options.tex && t >= 20) {
+      joints.moveTo(x1 + t / 2, y1); joints.lineTo(x1 + t / 2, y1 + t);
+      joints.moveTo(x1, y1 + t / 2); joints.lineTo(x1 + t, y1 + t / 2);
+    }
     if (type === 'v' && options.tex && t >= 12 && hasard(x, y, 3) > .55)
       arbres.push([x1 + t * (.3 + hasard(x, y, 5) * .4), y1 + t * (.3 + hasard(y, x, 7) * .4), t * (.13 + hasard(x, y, 11) * .07)]);
   }
   g.save();
   g.fillStyle = '#161d2b';
   g.fill(surfaces.r);
+  g.fillStyle = '#384254';
+  g.fill(surfaces.t);
+  g.lineWidth = Math.max(.6, t / 48);
+  g.strokeStyle = '#1d2534';
+  g.stroke(joints);
   g.fillStyle = '#0c2e20';
   g.fill(surfaces.v);
   g.lineWidth = Math.max(1, t / 28);
   g.strokeStyle = '#56698f';
   g.stroke(bords.r);
+  g.strokeStyle = '#9aabc8';          // bordure du trottoir
+  g.stroke(bords.t);
   g.strokeStyle = '#1f9d55';
   g.stroke(bords.v);
   for (const [x, y, r] of arbres) peindreArbre(g, x, y, r);
@@ -392,7 +413,7 @@ function peindreRondsPoints(g, ox, oy, t) {
   }
 }
 function peindreBatiments(g, t, liste) {
-  const bati = liste.filter(e => e.type !== 'r' && e.type !== 'v');
+  const bati = liste.filter(e => !['r', 't', 'v'].includes(e.type));
   const contours = {}, toits = {}, facades = {};
   const h = options.relief ? t * .14 : 0;
   for (const { x, y, x1, y1, type } of bati) {
@@ -860,7 +881,7 @@ function placerLegendes() {
       if (cases.has(k) && !siens.has(k)) genes.add(k);
     }
     for (const k of genes)           // routes et verdure gênent peu, les bâtiments beaucoup
-      note += cases.get(k) === 'r' ? (estEsplanade(...xy(k)) ? 2 : 1) : cases.get(k) === 'v' ? 2 : 14;
+      note += cases.get(k) === 'r' ? (estEsplanade(...xy(k)) ? 2 : 1) : ['t', 'v'].includes(cases.get(k)) ? 2 : 14;
     for (const trace of pose.traces.slice(0, -1))                    // pas à travers son texte
       if (segments(trace).some(s => points(s).some(pt => dans(pt, pose.boite)))) note += 40;
     for (const autre of poses) {
@@ -1283,6 +1304,171 @@ function creerPlanche() {
   };
 }
 const planche = creerPlanche();
+const titreCarte = { texte: '', taille: .04, x: .5, y: .09 };   // position et taille relatives à l'image
+try { Object.assign(titreCarte, JSON.parse(localStorage.getItem('ma-carte-titre'))); } catch (e) {}
+// Police Orbitron, gardée dans un cache à part pour marcher aussi hors ligne
+async function chargerPolice() {
+  const url = 'https://cdn.jsdelivr.net/npm/@fontsource/orbitron@5/files/orbitron-latin-900-normal.woff2';
+  try {
+    let reponse;
+    try {
+      const cache = await caches.open('polices-carte');
+      reponse = await cache.match(url);
+      if (!reponse) {
+        await cache.add(url);
+        reponse = await cache.match(url);
+      }
+    } catch (e) {
+      reponse = await fetch(url);
+    }
+    const police = new FontFace('CarteTitre', await reponse.arrayBuffer());
+    document.fonts.add(await police.load());
+  } catch (e) {}                     // sans réseau la première fois : police du téléphone
+}
+const policeTitre = chargerPolice();
+function dessinerTitre(largeurImage) {   // le titre sur sa plaque, dans un canvas à part
+  if (!titreCarte.texte.trim()) return null;
+  const lignes = titreCarte.texte.toUpperCase().split('\n');
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  let f = titreCarte.taille * largeurImage;
+  const regler = () => {
+    g.font = `900 ${f}px CarteTitre, system-ui, sans-serif`;
+    g.letterSpacing = `${f * .06}px`;
+    return Math.max(...lignes.map(l => g.measureText(l).width));
+  };
+  let large = regler();
+  const trop = (large + f * 1.8) / largeurImage;
+  if (trop > 1) { f /= trop; large = regler(); }   // ne dépasse jamais l'image
+  c.width = Math.ceil(large + f * 1.8);
+  c.height = Math.ceil(lignes.length * f * 1.35 + f * 1.1);
+
+  const coin = f * .6, m = Math.max(2, f * .07), l = c.width - m, h = c.height - m;
+  g.beginPath();                     // plaque aux coins coupés
+  g.moveTo(m + coin, m); g.lineTo(l, m); g.lineTo(l, h - coin);
+  g.lineTo(l - coin, h); g.lineTo(m, h); g.lineTo(m, m + coin);
+  g.closePath();
+  g.fillStyle = '#04070ee6';
+  g.fill();
+  g.strokeStyle = NEON;
+  g.lineWidth = Math.max(1, f * .05);
+  g.stroke();
+  g.fillStyle = NEON;
+  g.fillRect(m + coin, m, Math.min(f * 2.5, l - m - coin), m * 2);
+  g.fillRect(l - coin - f * 1.6, h - m * 2, f * 1.6, m * 2);
+
+  regler();                          // le redimensionnement a effacé les réglages
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#f4fdff';
+  g.shadowColor = NEON;
+  g.shadowBlur = f * .35;
+  lignes.forEach((ligne, i) => g.fillText(ligne, c.width / 2 + f * .03, f * .55 + (i + .5) * f * 1.35));
+  return c;
+}
+function placeTitre(img, c) {        // coin haut gauche, sans sortir de l'image
+  const borne = (v, max) => Math.min(Math.max(v, 0), Math.max(max, 0));
+  return {
+    x: borne(titreCarte.x * img.width - c.width / 2, img.width - c.width),
+    y: borne(titreCarte.y * img.height - c.height / 2, img.height - c.height)
+  };
+}
+function ajouterTitre(img) {
+  const c = dessinerTitre(img.width);
+  if (!c) return;
+  const p = placeTitre(img, c);
+  img.getContext('2d').drawImage(c, p.x, p.y);
+}
+// Dans l'aperçu : bouton « Titre », saisie, taille, et déplacement du titre au doigt
+function creerCalqueTitre() {
+  const boite = $('planche'), zone = boite.querySelector('.vue'), pied = boite.querySelector('.pied');
+  const calque = document.createElement('canvas');
+  calque.id = 'titreCalque';
+  zone.append(calque);
+
+  const fiche = document.createElement('div');
+  fiche.id = 'titreFiche';
+  fiche.innerHTML = '<textarea rows="3" placeholder="Titre (Entrée = nouvelle ligne)"></textarea>' +
+    '<label>Taille<input type="range" min="0.012" max="0.11" step="0.002"></label>' +
+    '<div><span>Glisse le titre sur l’image pour le placer.</span><button>Effacer</button><button class="fort">OK</button></div>';
+  pied.before(fiche);
+  const saisie = fiche.querySelector('textarea'), taille = fiche.querySelector('input');
+  const [effacer, ok] = fiche.querySelectorAll('button');
+
+  const bouton = document.createElement('button');
+  bouton.textContent = 'Titre';
+  pied.querySelector('.fort').before(bouton);
+
+  let dessin = null, prise = null;
+  const image = () => zone.querySelector('canvas:not(#titreCalque)');
+  const echelle = img => (img.style.transform.match(/-?[\d.]+(e-?\d+)?/g) || [0, 0, 1]).map(Number);
+  const placer = () => {             // le titre suit le zoom de l'image
+    const img = image();
+    calque.style.display = img && dessin ? 'block' : 'none';
+    if (!img || !dessin) return;
+    const [x, y, z] = echelle(img), p = placeTitre(img, dessin);
+    calque.style.transform = `translate(${x + p.x * z}px,${y + p.y * z}px) scale(${z})`;
+  };
+  const redessiner = () => {
+    const img = image();
+    dessin = img ? dessinerTitre(img.width) : null;
+    if (dessin) {
+      calque.width = dessin.width;
+      calque.height = dessin.height;
+      calque.getContext('2d').drawImage(dessin, 0, 0);
+    }
+    placer();
+  };
+  const garder = () => {
+    try { localStorage.setItem('ma-carte-titre', JSON.stringify(titreCarte)); } catch (e) {}
+  };
+  const basculer = ouvert => {
+    fiche.classList.toggle('ouvert', ouvert);
+    window.dispatchEvent(new Event('resize'));   // recadre l'image dans la place restante
+  };
+
+  new MutationObserver(changes => {  // nouvelle image, ou image déplacée
+    if (changes.some(m => [...m.addedNodes].some(n => n.tagName === 'CANVAS' && n !== calque))) redessiner();
+    else if (changes.some(m => m.target !== calque)) placer();
+  }).observe(zone, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+
+  calque.onpointerdown = e => {
+    e.stopPropagation();
+    calque.setPointerCapture(e.pointerId);
+    const img = image(), p = placeTitre(img, dessin);
+    prise = { id: e.pointerId, px: e.clientX, py: e.clientY, x: p.x + dessin.width / 2, y: p.y + dessin.height / 2 };
+  };
+  calque.onpointermove = e => {
+    e.stopPropagation();
+    if (!prise || e.pointerId !== prise.id) return;
+    const img = image(), z = echelle(img)[2];
+    titreCarte.x = (prise.x + (e.clientX - prise.px) / z) / img.width;
+    titreCarte.y = (prise.y + (e.clientY - prise.py) / z) / img.height;
+    if (Math.abs(titreCarte.x - .5) < .02) titreCarte.x = .5;   // aimant au centre
+    placer();
+  };
+  calque.onpointerup = calque.onpointercancel = e => {
+    e.stopPropagation();
+    if (!prise) return;
+    prise = null;
+    const img = image(), p = placeTitre(img, dessin);   // on garde la position visible
+    titreCarte.x = (p.x + dessin.width / 2) / img.width;
+    titreCarte.y = (p.y + dessin.height / 2) / img.height;
+    garder();
+  };
+
+  bouton.onclick = () => {
+    saisie.value = titreCarte.texte;
+    taille.value = titreCarte.taille;
+    basculer(!fiche.classList.contains('ouvert'));
+  };
+  saisie.oninput = () => { titreCarte.texte = saisie.value; redessiner(); garder(); };
+  taille.oninput = () => { titreCarte.taille = +taille.value; redessiner(); garder(); };
+  effacer.onclick = () => { titreCarte.texte = saisie.value = ''; redessiner(); garder(); };
+  ok.onclick = () => basculer(false);
+  policeTitre.then(redessiner);
+}
+creerCalqueTitre();
 // La carte est rangée à l'intérieur du PNG : on peut la rouvrir sans autre fichier.
 function crc32(octets) {
   let c = -1;
@@ -1327,6 +1513,8 @@ function montrer(blob) {
 async function exporter() {
   const img = imageExport();
   if (!img) return;
+  await policeTitre;
+  ajouterTitre(img);
   const brut = await new Promise(ok => img.toBlob(ok, 'image/png'));
   const blob = await ajouterProjet(brut);
   const nom = `carte-${numero}.png`;
