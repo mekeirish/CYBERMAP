@@ -128,6 +128,36 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #lieu3d[hidden]{display:none}
 #lieu3d input,#lieu3d select{flex:1;width:100%;min-width:0;padding:11px;background:var(--fond);color:inherit;border:1px solid var(--ligne);border-radius:8px;font:16px system-ui,sans-serif}
 #lieu3d .rang3d button{flex:auto}
+#profils{display:flex;gap:6px;padding-bottom:7px}
+#profils button{flex:1;height:30px;padding:0;font-size:12px;opacity:.65}
+#profils button.on{opacity:1}
+/* Chaque profil ne montre que ses éléments */
+#palette button:is([data-o=salle],[data-o=couloir],[data-o=cour],[data-o=eau],[data-o=acide]),#outils button[data-o=facade]{display:none}
+html.hl #palette button{display:none}
+html.hl #palette button:is([data-o=salle],[data-o=couloir],[data-o=cour],[data-o=eau],[data-o=acide]){display:flex}
+html.hl #outils button[data-o=facade]{display:block}
+html.hl #outils button[data-o=portail],html.hl #pivoter{display:none!important}
+
+#facade{position:fixed;inset:0;z-index:4;display:none;flex-direction:column;gap:8px;background:#04070e;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}
+#facade.ouvert{display:flex}
+#facade button{min-height:36px;padding:0 10px;font-size:12px}
+#facade button:disabled{opacity:.3}
+.tetefac{display:flex;gap:8px;align-items:center}
+.tetefac>div{flex:1;text-align:center;line-height:1.3}
+.tetefac small{display:block;opacity:.65;font-size:11px}
+.infofac{display:flex;gap:10px}
+.infofac>div{flex:1;font-size:12px}
+#boussole{width:96px;height:96px;flex:none;border:1px solid var(--ligne);border-radius:9px}
+.rangfac{display:flex;gap:6px;align-items:center}
+.rangfac output{min-width:44px;text-align:center}
+#alerteFace{color:#ffb020;font-size:11px;margin:5px 0 0;white-space:pre-line}
+#vueFace{flex:1;min-height:120px;width:100%;touch-action:none;border:1px solid var(--ligne);border-radius:9px}
+#reglageFac{display:flex;flex-direction:column;gap:6px;font-size:12px}
+#reglageFac[hidden]{display:none}
+#nomElement{margin-right:auto}
+#mouvement{margin-left:auto}
+#ajoutFac{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.piedfac button:first-child{flex:1}
 #rangLeg3d{display:flex;justify-content:flex-end;gap:4px;margin-right:0}
 #cote3d{align-items:flex-end}
 #rangLeg3d button:first-child{width:28px;font-size:13px}
@@ -239,6 +269,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 </div>
 
 <nav>
+  <div id="profils"><button data-pr="am">Les Amandiers</button><button data-pr="hl">Half-Life</button></div>
   <div id="palette"></div>
   <div id="outils">
     <button data-o="mur">Mur</button>
@@ -247,6 +278,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
     <button data-o="main">Déplacer</button>
     <button data-o="select">Sélection</button>
     <button data-o="cadre">Cadre</button>
+    <button data-o="facade">Façades</button>
   </div>
 </nav>
 
@@ -359,6 +391,36 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <div id="altitude"><button data-v="1" aria-label="Monter">▲</button><button data-v="-1" aria-label="Descendre">▼</button></div>
   <p id="info3d"></p>
 </div>
+<div id="facade">
+  <div class="tetefac">
+    <button id="tournerG" aria-label="Face à gauche">◀</button>
+    <div><b id="nomFace"></b><small id="tailleFace"></small></div>
+    <button id="tournerD" aria-label="Face à droite">▶</button>
+    <button id="fermerFacade" aria-label="Fermer">✕</button>
+  </div>
+  <div class="infofac">
+    <canvas id="boussole"></canvas>
+    <div>
+      <span>Hauteur de la pièce</span>
+      <div class="rangfac"><button id="basPiece">−</button><output id="hautPiece"></output><button id="hautPlus">+</button></div>
+      <p id="alerteFace"></p>
+    </div>
+  </div>
+  <canvas id="vueFace"></canvas>
+  <div id="reglageFac" hidden>
+    <div class="rangfac"><b id="nomElement"></b><output id="mesureElement"></output></div>
+    <div class="rangfac">
+      <span>L</span><button data-d="w-1">−</button><button data-d="w1">+</button>
+      <span>H</span><button data-d="h-1">−</button><button data-d="h1">+</button>
+      <button id="mouvement"></button><button id="retirerElement">Retirer</button>
+    </div>
+  </div>
+  <div id="ajoutFac">
+    <button data-el="porte">Porte</button><button data-el="double">Double porte</button><button data-el="fenetre">Fenêtre</button>
+    <button data-el="trou">Ouverture</button><button data-el="conduit">Conduit</button><button data-el="echelle">Échelle</button>
+  </div>
+  <div class="rangfac piedfac"><button id="copierFaces">Copier sur les autres faces</button><button id="annulerFac">↶</button><button id="voirFac" class="fort">Voir en 3D</button></div>
+</div>
 
 <script>
 /* ---------- Lien de visite : « #v=… » contient toute la carte ---------- */
@@ -390,7 +452,13 @@ const CATEGORIES = {
   sante:  ['Santé',        '#ff9fb0'],
   maison: ['Maison',       '#c6ff2e'],
   stade:  ['Stade',        '#5ef0b0'],
-  mosq:   ['Mosquée',      '#17b890']
+  mosq:   ['Mosquée',      '#17b890'],
+  // Profil Half-Life
+  salle:  ['Salle',        '#5b8cff'],
+  couloir:['Couloir',      '#9aa9c4'],
+  cour:   ['Cour (ciel)',  '#7ccf6a'],
+  eau:    ['Eau',          '#1fb6ff'],
+  acide:  ['Acide',        '#a6ff00']
 };
 const FOND = '#05080f';
 const NEON = '#00e5ff';
@@ -424,7 +492,12 @@ let teintes = new Map();             // "x,y" -> couleurs choisies en 3D : {f: f
 let lieux = [];                      // vus seulement en 3D : {nom, type, niveau, cases:[...], annee, note}
 // Le stade est un terrain : au sol, avec un mur seulement si on leur met un étage
 const estTerrain = type => type === 'stade';
-const estBati = type => !!type && !['r', 't', 'v'].includes(type) && !estTerrain(type);
+// Profil Half-Life : des pièces creuses, leurs murs et leurs ouvertures (1 carreau = 128 unités)
+let profil = 'am';                   // 'am' : Les Amandiers, 'hl' : Half-Life
+let ouvertures = [];                 // {t, o:'h'|'v', l: ligne, a: début, w, h, z, m} en unités
+const SALLES = ['salle', 'couloir', 'cour'];
+const TYPES_HL = [...SALLES, 'eau', 'acide'];
+const estBati = type => !!type && !['r', 't', 'v'].includes(type) && !estTerrain(type) && !TYPES_HL.includes(type);
 const aHauteur = type => estBati(type) || estTerrain(type);
 const etagesDe = cle => etages.get(cle) || 1;
 // Formes enregistrées : un portail est un mur suivi de « ,p » ; un étage porte aussi le quart de tour
@@ -443,8 +516,9 @@ function lireEtages(liste = []) {
 }
 function nettoyerEtages() {          // suit le dessin : carreaux effacés, repeints ou ajoutés
   for (const k of portails) if (!murs.has(k)) portails.delete(k);
+  if (ouvertures.length) ouvertures = ouverturesPosees();
   for (const suivi of [etages, tours, teintes])
-    for (const cle of suivi.keys()) if (!aHauteur(cases.get(cle))) suivi.delete(cle);
+    for (const cle of suivi.keys()) if (!aHauteur(cases.get(cle)) && !SALLES.includes(cases.get(cle))) suivi.delete(cle);
   const vus = new Set();
   for (const [cle, n] of [...etages]) {
     if (vus.has(cle)) continue;
@@ -461,7 +535,7 @@ function nettoyerEtages() {          // suit le dessin : carreaux effacés, repe
 }
 let focusExport = true;              // mise en avant des légendes dans le PNG
 
-const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: ecrireMurs(), e: ecrireEtages(), l: lieux });
+const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: ecrireMurs(), e: ecrireEtages(), l: lieux, pr: profil, ou: ouvertures });
 const instantane = () => JSON.stringify(contenu());
 const projet = () => ({ ...contenu(), n: numero, vue, id: carte.id, nom: carte.nom, titre: titreCarte });
 const xy = cle => cle.split(',').map(Number);
@@ -477,6 +551,8 @@ function charger(p) {
   cadre = p.f || null;
   lireEtages(p.e);
   lieux = (p.l || []).map(l => ({ ...l, type: actuel(l.type) }));
+  profil = p.pr === 'hl' ? 'hl' : 'am';
+  ouvertures = (p.ou || []).map(o => ({ ...o }));
   zones = (p.z || [])                // retire les légendes fantômes
     .map(z => ({ ...z, cases: cellules(z) }))
     .filter(z => z.cases.length);
@@ -487,6 +563,7 @@ function charger(p) {
   refaire = [];
   selection.clear();
   if (p.vue) vue = p.vue; else centrer();
+  appliquerProfil();
   actualiser3D(true);
 }
 let minuterie = 0;
@@ -1123,6 +1200,7 @@ function peindreStades(g, ox, oy, t) {   // terrain tracé sur les stades rectan
 // Focus : tout est voilé, puis les éléments à légende sont repeints en pleine lumière
 function peindreCarte(g, ox, oy, t, l, h, focus) {
   grandsCoins = preparerCoins();     // sur la carte entière, avant le filtre du focus
+  if (profil === 'hl') return peindreHL(g, ox, oy, t), peindreChoisis(g, ox, oy, t);
   peindreElements(g, ox, oy, t, l, h);
   if (!focus) return peindreChoisis(g, ox, oy, t);
   const vedettes = reunion(zonesVivantes().filter(z => z.on)
@@ -1417,6 +1495,7 @@ const position = e => {
 const carreau = p => ({ x: Math.floor((p.x - vue.x) / vue.t), y: Math.floor((p.y - vue.y) / vue.t) });
 
 function poser(c, p) {               // un toucher pose, un second toucher retire
+  if (outil === 'facade') return ouvrirFacade(`${c.x},${c.y}`);
   const fx = (p.x - vue.x) / vue.t, fy = (p.y - vue.y) / vue.t;
   const dx = Math.abs(fx - Math.round(fx)), dy = Math.abs(fy - Math.round(fy));
   const bord = dx < dy               // la ligne la plus proche du doigt
@@ -1528,7 +1607,7 @@ canvas.addEventListener('pointerdown', e => {
   } else if (doigts.size === 1) {
     const commun = { avant: instantane(), selectionAvant: new Set(selection) };
     const c = carreau(p);
-    const trait = ['select', 'cadre', 'main'].includes(outil) ? '' : options.trait;
+    const trait = ['select', 'cadre', 'main', 'facade'].includes(outil) ? '' : options.trait;
     const sous = legendeSous(p);
     const net = sous && surEtiquette(sous, p);       // vraiment dessus, pas seulement dans la marge
     const pose = trait && trait !== 'toucher' && !net ? null : sous;
@@ -2608,7 +2687,7 @@ function voyager(de, vers) {         // Annuler et Rétablir : même trajet, dan
   vers.push(instantane());
   const s = JSON.parse(de.pop());
   cases = new Map(s.c); cadre = s.f; zones = s.z;
-  lireMurs(s.m); lireEtages(s.e); lieux = s.l || [];
+  lireMurs(s.m); lireEtages(s.e); lieux = s.l || []; ouvertures = s.ou || [];
   selection.clear();
   sauver(); afficher(); actualiser3D(true);
 }
@@ -2704,7 +2783,7 @@ async function remplirCartes() {
 document.querySelector('header b').onclick = () => { $('cartes').classList.add('ouvert'); remplirCartes(); };
 $('fermerCartes').onclick = () => $('cartes').classList.remove('ouvert');
 $('nouvelle').onclick = async () => {
-  await ouvrirCarte({ c: [], nom: 'Nouvelle carte' });
+  await ouvrirCarte({ c: [], nom: profil === 'hl' ? 'Map Half-Life' : 'Nouvelle carte', pr: profil });
   $('cartes').classList.add('ouvert');
   await remplirCartes();
   $('listeCartes').querySelector('.active button').click();   // on la nomme tout de suite
@@ -4018,8 +4097,11 @@ $('retablir3d').addEventListener('click', () => { if (!$('listeLeg3d').hidden) r
 const ouverte3d = () => $('vue3d').classList.contains('ouvert');
 function actualiser3D(tout) {        // après une modification ; « tout » : le sol aussi
   if (!monde || !ouverte3d()) return;
-  if (tout) construireSol();
-  construireBati();
+  if (profil === 'hl') construireHL();
+  else {
+    if (tout) construireSol();
+    construireBati();
+  }
   construireNoms();
   $('annuler3d').disabled = !historique.length;
   $('retablir3d').disabled = !refaire.length;
@@ -4061,7 +4143,7 @@ async function ouvrir3D() {
     cadrer3d();
     Object.assign(monde.survol, monde.but, { d: monde.but.d * 1.5, inc: 1.3, az: monde.but.az - .5 });      // arrivée en douceur
   }
-  aide3d(cases.size ? 'Un doigt : tourner · Deux doigts : déplacer et zoomer · Touche un bâtiment' : 'Dessine d’abord quelques bâtiments sur le plan.');
+  aide3d(cases.size && profil === 'hl' ? 'Un doigt : tourner · Deux doigts : déplacer et zoomer' : cases.size ? 'Un doigt : tourner · Deux doigts : déplacer et zoomer · Touche un bâtiment' : 'Dessine d’abord quelques bâtiments sur le plan.');
 }
 async function photo3d() {           // l'image de l'écran, en plus grand
   const { rendu, T } = monde, taille = rendu.getSize(new T.Vector2()), ratio = rendu.getPixelRatio();
@@ -4187,6 +4269,419 @@ window.addEventListener('popstate', () => {
 if (history.state?.calque) history.replaceState(null, '');
 for (const [id] of CALQUES)
   new MutationObserver(synchroRetour).observe($(id), { attributes: true, attributeFilter: ['class'] });
+/* ---------- Profil Half-Life : choix du profil ---------- */
+function appliquerProfil() {
+  const hl = profil === 'hl';
+  document.documentElement.classList.toggle('hl', hl);
+  document.querySelectorAll('#profils button').forEach(b => b.classList.toggle('on', b.dataset.pr === profil));
+  const interdit = hl ? outil === 'portail' || (CATEGORIES[outil] && !TYPES_HL.includes(outil)) : outil === 'facade' || TYPES_HL.includes(outil);
+  if (interdit) choisirOutil(hl ? 'salle' : 'b');
+}
+async function changerProfil(voulu) {   // chaque profil a ses propres cartes : rien ne se mélange
+  if (voulu === profil) return;
+  await ranger();
+  const toutes = await lireCartes().catch(() => []);
+  const autre = toutes.find(p => (p.pr || 'am') === voulu);
+  if (autre) return ouvrirCarte(autre);
+  if (!cases.size && !murs.size) {
+    profil = voulu;
+    appliquerProfil();
+    sauver();
+    return afficher();
+  }
+  await ouvrirCarte({ c: [], nom: voulu === 'hl' ? 'Map Half-Life' : 'Nouvelle carte', pr: voulu });
+}
+
+/* ---------- Murs et ouvertures ---------- */
+const PAS = [[0, -1], [1, 0], [0, 1], [-1, 0]];       // nord, est, sud, ouest
+const murVers = (x, y, d) => d === 0 ? `${x},${y},h` : d === 1 ? `${x + 1},${y},v` : d === 2 ? `${x},${y + 1},h` : `${x},${y},v`;
+const dansHL = (x, y) => TYPES_HL.includes(cases.get(`${x},${y}`));
+function mursHL() {                  // murs dessinés, plus ceux qui ferment les pièces
+  const tous = new Set(murs);
+  for (const [cle, type] of cases) {
+    if (!TYPES_HL.includes(type)) continue;
+    const [x, y] = xy(cle);
+    PAS.forEach(([dx, dy], d) => {
+      const voisin = cases.get(`${x + dx},${y + dy}`);
+      if (!TYPES_HL.includes(voisin) || (voisin !== type && SALLES.includes(voisin) && SALLES.includes(type))) tous.add(murVers(x, y, d));
+    });
+  }
+  return tous;
+}
+function cotes(bord) {               // les deux carreaux que sépare un mur
+  const [a, b, sens] = bord.split(','), x = +a, y = +b;
+  return [[x, y], sens === 'h' ? [x, y - 1] : [x - 1, y]];
+}
+const hauteurMur = bord => 128 * Math.max(1, ...cotes(bord).filter(([x, y]) => dansHL(x, y)).map(([x, y]) => etagesDe(`${x},${y}`)));
+function bordsSous({ o, l, a, w }) { // les murs qu'une ouverture traverse
+  const liste = [];
+  for (let i = Math.floor(a / 128); i * 128 < a + w; i++) liste.push(o === 'h' ? `${i},${l},h` : `${l},${i},v`);
+  return liste;
+}
+function ouverturesPosees(tous = mursHL()) {
+  return ouvertures.filter(o => bordsSous(o).every(b => tous.has(b)));
+}
+const NOMS_EL = { porte: 'Porte', fenetre: 'Fenêtre', trou: 'Ouverture', conduit: 'Conduit', echelle: 'Échelle' };
+const TEINTES_EL = { porte: '#ffb020', fenetre: '#5fe3ff', trou: '#e8efff', conduit: '#ff3df2', echelle: '#ffd23f' };
+const MOUVEMENTS = { coulisse: 'Coulissante', leve: 'Levante', pivote: 'Pivotante' };
+const nomEl = o => o.t === 'porte' && o.w >= 112 ? 'Double porte' : NOMS_EL[o.t];
+function souciDe(o) {                // ce qui gênerait dans le jeu
+  const dehors = bordsSous(o).some(b => cotes(b).some(([x, y]) => !dansHL(x, y)));
+  if ((o.t === 'porte' || o.t === 'trou') && (o.h < 80 || o.w < 48)) return 'trop petit pour le joueur (32 × 72)';
+  if (o.t === 'conduit' && (o.h < 48 || o.w < 48)) return 'trop étroit pour ramper : 48 au minimum';
+  if (dehors && o.t !== 'echelle') return o.t === 'conduit' ? 'ne mène nulle part' : 'donne sur le vide';
+  return '';
+}
+
+/* ---------- Plan du profil Half-Life ---------- */
+function peindreHL(g, ox, oy, t) {
+  g.save();
+  for (const [cle, type] of cases) {
+    if (!TYPES_HL.includes(type)) continue;
+    const [x, y] = xy(cle), px = ox + x * t, py = oy + y * t;
+    g.fillStyle = CATEGORIES[type][1] + (type === 'eau' || type === 'acide' ? '80' : '33');
+    g.fillRect(px, py, t + .5, t + .5);
+    g.strokeStyle = '#ffffff12';
+    g.lineWidth = 1;
+    g.strokeRect(px, py, t, t);
+  }
+  const trait = (o, l, de, vers, large, couleur, tirets = []) => {
+    g.beginPath();
+    g.setLineDash(tirets);
+    g.lineWidth = large;
+    g.strokeStyle = couleur;
+    if (o === 'h') { g.moveTo(ox + de * t, oy + l * t); g.lineTo(ox + vers * t, oy + l * t); }
+    else { g.moveTo(ox + l * t, oy + de * t); g.lineTo(ox + l * t, oy + vers * t); }
+    g.stroke();
+  };
+  const tous = mursHL(), epais = Math.max(2, t * .125);
+  g.lineCap = 'square';
+  for (const bord of tous) {
+    const [a, b, sens] = bord.split(',');
+    sens === 'h' ? trait('h', +b, +a, +a + 1, epais, '#cfe0ff') : trait('v', +a, +b, +b + 1, epais, '#cfe0ff');
+  }
+  g.lineCap = 'butt';
+  for (const el of ouverturesPosees(tous)) {
+    const de = el.a / 128, vers = (el.a + el.w) / 128;
+    if (el.t === 'echelle') { trait(el.o, el.l, de, vers, epais * 2.4, TEINTES_EL.echelle, [2, 2]); continue; }
+    trait(el.o, el.l, de, vers, epais * 1.3, '#05080f');
+    trait(el.o, el.l, de, vers, el.t === 'porte' ? epais : epais * .5, TEINTES_EL[el.t], el.t === 'conduit' ? [3, 3] : []);
+  }
+  g.restore();
+}
+
+/* ---------- Éditeur de façade ---------- */
+let face = null;                     // {cle: carreau touché, d: direction, choisi, decale}
+const piece = () => ensemble(face.cle);
+function pan() {                     // le mur vu dans cette direction, sur toute sa longueur
+  const tous = mursHL(), type = cases.get(face.cle), d = face.d, [dx, dy] = PAS[d], [rx, ry] = PAS[(d + 1) % 4];
+  const libre = (x, y, i) => cases.get(`${x + PAS[i][0]},${y + PAS[i][1]}`) === type && !tous.has(murVers(x, y, i));
+  let [x, y] = xy(face.cle);
+  while (libre(x, y, d)) { x += dx; y += dy; }
+  let debut = [x, y], n = 1;
+  while (libre(debut[0], debut[1], (d + 3) % 4) && tous.has(murVers(debut[0] - rx, debut[1] - ry, d))) debut = [debut[0] - rx, debut[1] - ry];
+  let [i, j] = debut;
+  while (libre(i, j, (d + 1) % 4) && tous.has(murVers(i + rx, j + ry, d))) { i += rx; j += ry; n++; }
+  const bords = Array.from({ length: n }, (_, k) => murVers(debut[0] + rx * k, debut[1] + ry * k, d));
+  const [a, b, o] = bords[0].split(',');
+  const l = +(o === 'h' ? b : a), places = bords.map(bd => +bd.split(',')[o === 'h' ? 0 : 1]);
+  const de = Math.min(...places) * 128, long = n * 128;
+  const miroir = d >= 2;             // vu du sud ou de l'ouest, la gauche est à l'autre bout
+  return { bords, o, l, de, long, miroir, haut: Math.max(...bords.map(hauteurMur)), x, y };
+}
+const xEcran = (p, el) => p.miroir ? p.de + p.long - el.a - el.w : el.a - p.de;      // position vue de face
+const depuisEcran = (p, x, w) => p.miroir ? p.de + p.long - x - w : p.de + x;
+const surLePan = p => ouvertures.filter(el => el.o === p.o && el.l === p.l && el.a < p.de + p.long && el.a + el.w > p.de);
+const seTouchent = (p, q) => p !== q && p.o === q.o && p.l === q.l && p.a < q.a + q.w && p.a + p.w > q.a && p.z < q.z + q.h && p.z + p.h > q.z;
+const caler = v => Math.round(v / 16) * 16;
+const borner = (v, a, b) => Math.max(a, Math.min(b, v));
+function ajuster(p, el) {            // l'élément reste dans le mur
+  el.w = borner(el.w, 16, p.long);
+  el.h = borner(el.h, 16, p.haut);
+  el.z = borner(el.z, 0, p.haut - el.h);
+  el.a = depuisEcran(p, borner(xEcran(p, el), 0, p.long - el.w), el.w);
+}
+function modifierFace(action) {
+  const avant = instantane();
+  action();
+  memoriser(avant);
+  dessinerFace();
+  afficher();
+}
+function ouvrirFacade(cle) {
+  if (!TYPES_HL.includes(cases.get(cle))) return;
+  face = { cle, d: face?.d ?? 0, choisi: null, decale: 0 };
+  $('facade').classList.add('ouvert');
+  dessinerFace();
+}
+function tournerFace(sens) {
+  Object.assign(face, { d: (face.d + sens + 4) % 4, choisi: null, decale: 0 });
+  dessinerFace();
+}
+function preparer(canvas) {
+  const r = devicePixelRatio || 1, l = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = l * r; canvas.height = h * r;
+  const g = canvas.getContext('2d');
+  g.scale(r, r);
+  return [g, l, h];
+}
+function dessinerFace() {
+  if (!face || !$('facade').classList.contains('ouvert')) return;
+  if (!TYPES_HL.includes(cases.get(face.cle))) return $('fermerFacade').click();
+  const p = pan(), elements = surLePan(p);
+  if (!elements.includes(face.choisi)) face.choisi = null;
+  $('nomFace').textContent = `Face ${['nord', 'est', 'sud', 'ouest'][face.d]} · ${CATEGORIES[cases.get(face.cle)][0]}`;
+  $('tailleFace').textContent = `${p.long} × ${p.haut} unités`;
+  $('hautPiece').textContent = etagesDe(face.cle) * 128;
+  $('basPiece').disabled = etagesDe(face.cle) < 2;
+  $('hautPlus').disabled = etagesDe(face.cle) > 3;
+  const soucis = elements.map(el => souciDe(el) && `${nomEl(el)} : ${souciDe(el)}`).filter(Boolean);
+  if (elements.some(el => elements.some(q => seTouchent(el, q)))) soucis.push('Deux éléments se chevauchent.');
+  $('alerteFace').textContent = [...new Set(soucis)].slice(0, 3).join('\n');
+  const el = face.choisi;
+  $('reglageFac').hidden = !el;
+  if (el) {
+    $('nomElement').textContent = nomEl(el);
+    $('mesureElement').textContent = `${el.w} × ${el.h} · à ${xEcran(p, el)} du coin · sol +${el.z}`;
+    $('mouvement').hidden = el.t !== 'porte';
+    $('mouvement').textContent = MOUVEMENTS[el.m] || '';
+  }
+  dessinerBoussole(p);
+
+  // Le mur vu de face : on tient au moins 4 carreaux à l'écran, le reste se fait glisser
+  const [g, l, h] = preparer($('vueFace'));
+  const s = Math.min((h - 44) / p.haut, Math.max((l - 24) / p.long, (l - 24) / 512));
+  face.decale = borner(face.decale, Math.min(0, l - 24 - p.long * s), 0);
+  const x0 = p.long * s < l - 24 ? (l - p.long * s) / 2 : 12 + face.decale, sol = (h + p.haut * s) / 2;
+  face.vue = { s, x0, sol, p };
+  const rect = (x, z, w, t) => [x0 + x * s, sol - (z + t) * s, w * s, t * s];
+  g.fillStyle = '#16213a';
+  g.fillRect(...rect(0, 0, p.long, p.haut));
+  for (let x = 0; x <= p.long; x += 16) { g.fillStyle = x % 128 ? '#ffffff0c' : '#ffffff38'; g.fillRect(x0 + x * s, sol - p.haut * s, 1, p.haut * s); }
+  for (let z = 0; z <= p.haut; z += 16) { g.fillStyle = z % 128 ? '#ffffff0c' : '#ffffff38'; g.fillRect(x0, sol - z * s, p.long * s, 1); }
+  g.fillStyle = '#5ef0b0'; g.fillRect(x0, sol, p.long * s, 3);
+  for (const e of elements) {
+    const r = rect(xEcran(p, e), e.z, e.w, e.h), [x, y, w, t] = r, c = TEINTES_EL[e.t];
+    g.fillStyle = e.t === 'porte' ? '#5a3f12' : e.t === 'fenetre' ? '#0f4a63' : e.t === 'echelle' ? '#00000000' : '#02040a';
+    g.fillRect(...r);
+    g.strokeStyle = c; g.lineWidth = e === face.choisi ? 3 : 1.5;
+    g.strokeRect(...r);
+    g.lineWidth = 1.5;
+    g.beginPath();
+    if (e.t === 'echelle') for (let k = 0; k <= e.h; k += 16) { g.moveTo(x, y + k * s); g.lineTo(x + w, y + k * s); }
+    if (e.t === 'fenetre') { g.moveTo(x + w / 2, y); g.lineTo(x + w / 2, y + t); }
+    if (e.t === 'conduit') for (let k = 1; k < 4; k++) { g.moveTo(x, y + t * k / 4); g.lineTo(x + w, y + t * k / 4); }
+    if (e.t === 'porte' && e.w >= 112) { g.moveTo(x + w / 2, y); g.lineTo(x + w / 2, y + t); }
+    g.stroke();
+    if (e === face.choisi) { g.fillStyle = c; g.beginPath(); g.arc(x + w, y, 9, 0, 7); g.fill(); }
+  }
+  // Le joueur, pour l'échelle : 32 × 72 unités
+  g.fillStyle = '#00e5ff44';
+  const px = x0 + 20 * s;
+  g.fillRect(px, sol - 58 * s, 32 * s, 58 * s);
+  g.beginPath(); g.arc(px + 16 * s, sol - 65 * s, 8 * s, 0, 7); g.fill();
+  g.fillStyle = '#dbeafe99'; g.font = '11px system-ui'; g.textAlign = 'center';
+  g.fillText(elements.length ? 'Touche un élément, glisse-le ou tire son rond' : 'Ajoute un élément avec les boutons ci-dessous', l / 2, h - 7);
+}
+function dessinerBoussole(p) {       // la pièce vue d'en haut, le mur affiché en couleur
+  const [g, l, h] = preparer($('boussole'));
+  const pts = piece().map(xy);
+  const x1 = Math.min(...pts.map(q => q[0])), x2 = Math.max(...pts.map(q => q[0])) + 1;
+  const y1 = Math.min(...pts.map(q => q[1])), y2 = Math.max(...pts.map(q => q[1])) + 1;
+  const t = Math.min((l - 24) / (x2 - x1), (h - 24) / (y2 - y1), 24), ox = l / 2 - (x1 + x2) / 2 * t, oy = h / 2 - (y1 + y2) / 2 * t;
+  g.fillStyle = '#2b3a5e';
+  for (const [x, y] of pts) g.fillRect(ox + x * t, oy + y * t, t + .5, t + .5);
+  g.strokeStyle = '#00e5ff'; g.lineWidth = 3;
+  for (const bord of p.bords) {
+    const [a, b, sens] = bord.split(',');
+    g.beginPath(); g.moveTo(ox + a * t, oy + b * t);
+    g.lineTo(ox + (+a + (sens === 'h')) * t, oy + (+b + (sens === 'v')) * t); g.stroke();
+  }
+  const [x, y] = xy(face.cle);
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(ox + (x + .5) * t, oy + (y + .5) * t, 3, 0, 7); g.fill();
+  g.font = '10px system-ui'; g.textAlign = 'center'; g.fillText('N', l / 2, 10);
+}
+function ajouterElement(genre) {
+  const p = face.vue.p;
+  const base = {
+    porte: { t: 'porte', w: 64, h: 112, z: 0, m: 'coulisse' }, double: { t: 'porte', w: 128, h: 112, z: 0, m: 'coulisse' },
+    fenetre: { t: 'fenetre', w: 64, h: 48, z: 48 }, trou: { t: 'trou', w: 96, h: 112, z: 0 },
+    conduit: { t: 'conduit', w: 48, h: 48, z: 0 }, echelle: { t: 'echelle', w: 32, h: p.haut, z: 0 }
+  }[genre];
+  const el = { ...base, o: p.o, l: p.l, w: Math.min(base.w, p.long), a: p.de };
+  const milieu = caler((p.long - el.w) / 2);
+  let libre = null;                  // la place libre la plus proche du milieu
+  for (let ecart = 0; libre === null && ecart <= p.long; ecart += 16)
+    for (const x of [milieu - ecart, milieu + ecart]) {
+      el.a = depuisEcran(p, x, el.w);
+      if (libre === null && x >= 0 && x + el.w <= p.long && !surLePan(p).some(q => seTouchent(el, q))) libre = x;
+    }
+  if (libre === null) return $('alerteFace').textContent = 'Plus de place sur ce mur.';
+  el.a = depuisEcran(p, libre, el.w);
+  face.choisi = el;
+  face.decale = Math.min(0, face.vue.s * -(libre + el.w / 2) + $('vueFace').clientWidth / 2);
+  modifierFace(() => ouvertures.push(el));
+}
+function copierFaces() {             // même disposition sur les trois autres murs de la pièce
+  const p = face.vue.p, modeles = surLePan(p).map(el => ({ ...el, x: xEcran(p, el) })), depart = face.d;
+  if (!modeles.length) return $('alerteFace').textContent = 'Rien à copier sur ce mur.';
+  let copies = 0;
+  modifierFace(() => {
+    for (let k = 1; k < 4; k++) {
+      face.d = (depart + k) % 4;
+      const q = pan();
+      for (const { x, ...m } of modeles) {
+        if (x + m.w > q.long || m.z + m.h > q.haut) continue;
+        const el = { ...m, o: q.o, l: q.l, a: depuisEcran(q, x, m.w) };
+        if (ouvertures.some(autre => seTouchent(el, autre))) continue;
+        ouvertures.push(el);
+        copies++;
+      }
+    }
+    face.d = depart;
+  });
+  $('alerteFace').textContent = copies ? `${copies} élément${copies > 1 ? 's' : ''} copié${copies > 1 ? 's' : ''}.` : 'Pas de place libre sur les autres murs.';
+}
+function brancherFacade() {
+  CALQUES.unshift(['facade', '#fermerFacade']);
+  new MutationObserver(synchroRetour).observe($('facade'), { attributes: true, attributeFilter: ['class'] });
+  document.querySelectorAll('#profils button').forEach(b => b.onclick = () => changerProfil(b.dataset.pr));
+  $('fermerFacade').onclick = () => { $('facade').classList.remove('ouvert'); afficher(); };
+  $('tournerG').onclick = () => tournerFace(-1);
+  $('tournerD').onclick = () => tournerFace(1);
+  $('basPiece').onclick = () => modifierFace(() => { const n = etagesDe(face.cle) - 1; piece().forEach(k => etages.set(k, n)); surLePan(pan()).forEach(el => ajuster(pan(), el)); });
+  $('hautPlus').onclick = () => modifierFace(() => { const n = etagesDe(face.cle) + 1; piece().forEach(k => etages.set(k, n)); });
+  document.querySelectorAll('#ajoutFac button').forEach(b => b.onclick = () => ajouterElement(b.dataset.el));
+  document.querySelectorAll('#reglageFac [data-d]').forEach(b => b.onclick = () => modifierFace(() => {
+    const el = face.choisi, p = face.vue.p, cote = b.dataset.d[0], x = xEcran(p, el);
+    el[cote] = borner(el[cote] + 16 * b.dataset.d.slice(1), 16, cote === 'w' ? p.long - x : p.haut - el.z);
+    el.a = depuisEcran(p, x, el.w);
+  }));
+  $('mouvement').onclick = () => modifierFace(() => {
+    const liste = Object.keys(MOUVEMENTS), el = face.choisi;
+    el.m = liste[(liste.indexOf(el.m) + 1) % liste.length];
+  });
+  $('retirerElement').onclick = () => modifierFace(() => { ouvertures = ouvertures.filter(el => el !== face.choisi); face.choisi = null; });
+  $('copierFaces').onclick = copierFaces;
+  $('annulerFac').onclick = () => { $('annuler').click(); face.choisi = null; dessinerFace(); };
+  $('voirFac').onclick = () => { $('fermerFacade').click(); ouvrir3D(); };
+
+  const zone = $('vueFace');
+  let prise = null;
+  const ici = e => { const r = zone.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  zone.addEventListener('pointerdown', e => {
+    if (prise || !face) return;
+    try { zone.setPointerCapture(e.pointerId); } catch (x) {}
+    const q = ici(e), { s, x0, sol, p } = face.vue, x = (q.x - x0) / s, z = (sol - q.y) / s, choisi = face.choisi;
+    let mode = 'glisser', el = null;
+    if (choisi && Math.hypot(q.x - x0 - (xEcran(p, choisi) + choisi.w) * s, q.y - sol + (choisi.z + choisi.h) * s) < 22) { mode = 'taille'; el = choisi; }
+    else {
+      el = surLePan(p).reverse().find(o => x >= xEcran(p, o) && x <= xEcran(p, o) + o.w && z >= o.z && z <= o.z + o.h) || null;
+      if (el) mode = 'bouger';
+    }
+    face.choisi = el;
+    prise = { mode, el, id: e.pointerId, depart: q, avant: instantane(), decale: face.decale, x: el && xEcran(p, el), z: el?.z };
+    dessinerFace();
+  });
+  zone.addEventListener('pointermove', e => {
+    if (!prise || e.pointerId !== prise.id) return;
+    const q = ici(e), { s, p } = face.vue, { el, mode } = prise;
+    const dx = q.x - prise.depart.x, dy = q.y - prise.depart.y;
+    if (mode === 'glisser') face.decale = prise.decale + dx;
+    else if (mode === 'bouger') {
+      el.z = borner(caler(prise.z - dy / s), 0, p.haut - el.h);
+      el.a = depuisEcran(p, borner(caler(prise.x + dx / s), 0, p.long - el.w), el.w);
+    } else {                         // le rond en haut à droite : largeur et hauteur
+      const { s: e2, x0, sol } = face.vue, x = xEcran(p, el);
+      el.w = borner(caler((q.x - x0) / e2 - x), 16, p.long - x);
+      el.h = borner(caler((sol - q.y) / e2 - el.z), 16, p.haut - el.z);
+      el.a = depuisEcran(p, x, el.w);
+    }
+    dessinerFace();
+  });
+  const lacher = e => {
+    if (!prise || e.pointerId !== prise.id) return;
+    const { avant, el } = prise;
+    prise = null;
+    if (el) { memoriser(avant); afficher(); }
+    dessinerFace();
+  };
+  zone.addEventListener('pointerup', lacher);
+  zone.addEventListener('pointercancel', lacher);
+  new ResizeObserver(() => dessinerFace()).observe(zone);
+}
+brancherFacade();
+
+/* ---------- Vue 3D du profil Half-Life : pièces sans plafond ---------- */
+function construireHL() {
+  const { T, sol, bati, lune, rendu } = monde;
+  vider3d(sol);
+  vider3d(bati);
+  monde.volumes = [];
+  monde.facades = new Map();
+  const b = limites3d(), taille = Math.max(b.x2 - b.x1, b.y2 - b.y1, 6), centre = [(b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2];
+  const lots = new Map();
+  const bloc = (couleur, x, y, z, lx, ly, lz, opacite = 1) => {
+    const cle = `${couleur} ${opacite}`;
+    if (!lots.has(cle)) lots.set(cle, { couleur, opacite, liste: [] });
+    lots.get(cle).liste.push([x, y, z, lx, ly, lz]);
+  };
+  const SOLS = { salle: '#34466f', couloir: '#4a5570', cour: '#3f6a45', eau: '#1479b8', acide: '#6fae10' };
+  for (const [cle, type] of cases) {
+    if (!SOLS[type]) continue;
+    const [x, y] = xy(cle);
+    bloc(SOLS[type], x + .5, -.03, y + .5, .99, .05, .99);
+  }
+  const tous = mursHL(), posees = ouverturesPosees(tous);
+  // Un rectangle posé sur un mur, en unités : de a à a + w le long du mur, de z à z + h
+  const plaque = (o, l, a, w, z, h, epais, couleur, opacite) => o === 'h'
+    ? bloc(couleur, (a + w / 2) / 128, (z + h / 2) / 128, l, w / 128, h / 128, epais, opacite)
+    : bloc(couleur, l, (z + h / 2) / 128, (a + w / 2) / 128, epais, h / 128, w / 128, opacite);
+  let sommet = 1;
+  for (const bord of tous) {
+    const [x, y, sens] = bord.split(','), o = sens, l = +(o === 'h' ? y : x), de = +(o === 'h' ? x : y) * 128;
+    const haut = hauteurMur(bord);
+    sommet = Math.max(sommet, haut / 128);
+    const trous = posees.filter(el => el.t !== 'echelle' && el.o === o && el.l === l && el.a < de + 128 && el.a + el.w > de);
+    const xs = [...new Set([de, de + 128, ...trous.flatMap(t => [t.a, t.a + t.w]).filter(v => v > de && v < de + 128)])].sort((p, q) => p - q);
+    const zs = [...new Set([0, haut, ...trous.flatMap(t => [t.z, t.z + t.h]).filter(v => v > 0 && v < haut)])].sort((p, q) => p - q);
+    for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) {
+      const cx = (xs[i - 1] + xs[i]) / 2, cz = (zs[j - 1] + zs[j]) / 2;
+      if (trous.some(t => cx > t.a && cx < t.a + t.w && cz > t.z && cz < t.z + t.h)) continue;
+      plaque(o, l, xs[i - 1], xs[i] - xs[i - 1], zs[j - 1], zs[j] - zs[j - 1], .125, '#8c9bbd');
+    }
+  }
+  for (const el of posees) {
+    const { t, o, l, a, w, z, h } = el;
+    if (t === 'porte') {
+      plaque(o, l, a + 2, w - 4, z, h - 2, .06, TEINTES_EL.porte);
+      if (w >= 112) plaque(o, l, a + w / 2 - 2, 4, z, h - 2, .08, '#3a2a08');
+    }
+    if (t === 'fenetre') plaque(o, l, a, w, z, h, .03, TEINTES_EL.fenetre, .35);
+    if (t === 'conduit') for (let k = 1; k < 4; k++) plaque(o, l, a, w, z + h * k / 4 - 1.5, 3, .14, TEINTES_EL.conduit);
+    if (t === 'echelle') {
+      for (const bout of [a, a + w - 3]) plaque(o, l, bout, 3, z, h, .2, TEINTES_EL.echelle);
+      for (let k = 8; k < h; k += 16) plaque(o, l, a, w, z + k, 3, .2, TEINTES_EL.echelle);
+    }
+  }
+  const cube = new T.BoxGeometry(1, 1, 1);
+  for (const { couleur, opacite, liste } of lots.values()) {
+    const m = new T.InstancedMesh(cube.clone(), new T.MeshLambertMaterial({ color: couleur, transparent: opacite < 1, opacity: opacite }), liste.length);
+    liste.forEach(([x, y, z, lx, ly, lz], i) => m.setMatrixAt(i, new T.Matrix4().makeScale(lx, ly, lz).setPosition(x, y, z)));
+    m.castShadow = opacite === 1;
+    m.receiveShadow = true;
+    m.userData.jetable = true;
+    bati.add(m);
+  }
+  cube.dispose();
+  Object.assign(monde, { taille, centre, bornes: b, sommet });
+  const r = taille * .75 + sommet;
+  lune.target.position.set(centre[0], 0, centre[1]);
+  lune.position.set(centre[0] - r * .55, r * 1.1 + sommet, centre[1] + r * .75);
+  Object.assign(lune.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .1, far: r * 4 });
+  lune.shadow.camera.updateProjectionMatrix();
+  rendu.shadowMap.needsUpdate = true;
+}
 /* ---------- Sauvegarde GitHub : un fichier par carte, dans le dossier « cartes » ---------- */
 const DOSSIER = 'cartes';
 const BRANCHE = 'cartes';            // branche à part : enregistrer une carte ne republie pas le site
@@ -4415,7 +4910,8 @@ async function lienVisite() {        // la structure, les noms et les légendes 
     c: [...cases], m: ecrireMurs(), e: ecrireEtages(),
     l: lieux.map(({ nom, type, niveau, face, cases: cles }) => ({ nom, type, niveau, face, cases: cles, annee: '', note: '' })),
     z: zonesVivantes().filter(legendeEn3d).map(z => ({ nom: z.nom, cases: cellules(z), on: true })),
-    o: { tex: options.tex, ico: options.ico }
+    o: { tex: options.tex, ico: options.ico },
+    pr: profil, ou: ouvertures
   };
   const octets = new Uint8Array(await passer(new TextEncoder().encode(JSON.stringify(donnees)), new CompressionStream('deflate-raw')));
   let texte = '';
