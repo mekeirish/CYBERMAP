@@ -327,7 +327,9 @@ html:not(.visite) #vue3d:not(.marche):has(#fiche3d.ouvert) #cote3d{top:calc(62px
 #palette button:is([data-o=bati],[data-o=jardin]){display:none}
 html.hl #palette button:is([data-o=bati],[data-o=jardin]){display:flex}
 #natureFac{width:100%;margin-top:6px;--k:var(--vert);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
-#natureFac[hidden],#rangPlanchers[hidden],#vueEtages[hidden]{display:none}
+#facade{overflow-y:auto}
+#etagerFen{--k:var(--cyan);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
+#etagerFen[hidden],#natureFac[hidden],#rangPlanchers[hidden],#vueEtages[hidden]{display:none}
 /* Planchers : un bouton par étage, puis l'escalier */
 #rangPlanchers{font:12px system-ui,sans-serif;--k:var(--orange)}
 #rangPlanchers>div{flex:1;display:flex;gap:5px;min-width:0;overflow-x:auto}
@@ -600,6 +602,7 @@ html.visite #barreLibres{display:none}
     <button data-el="porte">Porte</button><button data-el="double">Double porte</button><button data-el="fenetre">Fenêtre</button>
     <button data-el="trou">Ouverture</button><button data-el="conduit">Conduit</button><button data-el="echelle">Échelle</button>
   </div>
+  <button id="etagerFen" hidden>Fenêtres à chaque étage</button>
   <div class="rangfac piedfac"><button id="copierFaces">Copier sur les autres faces</button><button id="annulerFac">↶</button><button id="voirFac" class="fort">Voir en 3D</button></div>
 </div>
 <div id="relief">
@@ -5036,6 +5039,17 @@ function batimentTouche(vu, camera) {
     .find(e => u >= e.a - 4 && u <= e.a + e.w + 4 && v >= e.z - 4 && v <= e.z + e.h + 4);
   return { cle, d, element: element || null, centre: u, dehors: true };
 }
+// Les fenêtres à ajouter pour que chaque étage de la face ait les mêmes
+function fenetresParEtage(p) {
+  const deja = surLePan(p), ajouts = [];
+  for (const f of deja.filter(el => el.t === 'fenetre' && !el.auto))
+    for (let bas = 0; bas < p.haut; bas += 128) {
+      const copie = { ...f, z: bas + f.z % 128 };
+      if (copie.z + copie.h > p.haut || [...deja, ...ajouts].some(q => seTouchent(copie, q))) continue;     // place prise
+      ajouts.push(copie);
+    }
+  return ajouts;
+}
 const etagesFace = () => face.lien ? areteFace().forme.h : etagesDe(face.cle);
 function changerHauteurFace(n) {
   if (face.lien) areteFace().forme.h = n;
@@ -5365,6 +5379,7 @@ function dessinerFace() {
   const soucis = elements.map(el => souciDe(el) && `${nomEl(el)} : ${souciDe(el)}`).filter(Boolean);
   if (elements.some(el => elements.some(q => seTouchent(el, q)))) soucis.push('Deux éléments se chevauchent.');
   const etage = majPlanchers(nature);
+  $('etagerFen').hidden = !fenetresParEtage(p).length;
   for (const k of etage?.poses || [])
     for (const e of elements) if (e.t !== 'echelle' && e.z < k * 128 && e.z + e.h > k * 128 - 16) soucis.push(`${nomEl(e)} : coupé par le plancher du ${nomNiveau(k)}.`);
   if (etage?.poses.length && !etage.p.e && !etage.p.fixe) soucis.push('Pas la place pour un escalier : il faut 3 × 2 carreaux libres.');
@@ -5510,6 +5525,7 @@ function brancherFacade() {
   });
   $('retirerElement').onclick = () => modifierFace(() => { ouvertures = ouvertures.filter(el => el !== face.choisi); face.choisi = null; });
   $('copierFaces').onclick = copierFaces;
+  $('etagerFen').onclick = () => modifierFace(() => ouvertures.push(...fenetresParEtage(pan())));
   $('annulerFac').onclick = () => { $('annuler').click(); face.choisi = null; dessinerFace(); };
   $('voirFac').onclick = () => { $('fermerFacade').click(); if (!ouverte3d()) ouvrir3D(); };
   // En Half-Life, la façade se choisit dans la 3D
