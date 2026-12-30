@@ -4227,6 +4227,7 @@ function toucher3d(p, double) {      // quel nom, quel bâtiment, quel carreau, 
     if (sol) Object.assign(but, { x: sol.x, z: sol.z, d: Math.max(3, but.d * .5) });
     return animer3d();
   }
+  if (!vu && rayon.intersectObjects(monde.bati.children, false)[0]?.object.userData.forme) aide3d('Bâtiment oblique : touche « En carreaux » sur le plan pour le modifier.');
   if (!vu) return fermerFiche3d();
   const { cles, n } = vu.object.userData.bloc, { point, face: { normal } } = vu;
   let cle = `${Math.floor(point.x - normal.x * .03)},${Math.floor(point.z - normal.z * .03)}`;
@@ -5875,7 +5876,10 @@ const extrapoler = (() => {
   const SECOURS = '2026-10-21.0';
   // Largeur en mètres des voies pour véhicules ; les autres classes sont des chemins
   const LARGEURS = { motorway: 14, trunk: 12, primary: 11, secondary: 9, tertiary: 8, residential: 6, unclassified: 6, living_street: 5, service: 4, pedestrian: 4, track: 3, unknown: 4 };
-  let fiche, plan, outils, version = '', recu = 0, pr = 'am', compacte = false, occupe = false;
+  let fiche, plan, outils, version = '', recu = 0, pr = 'am', compacte = false, occupe = false, satellite = false;
+  const VERTS = /^(park|garden|grass|grassland|meadow|village_green|recreation_ground|dog_park|flowerbed|forest|wood|orchard|shrub|scrub|allotments|plant_nursery)$/;
+  // Seuls les bâtiments d'OpenStreetMap sont dessinés sur la carte affichée ; les autres sont devinés par satellite
+  const surLaCarte = f => JSON.stringify(f.properties).includes('OpenStreetMap');
   const archives = {};
 
   /* --- Fenêtre --- */
@@ -5894,6 +5898,7 @@ const extrapoler = (() => {
       <div class="rang" id="exHL"><button class="large" id="exPleine">200 m (échelle réelle)</button><button class="large" id="exCompacte">Compacte 250 m</button></div>
       <div class="rang" id="exLibre"><input id="exTaille" type="range" min="50" max="500" step="10" value="200" aria-label="Taille du cadre"><output id="exMetres">200 m</output></div>
       <div class="rang"><span class="large">Étages des bâtiments sans donnée</span><select id="exEtages"><option value="0">Auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+      <div class="rang"><span class="large">Ajouter les formes vues par satellite, absentes de la carte</span><button id="exSatellite">Non</button></div>
       <p id="exRapport"></p>
       <button id="exGenerer">Générer la carte</button>
       <button id="exVoir" class="on">Voir ma carte</button>`;
@@ -5911,6 +5916,12 @@ const extrapoler = (() => {
     $('exDroite').onclick = () => plan?.easeTo({ bearing: plan.getBearing() - 2, duration: 150 });
     $('exNord').onclick = () => plan?.easeTo({ bearing: 0 });
     $('exAligner').onclick = aligner;
+    $('exSatellite').onclick = () => {
+      satellite = !satellite;
+      $('exSatellite').textContent = satellite ? 'Oui' : 'Non';
+      $('exSatellite').classList.toggle('on', satellite);
+      regler(pr);
+    };
     $('exGenerer').onclick = generer;
     CALQUES.unshift(['extra', '#exFermer']);
     new MutationObserver(synchroRetour).observe(fiche, { attributes: true, attributeFilter: ['class'] });
@@ -6056,7 +6067,7 @@ const extrapoler = (() => {
       }
     });
   }
-  async function lire(theme, couche, zone) {
+  async function lire(theme, couches, zone) {
     const source = archive(theme), z = Math.min(14, (await source.getHeader()).maxZoom);
     const tx = lng => Math.floor((lng + 180) / 360 * 2 ** z);
     const ty = lat => {
@@ -6068,8 +6079,11 @@ const extrapoler = (() => {
       for (let y = ty(zone.getNorth()); y <= ty(zone.getSouth()); y++) {
         const reponse = await source.getZxy(z, x, y);
         if (!reponse) continue;
-        const c = new outils.VectorTile(new outils.Pbf(new Uint8Array(reponse.data))).layers[couche];
-        for (let i = 0; c && i < c.length; i++) liste.push(c.feature(i).toGeoJSON(x, y, z));
+        const { layers } = new outils.VectorTile(new outils.Pbf(new Uint8Array(reponse.data)));
+        for (const couche of couches) {
+          const c = layers[couche];
+          for (let i = 0; c && i < c.length; i++) liste.push({ ...c.feature(i).toGeoJSON(x, y, z), couche });
+        }
       }
     return liste;
   }
@@ -6242,12 +6256,36 @@ const extrapoler = (() => {
   }
 
   /* --- Conversion --- */
-  function convertir({ ecran, n, metres, pour, defaut, batiments, voies, eaux }) {
+  function convertir({ ecran, n, metres, pour, defaut, batiments, voies, eaux, verts }) {
     const pas = metres / n;
     const vers = p => { const [d, h] = ecran(p); return [(d + metres / 2) / pas, (metres / 2 - h) / pas]; };
     const sol = new Map(), formes = [];
     let nbEaux = 0, nbVoies = 0;
+    const vert = pour === 'hl' ? 'jardin' : 'v', jardins = new Set();
     if (pour === 'hl') for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) sol.set(`${i},${j}`, 'cour');
+    // Un contour presque droit passe sur la grille ; sinon null, il reste oblique
+    const surGrille = anneaux => {
+      const { angle, part } = dominante(anneaux);
+      if (Math.abs(angle) > DROIT || part < .6) return null;
+      // On le tourne d'abord sur lui-même pour annuler son petit angle
+      const pts = anneaux[0], cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      const a = -angle * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
+      return anneaux.map(r => redresser(r.map(([x, y]) => [cx + (x - cx) * co - (y - cy) * si, cy + (x - cx) * si + (y - cy) * co])));
+    };
+    verts.forEach((f, i) => {
+      for (const poly of polygones(f.geometry)) {
+        const anneaux = poly.map(a => couper(a.slice(0, -1).map(vers), n)).filter(a => a.length > 2);
+        if (!anneaux.length || Math.abs(aire(anneaux[0])) < 1) continue;
+        const droits = surGrille(anneaux);
+        if (droits) remplir(droits, n, k => sol.set(k, vert));
+        else {
+          const lisses = anneaux.map(lisser).filter(a => a.length > 2);
+          if (!lisses.length) continue;
+          formes.push({ k: vert, p: lisses });
+        }
+        jardins.add(f.properties.id || i);
+      }
+    });
     if (pour === 'hl') for (const f of eaux) {
       if (f.properties.subtype === 'physical') continue;
       let vu = false;
@@ -6269,7 +6307,7 @@ const extrapoler = (() => {
           if (sorte === 'r') nbVoies++;
           if (droite) {
             const demi = largeur / 2 / pas;
-            tracer(droite, demi, n, k => { if (sorte === 'r') fils.add(k); else if (!sol.has(k)) sol.set(k, 't'); });
+            tracer(droite, demi, n, k => { if (sorte === 'r') fils.add(k); else if (!sol.has(k) || sol.get(k) === 'v') sol.set(k, 't'); });
           } else if (pour === 'am') {
             formes.push({ k: sorte, w: huitieme(Math.max(.5, largeur / pas)), p: alleger(morceau, .15).map(p => p.map(huitieme)) });
           }
@@ -6297,12 +6335,8 @@ const extrapoler = (() => {
       for (const poly of polys) {
         const anneaux = poly.map(a => couper(a, n)).filter(a => a.length > 2);
         if (!anneaux.length) continue;
-        const { angle, part } = dominante(anneaux);
-        if (Math.abs(angle) <= DROIT && part >= .6) {
-          // On le tourne d'abord sur lui-même pour annuler son petit angle
-          const pts = anneaux[0], cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-          const a = -angle * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
-          const droits = anneaux.map(r => redresser(r.map(([x, y]) => [cx + (x - cx) * co - (y - cy) * si, cy + (x - cx) * si + (y - cy) * co])));
+        const droits = surGrille(anneaux);
+        if (droits) {
           const no = liste.length, cles = [];
           remplir(droits, n, k => { if (!proprio.has(k)) { proprio.set(k, no); cles.push(k); } });
           if (!cles.length) continue;
@@ -6334,7 +6368,8 @@ const extrapoler = (() => {
       if (droite !== undefined && droite !== no) m.push(`${x + 1},${y},v`);
       if (bas !== undefined && bas !== no) m.push(`${x},${y + 1},h`);
     }
-    return { c: [...sol], m, e, li: formes, batiments: total, obliques, estimes, habituel, voies: nbVoies, eaux: nbEaux };
+    formes.forEach((f, i) => { f.id = i; });
+    return { c: [...sol], m, e, li: formes, verts: jardins.size, batiments: total, obliques, estimes, habituel, voies: nbVoies, eaux: nbEaux };
   }
 
   /* --- Alignement automatique --- */
@@ -6345,7 +6380,7 @@ const extrapoler = (() => {
     try {
       await preparer();
       const r = repere(cote());
-      const batiments = await lire('buildings', 'building', r.zone);
+      const batiments = (await lire('buildings', ['building'], r.zone)).filter(f => satellite || surLaCarte(f));
       // Contours en mètres sur l'écran, limités à ce qui est dans le cadre
       const d = cote() / 2;
       const anneaux = batiments.flatMap(f => polygones(f.geometry)).map(p => p[0].slice(0, -1).map(r.ecran))
@@ -6376,21 +6411,29 @@ const extrapoler = (() => {
       dire('Lecture des bâtiments…');
       await preparer();
       etape = 'lecture des bâtiments';
-      const batiments = await lire('buildings', 'building', r0.zone);
-      dire('Lecture des rues…');
+      const tous = await lire('buildings', ['building'], r0.zone);
+      const batiments = tous.filter(f => satellite || surLaCarte(f));
+      const ignores = new Set(tous.filter(f => !satellite && !surLaCarte(f) && polygones(f.geometry).some(p => {
+        return p[0].map(r0.ecran).some(([x, y]) => Math.abs(x) < metres / 2 && Math.abs(y) < metres / 2);
+      })).map(f => f.properties.id)).size;
+      dire('Lecture des rues et des jardins…');
       // Des rues ou de l'eau illisibles ne doivent pas faire perdre les bâtiments
-      const voies = await lire('transportation', 'segment', r0.zone).catch(e => (rates.push(`Rues non lues (${e.message})`), []));
-      const eaux = pour === 'hl' ? await lire('base', 'water', r0.zone).catch(e => (rates.push(`Eau non lue (${e.message})`), [])) : [];
+      const voies = await lire('transportation', ['segment'], r0.zone).catch(e => (rates.push(`Rues non lues (${e.message})`), []));
+      const nature = await lire('base', ['water', 'land', 'land_use'], r0.zone).catch(e => (rates.push(`Jardins et eau non lus (${e.message})`), []));
+      const eaux = pour === 'hl' ? nature.filter(f => f.couche === 'water') : [];
+      const verts = nature.filter(f => f.couche !== 'water' && (VERTS.test(f.properties.class) || VERTS.test(f.properties.subtype)));
       etape = 'conversion';
-      const r = convertir({ ecran: r0.ecran, n, metres, pour, defaut, batiments, voies, eaux });
-      if (!r.batiments && !r.voies) throw new Error('aucun bâtiment ni rue à cet endroit');
+      const r = convertir({ ecran: r0.ecran, n, metres, pour, defaut, batiments, voies, eaux, verts });
+      if (!r.batiments && ignores) rates.push(`Aucun bâtiment sur la carte ici, mais ${ignores} vus par satellite : mets l’option sur « Oui ».`);
+      else if (ignores) rates.push(`Ignorées : ${ignores} forme(s) vue(s) par satellite, absentes de la carte`);
+      if (!r.batiments && !r.voies && !ignores) throw new Error('aucun bâtiment ni rue à cet endroit');
       etape = 'enregistrement';
       const nom = $('exLieu').value.trim() || `${r0.centre.lat.toFixed(4)}, ${r0.centre.lng.toFixed(4)}`;
       await ouvrirCarte({ c: r.c, m: r.m, e: r.e, li: r.li, pr: pour, nom: `${nom} (${Math.round(metres)} m)` });
       dire([
         'Carte créée. Tes anciennes cartes sont intactes.',
         `Bâtiments : ${r.batiments} (${r.obliques} en oblique), dont ${r.estimes} à hauteur estimée (${r.habituel} étage(s))`,
-        `Rues : ${r.voies} tronçon(s)${pour === 'hl' ? ` · eau : ${r.eaux}` : ''}`,
+        `Rues : ${r.voies} tronçon(s)${pour === 'hl' ? ` · eau : ${r.eaux}` : ''} · espaces verts : ${r.verts}`,
         `Cadre : ${Math.round(metres)} m · ${n} × ${n} carreaux de ${(metres / n).toFixed(1)} m · carte tournée de ${Math.round(plan.getBearing())}°`,
         `Téléchargé : ${((recu - avant) / 1048576).toFixed(2)} Mo en ${((Date.now() - depart) / 1000).toFixed(1)} s · version ${version}`,
         ...rates
