@@ -401,17 +401,51 @@ html.visite #barreLibres{display:none}
 #camera3d{--k:var(--vert);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
 #camera3d.on{--k:var(--rouge);font-weight:700}
 html.hl #camera3d,.visite #camera3d,#menuCam[hidden]{display:none}
-#menuCam{position:absolute;right:62px;bottom:0;width:232px;max-height:calc(100dvh - 20px);overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:#0b111ef5;border:1px solid #4dffb077}
-#cote3d #menuCam button{width:100%;height:auto;padding:8px 10px;display:block;flex:none;text-align:left;font:13px/1.35 system-ui,sans-serif;color:#eaf6ff;background:#111a2c;border:1px solid var(--ligne)}
+#menuCam{position:absolute;right:62px;bottom:0;width:min(330px,calc(100vw - 82px));max-height:calc(100dvh - 20px);overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border-radius:12px;background:#0b111ef5;border:1px solid #4dffb077}
+#cote3d #menuCam button{width:100%;height:auto;padding:7px 9px;display:block;text-align:left;font:13px/1.3 system-ui,sans-serif;color:#eaf6ff;background:#111a2c;border:1px solid var(--ligne)}
 #menuCam b{display:block;color:var(--vert)}
-#menuCam small{font-size:11px;color:#8fa6c4}
+#menuCam small{font-size:10.5px;color:#8fa6c4}
+#cote3d #menuCam #ouvrirReglCam{grid-column:1/-1;padding:10px;text-align:center;font-weight:700;color:var(--neon);border-color:#00e5ff66}
 /* pendant la prise, il ne reste que le bouton d'arrêt */
-#vue3d.cine :is(#haut3d,#vueEtages),#vue3d.cine #cote3d>:not(#camera3d){display:none!important}
+#vue3d:is(.cine,.viser) :is(#haut3d,#vueEtages),#vue3d:is(.cine,.viser) #cote3d>:not(#camera3d),#vue3d.reglcam :is(#haut3d,#cote3d,#info3d){display:none!important}
 #vue3d.cine #camera3d{opacity:.75}
 #voileCam{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s;background:radial-gradient(ellipse at center,#0000 55%,#000a 100%)}
 #vue3d.cine #voileCam{opacity:1}
 #fonduCam{position:absolute;inset:0;pointer-events:none;background:#000;opacity:0}
-@media (max-height:420px){html:not(.visite):not(.hl) #vue3d:not(.marche) #cote3d{gap:4px}html:not(.visite):not(.hl) #cote3d button{height:33px}}
+/* Maquette : le haut et le bas de l'image sont flous, comme en photo de très près */
+#flouCam{display:none;position:absolute;inset:0;pointer-events:none;backdrop-filter:blur(5px) saturate(1.35);-webkit-backdrop-filter:blur(5px) saturate(1.35);-webkit-mask-image:linear-gradient(#000 16%,#0000 40%,#0000 62%,#000 86%);mask-image:linear-gradient(#000 16%,#0000 40%,#0000 62%,#000 86%)}
+#vue3d.maquette #flouCam{display:block}
+/* numéros posés sur les éléments pendant les réglages */
+#numCam{display:none;position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#vue3d.reglcam #numCam{display:block}
+#numCam i{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:700 12px system-ui,sans-serif;background:var(--vert);color:#03101a;box-shadow:0 0 10px #4dffb0aa}
+/* panneau des durées et de l'ordre */
+#reglCam{display:none;position:absolute;left:0;right:0;bottom:0;height:54dvh;flex-direction:column;gap:8px;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#0b111efa;border-top:1px solid var(--vert);border-radius:16px 16px 0 0;font:13px/1.35 system-ui,sans-serif;color:#eaf6ff}
+#reglCam.ouvert{display:flex}
+#reglCam .rangcam{display:flex;align-items:center;gap:8px;flex:none}
+#reglCam .rangcam>b{flex:1}
+#reglCam button{height:36px;padding:0 12px;font:13px system-ui,sans-serif}
+#reglCam label{display:grid;grid-template-columns:58px 1fr 82px;align-items:center;gap:8px;height:34px}
+#reglCam label b{color:var(--vert)}
+#reglCam label output{text-align:right;color:#b8cbe4;font-size:12px;white-space:nowrap}
+#reglCam input{width:100%;height:30px;accent-color:var(--vert)}
+#corpsCam{flex:1;overflow-y:auto;min-height:0;overscroll-behavior:contain}
+#corpsCam small{display:block;margin:2px 0 6px;color:#8fa6c4}
+#corpsCam .rangcam{margin-top:6px}
+#reglCam .on{background:var(--vert);border-color:var(--vert);color:#03101a;font-weight:700}
+#ordreCam{list-style:none;margin:0;padding:0}
+#ordreCam li{display:flex;align-items:center;gap:6px;height:42px;border-top:1px solid var(--ligne)}
+#ordreCam i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 12px system-ui,sans-serif;background:var(--vert);color:#03101a}
+#ordreCam span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ordreCam button{flex:none;width:36px;height:34px;padding:0}
+#ordreCam button:disabled{opacity:.25}
+#piedCam button{flex:1;height:42px;color:var(--vert);border-color:var(--vert);font-weight:700}
+@media (max-height:420px){
+  html:not(.visite):not(.hl) #vue3d:not(.marche) #cote3d{gap:4px}
+  html:not(.visite):not(.hl) #cote3d>button,html:not(.visite):not(.hl) #rangLeg3d button{height:33px}
+  #reglCam{left:auto;top:0;width:340px;height:auto;border-radius:0;border-top:0;border-left:1px solid var(--vert)}
+}
+#vue3d:has(#menuCam:not([hidden])) #info3d{display:none}
 #apercu img{max-width:100%;max-height:70%}
 #apercu p{margin:12px;text-align:center}
 </style>
@@ -792,9 +826,12 @@ function nettoyerEtages() {          // suit le dessin : carreaux effacés, repe
 }
 let focusExport = true;              // mise en avant des légendes dans le PNG
 
+// Caméras automatiques : secondes par élément (ou par scène), et ordre des éléments (null : automatique)
+const REGLES_CAMERA = { artiste: 8, cinema: 12, mono: 7, ordre: null };
+let reglesCamera = { ...REGLES_CAMERA };
 const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: ecrireMurs(), e: ecrireEtages(), l: lieux, pr: profil, ou: ouvertures, rv: [...reliefs], li: libres, pl: planchers, cl: [...cloisons], pn: [...plans], gc: [...gardes] });
 const instantane = () => JSON.stringify(contenu());
-const projet = () => ({ ...contenu(), n: numero, vue, id: carte.id, nom: carte.nom, titre: titreCarte });
+const projet = () => ({ ...contenu(), n: numero, vue, id: carte.id, nom: carte.nom, titre: titreCarte, cam: reglesCamera });
 const xy = cle => cle.split(',').map(Number);
 const cellules = zone => zone.cases.filter(k => cases.has(k));
 const zonesVivantes = () => zones.filter(z => cellules(z).length);
@@ -820,6 +857,7 @@ function charger(p) {
   zones = (p.z || [])                // retire les légendes fantômes
     .map(z => ({ ...z, cases: cellules(z) }))
     .filter(z => z.cases.length);
+  reglesCamera = { ...REGLES_CAMERA, ...p.cam };
   numero = p.n || 1;
   carte = { id: p.id || nouvelId(), nom: p.nom || 'Ma carte' };
   Object.assign(titreCarte, { texte: '', taille: .04, x: .5, y: .09 }, p.titre);
@@ -3268,7 +3306,7 @@ $('fichier').onchange = async e => {
     $('infoCartes').textContent = 'Aucune carte dans cette image. Il faut le PNG d’origine : WhatsApp et Facebook la retirent en compressant.';
     return;
   }
-  await ouvrirCarte({ c: p.c, f: p.f, z: p.z, m: p.m, e: p.e, l: p.l, titre: p.titre, nom: p.nom || 'Carte importée' });
+  await ouvrirCarte({ c: p.c, f: p.f, z: p.z, m: p.m, e: p.e, l: p.l, pr: p.pr, ou: p.ou, rv: p.rv, li: p.li, pl: p.pl, cl: p.cl, pn: p.pn, gc: p.gc, titre: p.titre, nom: p.nom || 'Carte importée' });
 };
 $('apercu').querySelector('button').onclick = () => $('apercu').classList.remove('ouvert');
 async function remplirCartes() {
@@ -4157,6 +4195,7 @@ function animer3d() {                // ne dessine que si quelque chose bouge : 
     }
     poserCamera(dt);
     monde.camera.updateMatrixWorld();
+    reglagesCinema.placerNumeros();
     if (!bouge || heure - (monde.tri || 0) > 120) { monde.tri = heure; placerNoms(); }
     monde.rendu.render(monde.scene, monde.camera);
     if (bouge) animer3d(); else monde.dernier = 0;
@@ -5419,6 +5458,177 @@ window.addEventListener('popstate', () => {
 if (history.state?.calque) history.replaceState(null, '');
 for (const [id] of CALQUES)
   new MutationObserver(synchroRetour).observe($(id), { attributes: true, attributeFilter: ['class'] });
+/* ---------- Vue 3D : menu des caméras, durées et ordre des éléments ---------- */
+const reglagesCinema = (() => {
+  const { CAMERAS } = cinema, vue = $('vue3d');
+  const faire = (balise, props = {}, ...enfants) => {
+    const n = Object.assign(document.createElement(balise), props);
+    n.append(...enfants);
+    return n;
+  };
+  let viser = false;                 // on attend que l'élément de Mono soit touché
+  let tous = [];                     // les éléments de la carte, relevés à l'ouverture du panneau
+
+  /* --- Le bouton et son menu --- */
+  const bouton = faire('button', { id: 'camera3d', textContent: 'Caméra' });
+  const menu = faire('div', { id: 'menuCam', hidden: true });
+  for (const [id, { nom, detail }] of Object.entries(CAMERAS)) {
+    const b = faire('button', { onclick: () => choisir(id) }, faire('b', { textContent: nom }), faire('small', { textContent: detail }));
+    b.dataset.cam = id;
+    menu.append(b);
+  }
+  menu.append(faire('button', { id: 'ouvrirReglCam', textContent: '⚙ Durées et ordre des éléments', onclick: ouvrir }));
+  $('cote3d').append(bouton, menu);
+  $('c3d').after(faire('div', { id: 'flouCam' }), faire('div', { id: 'voileCam' }), faire('div', { id: 'fonduCam' }), faire('div', { id: 'numCam' }));
+
+  function choisir(id) {
+    if (!CAMERAS[id].viser) return cinema.lancer(id);
+    const touche = monde.choix?.cle; // la fiche d'un bâtiment est ouverte : c'est lui qu'on filme
+    const s = touche && cinema.elements().find(e => e.cles.has(touche));
+    if (s) return cinema.lancer(id, s);
+    menu.hidden = true;
+    if (monde.mode !== 'survol') changerMode3d('survol');
+    fermerFiche3d();
+    cadrer3d();
+    viser = true;
+    majBouton();
+    aide3d(`${CAMERAS[id].nom} : touche l’élément à filmer`, true);
+  }
+  function majBouton() {
+    const actif = viser || cinema.enCours();
+    menu.hidden = true;
+    vue.classList.toggle('viser', viser);
+    bouton.classList.toggle('on', actif);
+    bouton.classList.toggle('ouvert', actif);          // pour le bouton « retour » du téléphone
+    bouton.textContent = cinema.enCours() ? '■ Stop' : viser ? 'Annuler' : 'Caméra';
+  }
+  function annulerVisee() {
+    if (!viser) return;
+    viser = false;
+    majBouton();
+    aide3d('');
+  }
+  cinema.prevenir(majBouton);
+  bouton.onclick = () => {
+    if (cinema.enCours()) return cinema.arreter();
+    if (viser) return annulerVisee();
+    fermerLegendes3d();
+    menu.hidden = !menu.hidden;
+    menu.style.bottom = 0;
+    menu.style.bottom = `${Math.min(0, menu.getBoundingClientRect().top - 10)}px`;      // il reste entier dans l'écran
+  };
+
+  /* --- Le panneau --- */
+  const curseurs = [['artiste', 3, 60, '/ élément'], ['cinema', 4, 60, '/ élément'], ['mono', 3, 30, '/ scène']].map(([id, min, max, unite]) => {
+    const sortie = faire('output'), curseur = faire('input', { type: 'range', min, max, step: 1 });
+    const montrer = () => { curseur.value = reglesCamera[id]; sortie.textContent = `${reglesCamera[id]} s ${unite}`; };
+    curseur.setAttribute('aria-label', `${CAMERAS[id].nom} : secondes ${unite}`);
+    curseur.oninput = () => { reglesCamera[id] = +curseur.value; montrer(); };
+    curseur.onchange = () => sauver();
+    return { montrer, ligne: faire('label', {}, faire('b', { textContent: CAMERAS[id].nom }), curseur, sortie) };
+  });
+  const liste = faire('ol', { id: 'ordreCam' });
+  const automatique = faire('button', { textContent: 'Automatique', onclick: () => ranger(null) });
+  const vider = faire('button', { textContent: 'Vider', onclick: () => ranger([]) });
+  const aide = faire('small');
+  const jouer = id => faire('button', { textContent: `▶ ${CAMERAS[id].nom}`, onclick: () => { fermer(); cinema.lancer(id); } });
+  const panneau = faire('div', { id: 'reglCam' },
+    faire('div', { className: 'rangcam' }, faire('b', { textContent: 'Durées et ordre' }), faire('button', { id: 'fermerReglCam', textContent: '✕', onclick: fermer, ariaLabel: 'Fermer' })),
+    faire('div', { id: 'corpsCam' }, ...curseurs.map(c => c.ligne),
+      faire('div', { className: 'rangcam' }, faire('b', { textContent: 'Ordre des éléments' }), automatique, vider), aide, liste),
+    faire('div', { className: 'rangcam', id: 'piedCam' }, jouer('artiste'), jouer('cinema')));
+  vue.append(panneau);
+
+  function ouvrir() {
+    if (!monde) return;
+    menu.hidden = true;
+    if (monde.mode !== 'survol') changerMode3d('survol');
+    fermerFiche3d();
+    tous = cinema.elements();
+    vue.classList.add('reglcam');
+    panneau.classList.add('ouvert');
+    curseurs.forEach(c => c.montrer());
+    cadrer3d();                      // la carte remonte, au-dessus du panneau
+    monde.noms.visible = false;      // les noms sont dans la liste : ici, les numéros suffisent
+    const { but } = monde, s = Math.sin(but.az), c = Math.cos(but.az), large = innerHeight <= 420;
+    Object.assign(but, { inc: 1.15, d: but.d * (large ? 1.25 : 1.06), x: but.x + (large ? c : s) * but.d * (large ? .32 : .27), z: but.z + (large ? -s : c) * but.d * (large ? .32 : .27) });
+    remplir();
+  }
+  function fermer() {
+    vue.classList.remove('reglcam');
+    panneau.classList.remove('ouvert');
+    $('numCam').textContent = '';
+    if (monde) { monde.noms.visible = true; animer3d(); }
+  }
+  function ranger(cles) {            // null : l'ordre est automatique
+    reglesCamera.ordre = cles;
+    sauver();
+    remplir();
+  }
+  function remplir() {
+    const suite = cinema.ordonner(tous), cles = suite.map(s => s.cle), perso = !!reglesCamera.ordre;
+    automatique.classList.toggle('on', !perso);
+    vider.disabled = perso && !suite.length;
+    aide.textContent = perso && !suite.length ? 'Touche les éléments dans la 3D, dans l’ordre où tu veux les voir.' : 'Touche un élément dans la 3D pour l’ajouter ou l’enlever.';
+    const echanger = (i, j) => { [cles[i], cles[j]] = [cles[j], cles[i]]; ranger(cles); };
+    liste.replaceChildren(...suite.map((s, i) => faire('li', {},
+      faire('i', { textContent: i + 1 }), faire('span', { textContent: s.nom }),
+      faire('button', { textContent: '▲', disabled: !i, ariaLabel: 'Monter', onclick: () => echanger(i, i - 1) }),
+      faire('button', { textContent: '▼', disabled: i === suite.length - 1, ariaLabel: 'Descendre', onclick: () => echanger(i, i + 1) }),
+      faire('button', { textContent: '✕', ariaLabel: 'Enlever', onclick: () => ranger(cles.filter((_, n) => n !== i)) }))));
+    $('numCam').replaceChildren(...suite.map((s, i) => Object.assign(faire('i', { textContent: i + 1 }), { sujet: s })));
+    animer3d();
+  }
+  function placerNumeros() {         // les numéros suivent les éléments à l'écran
+    if (!panneau.classList.contains('ouvert')) return;
+    const { T, camera } = monde, v = new T.Vector3(), { clientWidth: l, clientHeight: h } = $('c3d');
+    for (const n of $('numCam').children) {
+      v.set(n.sujet.x, n.sujet.h + .1, n.sujet.z).project(camera);
+      n.style.transform = `translate(${(v.x + 1) / 2 * l}px,${(1 - v.y) / 2 * h}px)`;
+      n.style.visibility = v.z < 1 ? '' : 'hidden';
+    }
+  }
+
+  /* --- Toucher un élément dans la 3D --- */
+  function elementTouche(p, tous) {
+    const { T, camera, rayon, etiquettes, bati } = monde, zone = $('c3d');
+    rayon.setFromCamera(new T.Vector2(p.x / zone.clientWidth * 2 - 1, 1 - p.y / zone.clientHeight * 2), camera);
+    const nom = rayon.intersectObjects(etiquettes.filter(s => s.visible && s.parent.visible), false)[0]?.object.userData;
+    const cles = nom?.lieu?.cases || nom?.zone?.cases;
+    if (cles) return tous.find(s => cles.some(k => s.cles.has(k)));
+    const vu = rayon.intersectObjects(bati.children.filter(o => o.isMesh), false)[0], n = vu?.face?.normal;
+    const q = vu?.point || rayon.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), new T.Vector3());
+    if (!q) return;
+    const x = q.x - (n?.x || 0) * .04, z = q.z - (n?.z || 0) * .04;
+    const oblique = libres.find(f => estBatiLibre(f) && dansAnneaux(x, z, f.p));
+    return (oblique && tous.find(s => s.cle === `l${oblique.id}`)) || tous.find(s => s.cles.has(`${Math.floor(x)},${Math.floor(z)}`));
+  }
+  const toucherAvant = toucher3d;
+  toucher3d = (p, double) => {
+    const ouvert = panneau.classList.contains('ouvert');
+    if (!viser && !ouvert) return toucherAvant(p, double);
+    if (double) return;
+    const s = elementTouche(p, viser ? cinema.elements() : tous);
+    if (!s) return viser && aide3d('Touche un bâtiment, un terrain ou un endroit qui a une légende', true);
+    if (viser) { viser = false; return cinema.lancer('mono', s); }
+    const cles = cinema.ordonner(tous).map(e => e.cle);
+    ranger(cles.includes(s.cle) ? cles.filter(k => k !== s.cle) : [...cles, s.cle]);
+    liste.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  };
+
+  /* --- Ce qui arrête tout --- */
+  $('c3d').addEventListener('pointerdown', e => {
+    menu.hidden = true;
+    if (!cinema.enCours()) return;
+    e.stopImmediatePropagation();    // ce doigt-là arrête la caméra, il ne touche pas un bâtiment
+    cinema.arreter();
+  }, true);
+  $('c3d').addEventListener('wheel', () => cinema.arreter(), { capture: true, passive: true });
+  $('fermer3d').addEventListener('click', () => { menu.hidden = true; annulerVisee(); fermer(); cinema.arreter(); });
+  CALQUES.unshift(['reglCam', '#fermerReglCam'], ['camera3d', '#camera3d']);
+  for (const n of [panneau, bouton]) new MutationObserver(synchroRetour).observe(n, { attributes: true, attributeFilter: ['class'] });
+  return { placerNumeros };
+})();
 /* ---------- Un plan par étage : cloisons, couloirs, trous et toit des bâtiments visitables ---------- */
 // cloisons : « étage/x,y,h|v ». plans : « étage/x,y » -> 'couloir' ou 'vide' (un trou dans le plancher).
 // Un « intérieur » réunit tout ce qu'on sait d'un bâtiment visitable ; il est gardé jusqu'à la prochaine modification.
@@ -8315,7 +8525,9 @@ async function preparerDepot() {     // vérifie les droits, crée le dépôt ou
 // Contenu du fichier : sans la date ni le zoom, pour n'envoyer que de vrais changements
 const fichierDe = p => JSON.stringify({
   id: p.id, nom: p.nom, c: p.c, m: p.m || [], z: p.z || [], f: p.f || null, n: p.n || 1, titre: p.titre,
-  ...(p.e?.length && { e: p.e }), ...(p.l?.length && { l: p.l })      // seulement si la carte en a
+  ...(p.e?.length && { e: p.e }), ...(p.l?.length && { l: p.l }),      // seulement si la carte en a
+  ...(p.pr === 'hl' && { pr: p.pr }), ...Object.fromEntries(['ou', 'rv', 'li', 'pl', 'cl', 'pn', 'gc'].filter(k => p[k]?.length).map(k => [k, p[k]])),
+  ...(p.cam && Object.keys(REGLES_CAMERA).some(k => p.cam[k] !== REGLES_CAMERA[k]) && { cam: p.cam })
 });
 async function empreinte(texte) {    // la même que celle calculée par GitHub
   const octets = new TextEncoder().encode(texte);
