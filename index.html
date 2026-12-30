@@ -1495,7 +1495,6 @@ const position = e => {
 const carreau = p => ({ x: Math.floor((p.x - vue.x) / vue.t), y: Math.floor((p.y - vue.y) / vue.t) });
 
 function poser(c, p) {               // un toucher pose, un second toucher retire
-  if (outil === 'facade') return ouvrirFacade(`${c.x},${c.y}`);
   const fx = (p.x - vue.x) / vue.t, fy = (p.y - vue.y) / vue.t;
   const dx = Math.abs(fx - Math.round(fx)), dy = Math.abs(fy - Math.round(fy));
   const bord = dx < dy               // la ligne la plus proche du doigt
@@ -1607,7 +1606,7 @@ canvas.addEventListener('pointerdown', e => {
   } else if (doigts.size === 1) {
     const commun = { avant: instantane(), selectionAvant: new Set(selection) };
     const c = carreau(p);
-    const trait = ['select', 'cadre', 'main', 'facade'].includes(outil) ? '' : options.trait;
+    const trait = ['select', 'cadre', 'main'].includes(outil) ? '' : options.trait;
     const sous = legendeSous(p);
     const net = sous && surEtiquette(sous, p);       // vraiment dessus, pas seulement dans la marge
     const pose = trait && trait !== 'toucher' && !net ? null : sous;
@@ -4143,7 +4142,7 @@ async function ouvrir3D() {
     cadrer3d();
     Object.assign(monde.survol, monde.but, { d: monde.but.d * 1.5, inc: 1.3, az: monde.but.az - .5 });      // arrivée en douceur
   }
-  aide3d(cases.size && profil === 'hl' ? 'Un doigt : tourner · Deux doigts : déplacer et zoomer' : cases.size ? 'Un doigt : tourner · Deux doigts : déplacer et zoomer · Touche un bâtiment' : 'Dessine d’abord quelques bâtiments sur le plan.');
+  aide3d(cases.size && profil === 'hl' ? 'Touche un mur pour l’ouvrir de face · Deux doigts : déplacer et zoomer' : cases.size ? 'Un doigt : tourner · Deux doigts : déplacer et zoomer · Touche un bâtiment' : 'Dessine d’abord quelques bâtiments sur le plan.');
 }
 async function photo3d() {           // l'image de l'écran, en plus grand
   const { rendu, T } = monde, taille = rendu.getSize(new T.Vector2()), ratio = rendu.getPixelRatio();
@@ -4405,14 +4404,56 @@ function modifierFace(action) {
   const avant = instantane();
   action();
   memoriser(avant);
+  actualiser3D();
   dessinerFace();
   afficher();
 }
-function ouvrirFacade(cle) {
-  if (!TYPES_HL.includes(cases.get(cle))) return;
-  face = { cle, d: face?.d ?? 0, choisi: null, decale: 0 };
+function ouvrirFacade(cle, d, choisi = null, centre = null) {   // centre : point touché, en unités
+  face = { cle, d, choisi, decale: 0 };
+  $('voirFac').textContent = ouverte3d() ? 'Retour à la 3D' : 'Voir en 3D';
   $('facade').classList.add('ouvert');
   dessinerFace();
+  if (centre === null || !face.vue) return;
+  const { s, p } = face.vue;          // le mur s'affiche à l'endroit touché
+  face.decale = $('vueFace').clientWidth / 2 - 12 - (p.miroir ? p.de + p.long - centre : centre - p.de) * s;
+  dessinerFace();
+}
+function murTouche(p) {              // quel mur, vu de quel côté, à quel endroit ?
+  const { T, camera, rayon, bati } = monde, zone = $('c3d');
+  rayon.setFromCamera(new T.Vector2(p.x / zone.clientWidth * 2 - 1, 1 - p.y / zone.clientHeight * 2), camera);
+  const vu = rayon.intersectObjects(bati.children, false)[0];
+  if (!vu || vu.point.y < .02) return null;        // le sol ou le vide
+  const { x, y, z } = vu.point, ecartX = Math.abs(x - Math.round(x)), ecartZ = Math.abs(z - Math.round(z));
+  const n = vu.face.normal;              // la face touchée d'abord, sinon la ligne la plus proche
+  const o = Math.abs(n.x) > .5 && ecartX < .11 ? 'v' : Math.abs(n.z) > .5 && ecartZ < .11 ? 'h' : ecartX < ecartZ ? 'v' : 'h';
+  const l = Math.round(o === 'v' ? x : z);
+  const long = o === 'v' ? z : x, i = Math.floor(long);
+  const bord = o === 'v' ? `${l},${i},v` : `${i},${l},h`;
+  if (!mursHL().has(bord)) return null;
+  const avant = o === 'v' ? camera.position.x < l : camera.position.z < l;     // le côté qu'on voit
+  const cotesVus = o === 'v' ? [[[l - 1, i], 1], [[l, i], 3]] : [[[i, l - 1], 2], [[i, l], 0]];
+  if (!avant) cotesVus.reverse();
+  const choisi = cotesVus.find(([[a, b]]) => dansHL(a, b));
+  if (!choisi) return null;
+  const [[a, b], d] = choisi, u = long * 128, v = y * 128;
+  const element = ouverturesPosees().reverse().find(e => e.o === o && e.l === l && u >= e.a - 4 && u <= e.a + e.w + 4 && v >= e.z - 4 && v <= e.z + e.h + 4);
+  return { cle: `${a},${b}`, d, element: element || null, centre: u };
+}
+let attenteHL = 0;
+function toucherHL(p, double) {      // un toucher ouvre le mur, deux touchers rapprochent
+  clearTimeout(attenteHL);
+  const { T, camera, rayon, but } = monde, zone = $('c3d');
+  if (double && monde.mode === 'survol') {
+    rayon.setFromCamera(new T.Vector2(p.x / zone.clientWidth * 2 - 1, 1 - p.y / zone.clientHeight * 2), camera);
+    const point = rayon.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), new T.Vector3());
+    if (point) Object.assign(but, { x: point.x, z: point.z, d: Math.max(3, but.d * .5) });
+    return animer3d();
+  }
+  const mur = murTouche(p);
+  if (!mur) return;
+  attenteHL = setTimeout(() => {
+    if (ouverte3d()) ouvrirFacade(mur.cle, mur.d, mur.element, mur.centre);
+  }, 330);
 }
 function tournerFace(sens) {
   Object.assign(face, { d: (face.d + sens + 4) % 4, choisi: null, decale: 0 });
@@ -4564,7 +4605,11 @@ function brancherFacade() {
   $('retirerElement').onclick = () => modifierFace(() => { ouvertures = ouvertures.filter(el => el !== face.choisi); face.choisi = null; });
   $('copierFaces').onclick = copierFaces;
   $('annulerFac').onclick = () => { $('annuler').click(); face.choisi = null; dessinerFace(); };
-  $('voirFac').onclick = () => { $('fermerFacade').click(); ouvrir3D(); };
+  $('voirFac').onclick = () => { $('fermerFacade').click(); if (!ouverte3d()) ouvrir3D(); };
+  // En Half-Life, la façade se choisit dans la 3D
+  document.querySelector('#outils [data-o=facade]').onclick = ouvrir3D;
+  const toucherAmandiers = toucher3d;
+  toucher3d = (p, double) => profil === 'hl' ? toucherHL(p, double) : toucherAmandiers(p, double);
 
   const zone = $('vueFace');
   let prise = null;
@@ -4603,7 +4648,7 @@ function brancherFacade() {
     if (!prise || e.pointerId !== prise.id) return;
     const { avant, el } = prise;
     prise = null;
-    if (el) { memoriser(avant); afficher(); }
+    if (el) { memoriser(avant); actualiser3D(); afficher(); }
     dessinerFace();
   };
   zone.addEventListener('pointerup', lacher);
