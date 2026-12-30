@@ -446,6 +446,40 @@ html.hl #camera3d,.visite #camera3d,#menuCam[hidden]{display:none}
   #reglCam{left:auto;top:0;width:340px;height:auto;border-radius:0;border-top:0;border-left:1px solid var(--vert)}
 }
 #vue3d:has(#menuCam:not([hidden])) #info3d{display:none}
+/* ----- Vue 3D : ce qui s'affiche, rangé derrière un seul bouton ----- */
+#vue3dBtn{--k:var(--violet);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
+#vue3dBtn.on{background:var(--k);color:#03101a;font-weight:700}
+#volet3d{display:none;position:absolute;right:62px;bottom:0;width:216px;max-height:calc(100dvh - 20px);overflow-y:auto;padding:6px;border-radius:12px;background:#0b111ef5;border:1px solid var(--ligne);box-shadow:0 8px 24px #000a}
+#volet3d.ouvert{display:block}
+#volet3d>*+*{margin-top:4px}
+#volet3d #rangLeg3d{gap:4px}
+#cote3d #volet3d :is(#noms3d,#legendes3d,#grille3d):not(#_):not(#_){display:flex;align-items:center;gap:10px;flex:1;width:100%;height:42px;padding:0 12px;border:0;border-radius:8px;background:#111a2c;color:#8fa6c4;font:13px system-ui,sans-serif;box-shadow:none}
+#cote3d #volet3d :is(#noms3d,#legendes3d,#grille3d).on:not(#_):not(#_){color:var(--texte)}
+#volet3d :is(#noms3d,#legendes3d,#grille3d)::before{content:'';flex:none;width:9px;height:9px;border-radius:50%;background:#3a4a68}
+#volet3d :is(#noms3d,#legendes3d,#grille3d).on::before{background:var(--vert)}
+#cote3d #volet3d #choixLeg3d{flex:none;width:42px;height:42px;border-radius:8px}
+#volet3d #listeLeg3d{width:auto;max-height:34vh;border:0;border-top:1px solid var(--ligne);border-radius:0;background:none}
+#vue3d:has(#volet3d.ouvert) #info3d{display:none}
+.visite #cote3d #vue3dBtn{width:66px}
+.visite #volet3d{right:0;top:88px;bottom:auto}
+/* Écran étroit : l'en-tête de la 3D tient en entier */
+@media (max-width:345px){
+  #haut3d{gap:4px}
+  #haut3d>button:not(#_){width:36px;padding:0}
+  #mode3d button{padding:0 8px}
+}
+/* Téléphone couché : les éléments passent sur une ligne, la carte garde la place */
+@media (max-height:480px) and (min-width:560px){
+  header{padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}
+  body>#profils{padding:3px 8px}
+  #profils button{height:24px}
+  html #palette:not(#_){display:flex;overflow-x:auto;padding-bottom:4px}
+  #palette button{flex:none;flex-direction:row;gap:7px;height:32px;padding:0 10px}
+  #palette i{width:16px;height:14px}
+  #outils{padding-top:4px}
+  #outils button{flex-direction:row;gap:7px;height:36px;font-size:11px}
+  #recentrer{bottom:10px;right:118px;height:50px}
+}
 #apercu img{max-width:100%;max-height:70%}
 #apercu p{margin:12px;text-align:center}
 </style>
@@ -495,7 +529,6 @@ html.hl #camera3d,.visite #camera3d,#menuCam[hidden]{display:none}
   <button data-b="leg">Légendes</button>
   <button data-b="tex">Textures</button>
   <button data-b="relief">Relief</button>
-  <button data-b="ico">Icônes</button>
   <button data-b="neon">Néon</button>
   <button data-b="grille">Grille</button>
 </div>
@@ -610,9 +643,13 @@ html.hl #camera3d,.visite #camera3d,#menuCam[hidden]{display:none}
   <div id="cote3d">
     <button id="tout3d">Tout</button>
     <button id="dessus3d">Dessus</button>
-    <button id="noms3d" class="on">Noms</button>
-    <div id="rangLeg3d"><button id="choixLeg3d" aria-label="Choisir les légendes à afficher">☰</button><button id="legendes3d">Légendes</button></div>
-    <div id="listeLeg3d" hidden></div>
+    <button id="vue3dBtn">Vue</button>
+    <div id="volet3d">
+      <button id="noms3d" class="on">Noms des lieux</button>
+      <div id="rangLeg3d"><button id="legendes3d">Légendes</button><button id="choixLeg3d" aria-label="Choisir les légendes à afficher">☰</button></div>
+      <div id="listeLeg3d" hidden></div>
+      <button id="grille3d">Grille au sol</button>
+    </div>
     <button id="lien3d">Lien</button>
   </div>
   <div id="titreVisite"></div>
@@ -755,7 +792,7 @@ let historique = [];
 let outil = 'b';
 let selection = new Set();
 let parBloc = false;
-const options = { leg: true, tex: true, relief: true, ico: true, neon: true, grille: true, focus: true };
+const options = { leg: true, tex: true, relief: true, neon: true, grille: true, focus: true };
 try { Object.assign(options, JSON.parse(localStorage.getItem('ma-carte-options'))); } catch (e) {}
 options.trait ??= 'toucher';         // toucher, pinceau ou remplir (rectangle)
 options.souvenirs ??= true;          // années et notes sous les légendes
@@ -1068,23 +1105,6 @@ function tracerContour(p, x, y, type, x1, y1, t, d) {
   }
 }
 
-const ICONES = {                     // dessins sur une base de 24×24
-  fac:    'M2 9L12 4l10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',
-  cite:   'M3 5v14M3 14h18v5M21 14v-2a3 3 0 0 0-3-3h-7v5M7 11.5h.1',
-  foyer:  'M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5',
-  resto:  'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M18 3c-3 2-4 8-1 11h1zv18',
-  cafe:   'M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2.5 2.5 0 0 1 0 5h-2M9 3v3M13 3v3',
-  tv:     'M3 8h18v12H3zM8 3l4 5 4-5',
-  police: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM12 8v8M8 12h8',
-  buand:  'M5 3h14v18H5zM5 8h14M8 5.5h.1M11 5.5h.1M8 14a4 4 0 1 0 8 0a4 4 0 1 0-8 0',
-  poste:  'M6 21V9h12v12M4 9l8-6 8 6M9 12h6v4H9zM3 21h18',
-  stade:  'M2 12c0-4 4-7 10-7s10 3 10 7-4 7-10 7S2 16 2 12zM12 5v14M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
-  biblio: 'M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14',
-  shop:   'M5 8h14l-1 13H6zM9 10V6a3 3 0 0 1 6 0v4',
-  sante:  'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
-  maison: 'M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-5.5h4V20',
-  mosq:   'M5 21v-7c0-5 5-5 7-9 2 4 7 4 7 9v7zM12 5V2M10 21v-4a2 2 0 0 1 4 0v4'
-};
 function hasard(x, y, i) {           // toujours le même détail pour un même carreau
   const v = Math.sin(x * 127.1 + y * 311.7 + i * 74.7) * 43758.5453;
   return v - Math.floor(v);
@@ -1431,31 +1451,6 @@ function poteauxPortails() {
   return [...noeuds].filter(([, n]) => n.h + n.v && (n.murs || n.h + n.v !== 2 || n.h === 1)).map(([k]) => xy(k));
 }
 const xy3 = mur => { const [x, y, sens] = mur.split(','); return [+x, +y, sens]; };
-function peindreIcones(g, ox, oy, t) {   // filigrane, seulement sur les bâtiments sans nom
-  if (!options.ico || t < 16) return;
-  const vus = reunion(options.leg
-    ? zonesVivantes().filter(z => z.on).flatMap(cellules)
-    : []);                               // les autres ont leur pastille au bout du trait
-  for (const [cle, type] of cases) {
-    if (vus.has(cle) || !ICONES[type]) continue;
-    const bloc = ensemble(cle).map(k => { vus.add(k); return xy(k); });
-    const mx = bloc.reduce((s, p) => s + p[0], 0) / bloc.length;
-    const my = bloc.reduce((s, p) => s + p[1], 0) / bloc.length;
-    bloc.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my));
-    peindreGlyphe(g, ox + (bloc[0][0] + .5) * t, oy + (bloc[0][1] + .5) * t, t * .5, type, CATEGORIES[type][1] + 'b0');
-  }
-}
-function peindreGlyphe(g, x, y, taille, type, couleur) {
-  g.save();
-  g.translate(x, y);
-  g.scale(taille / 24, taille / 24);
-  g.translate(-12, -12);
-  g.strokeStyle = couleur;
-  g.lineWidth = 1.7;
-  g.lineCap = g.lineJoin = 'round';
-  g.stroke(new Path2D(ICONES[type]));
-  g.restore();
-}
 function peindreElements(g, ox, oy, t, l, h) {
   const liste = [];                  // seulement les carreaux visibles
   for (const [cle, type] of cases) {
@@ -1471,7 +1466,6 @@ function peindreElements(g, ox, oy, t, l, h) {
   peindreBatiments(g, t, liste);
   peindreStades(g, ox, oy, t);
   peindreMurs(g, ox, oy, t);
-  peindreIcones(g, ox, oy, t);
 }
 function peindreStades(g, ox, oy, t) {   // terrain tracé sur les stades rectangulaires
   const vus = new Set();
@@ -2587,15 +2581,13 @@ function peindreLegendes(g, ox, oy, t, poses) {
     e.elements.forEach((element, i) => neon(e.traces[i], CATEGORIES[element.type][1]));
     neon(e.traces[e.elements.length], couleur);
 
-    for (const element of e.elements) {            // pastille : cible et icône en un seul signe
+    for (const element of e.elements) {            // pastille : ce que la légende désigne
       const [ax, ay] = P(element.a);
       const teinte = CATEGORIES[element.type][1];
-      const icone = options.ico && ICONES[element.type] && t >= 16;
       g.fillStyle = '#05080f';
       g.strokeStyle = teinte;
       g.lineWidth = Math.max(1, f * .09);
-      g.beginPath(); g.arc(ax, ay, icone ? Math.min(f * .8, t * .36) : f * .28, 0, 7); g.fill(); g.stroke();
-      if (icone) peindreGlyphe(g, ax, ay, Math.min(f * 1.05, t * .48), element.type, '#f4faff');
+      g.beginPath(); g.arc(ax, ay, f * .28, 0, 7); g.fill(); g.stroke();
     }
     if (e.elements.length > 1) {                   // point de jonction
       const [hx, hy] = P(e.hub);
@@ -3541,7 +3533,7 @@ function creerMonde(T) {
   const scene = new T.Scene();
   scene.background = image3d(T, 4, 512, (g, l, h) => {
     const ciel = g.createLinearGradient(0, 0, 0, h);
-    [[0, '#02040a'], [.45, '#071226'], [.62, '#0c2740'], [1, '#050a14']].forEach(([p, c]) => ciel.addColorStop(p, c));
+    [[0, '#02040a'], [.3, '#050d1c'], [.5, '#091a30'], [.6, '#081424'], [1, '#081424']].forEach(([p, c]) => ciel.addColorStop(p, c));
     g.fillStyle = ciel; g.fillRect(0, 0, l, h);
   });
   scene.fog = new T.Fog('#081424', 60, 200);
@@ -3554,8 +3546,19 @@ function creerMonde(T) {
   const terre = new T.Mesh(new T.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: '#0a1322' }));
   terre.position.y = -.04;
   terre.receiveShadow = true;
-  const grille = new T.GridHelper(400, 80, '#0f4a5c', '#0c2a3c');
+  // La grille est une image répétée : de loin elle s'estompe, là où de vraies lignes scintilleraient
+  const carreau = image3d(T, 256, 256, g => {
+    g.fillStyle = '#ffffff';
+    for (const [x, y, l, h] of [[0, 0, 256, 1], [0, 255, 256, 1], [0, 0, 1, 256], [255, 0, 1, 256]]) g.fillRect(x, y, l, h);
+  });
+  carreau.wrapS = carreau.wrapT = T.RepeatWrapping;
+  carreau.repeat.set(80, 80);
+  carreau.anisotropy = rendu.capabilities.getMaxAnisotropy();
+  const grille = new T.Mesh(new T.PlaneGeometry(400, 400).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ map: carreau, color: '#1b6079', opacity: .8, transparent: true, depthWrite: false }));
   grille.position.y = -.025;
+  grille.renderOrder = -1;           // toujours sous les rues, quel que soit l'angle
+  grille.visible = options.grille3d !== false;
   scene.add(terre, grille);
 
   const paroi = (allume, vitre) => {        // 4 carreaux × 4 étages de fenêtres, communs à tous les bâtiments
@@ -3586,7 +3589,7 @@ function creerMonde(T) {
   const groupes = {};
   for (const nom of ['sol', 'bati', 'noms', 'choix']) scene.add(groupes[nom] = new T.Group());
   monde = {
-    T, rendu, scene, lune, ...groupes, camera: new T.PerspectiveCamera(50, 1, .1, 900), rayon: new T.Raycaster(),
+    T, rendu, scene, lune, grille, ...groupes, camera: new T.PerspectiveCamera(50, 1, .1, 900), rayon: new T.Raycaster(),
     murs: paroi(false), lumieres: paroi(true), matieres: {}, vitres: {}, paroi, volumes: [], etiquettes: [],
     mode: 'survol', avecNoms: true, choix: null,
     survol: { x: 0, z: 0, d: 20, az: .6, inc: .8 }, but: { x: 0, z: 0, d: 20, az: .6, inc: .8 },
@@ -3608,11 +3611,6 @@ function matiere3d(type, sorte, perso, vitre) {
   });
   if (sorte === 'toit') m = new T.MeshLambertMaterial({ color: sombre(.62) });
   if (sorte === 'neon') m = new T.MeshBasicMaterial({ color: teinte, toneMapped: false });
-  if (sorte === 'icone') m = new T.MeshBasicMaterial({
-    transparent: true, depthWrite: false, map: image3d(T, 128, 128, g => {
-      peindreGlyphe(g, 64, 64, 104, type, perso || CATEGORIES[type][1]);
-    })
-  });
   if (sorte === 'vitrine') m = new T.MeshBasicMaterial({
     map: image3d(T, 256, 205, (g, l, h) => {       // devanture éclairée d'un lieu enregistré
       const c = CATEGORIES[type][1];
@@ -3718,7 +3716,7 @@ function construireBati() {          // volumes, liserés lumineux, devantures
   grandsCoins = preparerCoins();
   monde.volumes = [];
   monde.facades = new Map();         // carreau -> pans de façade, pour les devantures et les noms
-  const liseres = {}, icones = {}, entiers = new Map();
+  const liseres = {}, entiers = new Map();
   const entierDe = cle => {          // le bâtiment complet : sa longueur et son entrée
     if (entiers.has(cle)) return entiers.get(cle);
     const tous = groupe3d(cle, true), pts = tous.map(xy);
@@ -3766,17 +3764,11 @@ function construireBati() {          // volumes, liserés lumineux, devantures
     // Un lieu enregistré à cet endroit remplace la porte du bâtiment par la sienne
     const prise = entree && lieux.some(l => !l.niveau && l.cases.includes(entree.cle) && (l.face ?? entree.tour) === entree.tour);
     if (entree && !prise && cles.includes(entree.cle)) construirePorte(entree, type, teinte.n);
-    if (options.ico && ICONES[type]) {
-      const [x, z] = centre3d(cles);
-      const e = Math.min(.42, .3 + cles.length * .02), dessin = icones[sorteNeon] ||= new Tas3d();
-      dessin.quad([x - e, h + .015, z + e], [x + e, h + .015, z + e], [x + e, h + .015, z - e], [x - e, h + .015, z - e], [0, 1, 0]);
-    }
   }
-  for (const [liste, sorte] of [[liseres, 'neon'], [icones, 'icone']])
-    for (const [cle, tas] of Object.entries(liste)) {
-      const [type, couleur] = cle.split('|');
-      bati.add(volume3d(tas, matiere3d(type, sorte, couleur), false));
-    }
+  for (const [cle, tas] of Object.entries(liseres)) {
+    const [type, couleur] = cle.split('|');
+    bati.add(volume3d(tas, matiere3d(type, 'neon', couleur), false));
+  }
   for (const lieu of lieux) construireEntree(lieu);
   sommet = Math.max(sommet, construireLibres3d(bati, NIVEAU));
   const r = taille * .75 + sommet;   // l'ombre couvre toute la carte
@@ -4053,25 +4045,26 @@ function construireNoms() {          // légendes du plan et lieux enregistrés,
   vider3d(noms);
   monde.etiquettes = [];
   const etiquette = (titre, sous, type, ancres, donnees) => {
-    const couleur = CATEGORIES[type][1], glyphe = ICONES[type] ? 44 : 0;
+    const couleur = CATEGORIES[type][1];
     const mesure = document.createElement('canvas').getContext('2d');
-    mesure.font = '700 30px system-ui, sans-serif';
+    mesure.font = '600 28px system-ui, sans-serif';
     let l = mesure.measureText(titre).width;
-    mesure.font = '22px system-ui, sans-serif';
-    l = Math.ceil(Math.max(l, mesure.measureText(sous).width)) + glyphe + 40;
-    const h = sous ? 84 : 56;
+    mesure.font = '20px system-ui, sans-serif';
+    l = Math.ceil(Math.max(l, mesure.measureText(sous).width)) + 42;
+    const h = sous ? 80 : 54;
     const m = new T.SpriteMaterial({ sizeAttenuation: false, depthTest: false, depthWrite: false, fog: false, toneMapped: false,
       map: image3d(T, l, h + 12, g => {
-        g.fillStyle = '#060b16e8'; g.strokeStyle = couleur; g.lineWidth = 2.5;
-        g.beginPath(); g.roundRect(2, 2, l - 4, h - 4, 10); g.fill(); g.stroke();
-        g.fillStyle = couleur;
-        g.beginPath(); g.moveTo(l / 2 - 9, h - 2); g.lineTo(l / 2 + 9, h - 2); g.lineTo(l / 2, h + 11); g.fill();
-        if (glyphe) peindreGlyphe(g, 34, h / 2, 36, type, couleur);
+        g.fillStyle = couleur;         // une tige fine, un cartouche sobre et la couleur en marge
+        g.fillRect(l / 2 - 1, h - 2, 2, 14);
+        g.beginPath(); g.roundRect(1, 1, l - 2, h - 2, 9);
+        g.fillStyle = '#080e1aee'; g.fill();
+        g.save(); g.clip(); g.fillStyle = couleur; g.fillRect(0, 0, 7, h); g.restore();
+        g.strokeStyle = '#ffffff2e'; g.lineWidth = 1.5; g.stroke();
         g.textBaseline = 'middle';
-        g.fillStyle = '#f4faff'; g.font = '700 30px system-ui, sans-serif';
-        g.fillText(titre, glyphe + 20, sous ? 28 : h / 2 + 1);
-        g.fillStyle = couleur; g.font = '22px system-ui, sans-serif';
-        if (sous) g.fillText(sous, glyphe + 20, 59);
+        g.fillStyle = '#f4faff'; g.font = '600 28px system-ui, sans-serif';
+        g.fillText(titre, 24, sous ? 27 : h / 2 + 1);
+        g.fillStyle = '#9db4d0'; g.font = '20px system-ui, sans-serif';
+        if (sous) g.fillText(sous, 24, 57);
       }) });
     const s = new T.Sprite(m);
     s.center.set(.5, 0);
@@ -4145,13 +4138,19 @@ function poserCamera(dt = 0) {
     camera.fov = vol.angle + ((pose?.f || cinema.angleNormal()) - vol.angle) * k;
     if (f === 1) monde.vol = null;
   } else camera.fov = pose?.f || cinema.angleNormal();
-  camera.near = mode === 'survol' && !vol && !pose ? Math.max(.05, s.d / 60) : .03;
+  // Rien n'est dessiné plus près que ce qui existe : sinon, de loin, le sol, la grille et les rues se disputent les pixels
+  const { x, y, z } = camera.position, b = monde.bornes;
+  const vide = Math.hypot(Math.max(b.x1 - x, 0, x - b.x2), Math.max(0, y - monde.sommet - 1.4), Math.max(b.y1 - z, 0, z - b.y2));
+  camera.near = mode === 'survol' && !vol && !pose ? Math.max(.05, s.d / 60) : Math.max(.03, .45 * Math.min(vide, y + .04));
   camera.far = monde.taille * 6 + 300;
   // Sur une grande map vue de loin, la brume recule avec la caméra
   const loin = pose ? camera.position.distanceTo(new T.Vector3(...pose.c)) : mode === 'survol' ? s.d : 0;
   monde.scene.fog.near = Math.max(60, loin * 1.1);
   monde.scene.fog.far = Math.max(200, loin * 1.1 + monde.taille * 3);
   camera.updateProjectionMatrix();
+  // Le ciel suit l'horizon : il rejoint le sol dans la même couleur, sans trait visible
+  const v = camera.getWorldDirection(new T.Vector3()), horizon = -v.y / Math.max(.05, Math.hypot(v.x, v.z)) / Math.tan(camera.fov * Math.PI / 360);
+  monde.scene.background.offset.y = .4 - (1 + horizon) / 2;
 }
 function envoler3d() {
   const { camera } = monde;
@@ -4699,6 +4698,8 @@ $('choixLeg3d').onclick = () => {
 const fermerLegendes3d = () => {
   $('listeLeg3d').hidden = true;
   $('choixLeg3d').classList.remove('on');
+  $('volet3d').classList.remove('ouvert');
+  $('vue3dBtn').classList.remove('on');
 };
 $('c3d').addEventListener('pointerdown', fermerLegendes3d);
 $('fermer3d').addEventListener('click', fermerLegendes3d);
@@ -5308,8 +5309,9 @@ const cinema = (() => {
     const tranche = new T.Mesh(forme, matiere({ vertexColors: true }));
     const nappe = new T.Mesh(new T.PlaneGeometry(b.x2 - b.x1 + 2, b.y2 - b.y1 + 2).rotateX(-PI / 2), matiere({ color: '#00e5ff', transparent: true, opacity: .09, depthWrite: false }));
     const cadre2 = new T.LineLoop(new T.BufferGeometry().setFromPoints([[b.x1 - 1, b.y1 - 1], [b.x2 + 1, b.y1 - 1], [b.x2 + 1, b.y2 + 1], [b.x1 - 1, b.y2 + 1]].map(([x, z]) => new T.Vector3(x, 0, z))), new T.LineBasicMaterial({ color: '#00e5ff', fog: false, toneMapped: false }));
-    nappe.position.set((b.x1 + b.x2) / 2, 0, (b.y1 + b.y2) / 2);
+    nappe.position.set((b.x1 + b.x2) / 2, .008, (b.y1 + b.y2) / 2);
     tranche.frustumCulled = false;
+    nappe.renderOrder = 5;           // toujours par-dessus le sol
     groupe.add(tranche, nappe, cadre2);
     scene.add(groupe);
     return {
@@ -5458,6 +5460,32 @@ window.addEventListener('popstate', () => {
 if (history.state?.calque) history.replaceState(null, '');
 for (const [id] of CALQUES)
   new MutationObserver(synchroRetour).observe($(id), { attributes: true, attributeFilter: ['class'] });
+/* ---------- Vue 3D : le volet « Vue » (noms, légendes, grille) ---------- */
+$('vue3dBtn').onclick = () => {
+  const volet = $('volet3d');
+  if (volet.classList.contains('ouvert')) return fermerLegendes3d();
+  $('menuCam').hidden = true;
+  volet.classList.add('ouvert');
+  $('vue3dBtn').classList.add('on');
+  if (VISITE) return;
+  volet.style.bottom = 0;
+  volet.style.bottom = `${Math.min(0, volet.getBoundingClientRect().top - 10)}px`;      // il reste entier dans l'écran
+};
+const montrerGrille3d = () => {
+  const oui = options.grille3d !== false;
+  $('grille3d').classList.toggle('on', oui);
+  if (!monde) return;
+  monde.grille.visible = oui;
+  animer3d();
+};
+$('grille3d').onclick = () => {
+  options.grille3d = options.grille3d === false;
+  try { localStorage.setItem('ma-carte-options', JSON.stringify(options)); } catch (e) {}
+  montrerGrille3d();
+};
+montrerGrille3d();
+CALQUES.unshift(['volet3d', '#vue3dBtn']);
+new MutationObserver(synchroRetour).observe($('volet3d'), { attributes: true, attributeFilter: ['class'] });
 /* ---------- Vue 3D : menu des caméras, durées et ordre des éléments ---------- */
 const reglagesCinema = (() => {
   const { CAMERAS } = cinema, vue = $('vue3d');
@@ -8703,7 +8731,7 @@ async function lienVisite() {        // la structure, les noms et les légendes 
     c: [...cases], m: ecrireMurs(), e: ecrireEtages(),
     l: lieux.map(({ nom, type, niveau, face, cases: cles }) => ({ nom, type, niveau, face, cases: cles, annee: '', note: '' })),
     z: zonesVivantes().filter(legendeEn3d).map(z => ({ nom: z.nom, cases: cellules(z), on: true })),
-    o: { tex: options.tex, ico: options.ico },
+    o: { tex: options.tex, grille3d: options.grille3d !== false },
     pr: profil, ou: ouvertures, rv: [...reliefs], li: libres, pl: planchers, cl: [...cloisons], pn: [...plans], gc: [...gardes]
   };
   const octets = new Uint8Array(await passer(new TextEncoder().encode(JSON.stringify(donnees)), new CompressionStream('deflate-raw')));
@@ -8793,6 +8821,7 @@ async function ouvrirVisite() {
     return aide3d('Ce lien est incomplet ou abîmé. Demande qu’on te le renvoie en entier.', true);
   }
   Object.assign(options, donnees.o, { leg3d: true });
+  montrerGrille3d();
   charger(donnees);
   $('titreVisite').textContent = document.title = donnees.t;
   $('noms3d').hidden = !lieux.length;
