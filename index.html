@@ -327,7 +327,22 @@ html:not(.visite) #vue3d:not(.marche):has(#fiche3d.ouvert) #cote3d{top:calc(62px
 #palette button:is([data-o=bati],[data-o=jardin]){display:none}
 html.hl #palette button:is([data-o=bati],[data-o=jardin]){display:flex}
 #natureFac{width:100%;margin-top:6px;--k:var(--vert);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
-#natureFac[hidden]{display:none}
+#natureFac[hidden],#rangPlanchers[hidden],#vueEtages[hidden]{display:none}
+/* Planchers : un bouton par étage, puis l'escalier */
+#rangPlanchers{font:12px system-ui,sans-serif;--k:var(--orange)}
+#rangPlanchers>div{flex:1;display:flex;gap:5px;min-width:0;overflow-x:auto}
+#facade #rangPlanchers button{flex:none;min-width:40px;padding:0 8px;font:12px system-ui,sans-serif;color:var(--k);background:color-mix(in srgb,var(--k) 10%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 45%,#0b111e);box-shadow:none}
+#facade #rangPlanchers button.on{background:var(--k);border-color:var(--k);color:#1c1000;font-weight:700}
+#facade #rangPlanchers [data-n=aucun],#facade #rangPlanchers [data-n=tous]{--k:var(--acier)}
+#facade #rangPlanchers [data-n=esc]{--k:var(--cyan)}
+/* Vue 3D : choisir l'étage montré */
+#vueEtages{position:absolute;left:10px;bottom:calc(62px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:4px;width:52px;padding:5px 0;border-radius:11px;background:#0b111ecc;border:1px solid #00e5ff55;font:12px system-ui,sans-serif;text-align:center}
+#vueEtages small{font-size:10px;color:#8fa6c4}
+#vueEtages output{font-weight:700;color:var(--cyan)}
+#vueEtages button{width:42px;height:36px;padding:0;color:var(--cyan);border-color:#00e5ff77}
+#vueEtages button:disabled{opacity:.3}
+html.visite #vueEtages{bottom:calc(140px + env(safe-area-inset-bottom))}
+#vue3d.marche #vueEtages{bottom:auto;top:calc(62px + env(safe-area-inset-top))}
 #reglageFac .rangfac{flex-wrap:wrap}
 #btnExtra::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%279%27/%3E%3Cpath%20d%3D%27M3%2012h18M12%203c2.5%202.5%203.8%205.5%203.8%209S14.500%2018.500%2012%2021c-2.500-2.500-3.800-5.500-3.800-9S9.500%205.500%2012%203Z%27/%3E%3C/svg%3E")}
 #btnExtra{--k:var(--orange);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
@@ -571,6 +586,7 @@ html.visite #barreLibres{display:none}
       <p id="alerteFace"></p>
     </div>
   </div>
+  <div id="rangPlanchers" class="rangfac" hidden></div>
   <canvas id="vueFace"></canvas>
   <div id="reglageFac" hidden>
     <div class="rangfac"><b id="nomElement"></b><output id="mesureElement"></output></div>
@@ -680,6 +696,7 @@ let profil = 'am';                   // 'am' : Les Amandiers, 'hl' : Half-Life
 let ouvertures = [];                 // {t, o:'h'|'v', l: ligne, a: début, w, h, z, m} en unités
 const SALLES = ['salle', 'couloir', 'cour'];
 const VOLUMES = ['escalier', 'pente', 'plate', 'asc', 'conduit', 'pilier'];
+let planchers = [];                  // planchers et escaliers des bâtiments visitables
 let libres = [];                     // bâtiments obliques et rues lisses
 const TYPES_HL = [...SALLES, 'eau', 'acide', ...VOLUMES, 'bati', 'jardin'];
 const INTERIEUR = TYPES_HL.filter(t => t !== 'conduit' && t !== 'bati');   // hors des pièces
@@ -705,6 +722,7 @@ function nettoyerEtages() {          // suit le dessin : carreaux effacés, repe
   for (const k of portails) if (!murs.has(k)) portails.delete(k);
   if (ouvertures.length) ouvertures = ouverturesPosees().filter(o => !o.auto);
   if (reliefs.size) suivreReliefs();
+  if (planchers.length) suivrePlanchers();
   for (const suivi of [etages, tours, teintes])
     for (const cle of suivi.keys()) if (!aHauteur(cases.get(cle)) && !INTERIEUR.includes(cases.get(cle)) && cases.get(cle) !== 'bati') suivi.delete(cle);
   const vus = new Set();
@@ -723,7 +741,7 @@ function nettoyerEtages() {          // suit le dessin : carreaux effacés, repe
 }
 let focusExport = true;              // mise en avant des légendes dans le PNG
 
-const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: ecrireMurs(), e: ecrireEtages(), l: lieux, pr: profil, ou: ouvertures, rv: [...reliefs], li: libres });
+const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: ecrireMurs(), e: ecrireEtages(), l: lieux, pr: profil, ou: ouvertures, rv: [...reliefs], li: libres, pl: planchers });
 const instantane = () => JSON.stringify(contenu());
 const projet = () => ({ ...contenu(), n: numero, vue, id: carte.id, nom: carte.nom, titre: titreCarte });
 const xy = cle => cle.split(',').map(Number);
@@ -741,6 +759,7 @@ function charger(p) {
   lieux = (p.l || []).map(l => ({ ...l, type: actuel(l.type) }));
   profil = p.pr === 'hl' ? 'hl' : 'am';
   ouvertures = (p.ou || []).map(o => ({ ...o }));
+  planchers = (p.pl || []).map(q => ({ ...q }));
   libres = (p.li || []).map((f, i) => ({ id: i, ...f }));
   reliefs = new Map((p.rv || []).map(([k, r]) => [k, { ...r }]));
   zones = (p.z || [])                // retire les légendes fantômes
@@ -1671,8 +1690,8 @@ function construireLibres3d(groupe, etage) {   // volumes extrudés ; renvoie la
       groupe.add(pre);
     }
     if (!estBatiLibre(f)) continue;
-    const h = f.h * etage;
-    haut = Math.max(haut, h);
+    const h = Math.min(f.h * etage, coupeHL());
+    haut = Math.max(haut, f.h * etage);
     const vers = a => a.map(([x, y]) => new T.Vector2(x, -y));
     const forme = new T.Shape(vers(f.p[0]));
     forme.holes = f.p.slice(1).map(a => new T.Path(vers(a)));
@@ -3141,7 +3160,7 @@ function voyager(de, vers) {         // Annuler et Rétablir : même trajet, dan
   vers.push(instantane());
   const s = JSON.parse(de.pop());
   cases = new Map(s.c); cadre = s.f; zones = s.z;
-  lireMurs(s.m); lireEtages(s.e); lieux = s.l || []; libres = s.li || []; ouvertures = s.ou || []; reliefs = new Map(s.rv || []);
+  lireMurs(s.m); lireEtages(s.e); lieux = s.l || []; libres = s.li || []; planchers = s.pl || []; ouvertures = s.ou || []; reliefs = new Map(s.rv || []);
   selection.clear();
   sauver(); afficher(); actualiser3D(true);
 }
@@ -4734,6 +4753,214 @@ window.addEventListener('popstate', () => {
 if (history.state?.calque) history.replaceState(null, '');
 for (const [id] of CALQUES)
   new MutationObserver(synchroRetour).observe($(id), { attributes: true, attributeFilter: ['class'] });
+/* ---------- Planchers et escaliers des bâtiments visitables ---------- */
+// planchers : { k: un carreau de la pièce, sans: étages laissés ouverts, e: escalier, fixe: placé à la main, h: dernier plancher, b: brosses }
+// e : { x, y, s: sens, m: miroir, l: longueur d'une volée }. Deux volées côte à côte montent en zigzag entre deux paliers.
+const nomNiveau = n => n === 0 ? 'RDC' : n === 1 ? '1er' : `${n}e`;
+const caseEsc = (e, i, j) => {        // colonne i (0 et l + 1 : les paliers), volée j (0 ou 1)
+  const [dx, dy] = PAS[e.s], [vx, vy] = PAS[(e.s + 1) % 4], v = e.m ? -1 : 1;
+  return `${e.x + dx * i + vx * v * j},${e.y + dy * i + vy * v * j}`;
+};
+const casesEsc = e => Array.from({ length: (e.l + 2) * 2 }, (_, n) => caseEsc(e, n >> 1, n % 2));
+const etagesPiece = cles => Math.max(...cles.map(etagesDe));
+const niveauxDe = (p, cles) => Array.from({ length: etagesPiece(cles) - 1 }, (_, i) => i + 1).filter(k => !p.sans.includes(k));
+const planchersDe = cles => planchers.find(p => cles.includes(p.k));
+
+function acces() {                   // les carreaux à laisser libres, devant une porte ou une ouverture
+  const devant = new Set();
+  for (const o of ouvertures)
+    if (o.o !== 'f' && ['porte', 'trou', 'conduit'].includes(o.t)) bordsSous(o).flatMap(cotes).forEach(c => devant.add(c.join()));
+  return devant;
+}
+function escalierTient(e, libres2, tous) {
+  if (!casesEsc(e).every(k => libres2.has(k))) return false;
+  for (let i = 0; i < e.l + 2; i++) {          // aucune cloison ne doit le traverser
+    const [x, y] = xy(caseEsc(e, i, 0));
+    if (tous.has(murVers(x, y, (e.s + (e.m ? 3 : 1)) % 4))) return false;
+    if (i <= e.l && [0, 1].some(j => tous.has(murVers(...xy(caseEsc(e, i, j)), e.s)))) return false;
+  }
+  return true;
+}
+function placesEscalier(cles, tous = mursHL()) {      // du meilleur coin au moins bon
+  const place = new Set(cles.filter(k => creusables.includes(cases.get(k)))), devant = acces(), liste = [];
+  for (const l of [2, 1]) {
+    for (const cle of place) for (let s = 0; s < 4; s++) for (const m of [0, 1]) {
+      const [x, y] = xy(cle), e = { x, y, s, m, l };
+      if (!escalierTient(e, place, tous)) continue;
+      let note = 0;                  // il se colle aux murs, loin des portes
+      for (const k of casesEsc(e)) {
+        const [a, b] = xy(k);
+        if (devant.has(k)) note -= 100;
+        PAS.forEach(([dx, dy], d) => { if (tous.has(murVers(a, b, d)) || !place.has(`${a + dx},${b + dy}`)) note++; });
+      }
+      liste.push({ e, note });
+    }
+    if (liste.length) break;         // la volée raide (45°) seulement si la pièce est petite
+  }
+  return liste.sort((a, b) => b.note - a.note);
+}
+function trouPlancher(p, cle, k) {   // là où une volée arrive, ou un volume traverse
+  const { e } = p;
+  if (e && k <= p.h) for (let i = 1; i <= e.l; i++) if (caseEsc(e, i, (k - 1) % 2) === cle) return true;
+  if (!['escalier', 'pente', 'asc'].includes(cases.get(cle))) return false;
+  const { r } = groupeVol(cle);
+  return r.z < k * 128 && r.z + r.h > k * 128 - 88;
+}
+function dallesDe(p, cles) {         // les carreaux de plancher, étage par étage
+  const poses = niveauxDe(p, cles), liste = [];
+  for (let k = 1; k <= (poses.at(-1) || 0); k++) {
+    const palier = p.e && [0, 1].map(j => caseEsc(p.e, k % 2 ? p.e.l + 1 : 0, j));
+    const voulus = poses.includes(k) ? cles.filter(c => etagesDe(c) > k && !trouPlancher(p, c, k)) : palier || [];
+    liste.push({ k, cles: voulus });
+  }
+  return liste;
+}
+function suivrePlanchers() {         // après chaque modification : la pièce a pu changer
+  const tous = mursHL(), vus = new Set(), devant = acces();
+  planchers = planchers.map(p => ({ ...p })).filter(p => {
+    if (!cases.has(p.k) || vus.has(p.k) || !INTERIEUR.includes(cases.get(p.k))) return false;
+    const cles = volumeDeLaPiece(p.k, tous);
+    if (cles.some(k => auCiel(cases.get(k)))) return false;     // la pièce s'est ouverte sur une cour
+    cles.forEach(k => vus.add(k));
+    p.h = niveauxDe(p, cles).at(-1) || 0;
+    const place = new Set(cles.filter(k => creusables.includes(cases.get(k))));
+    const bon = p.e && escalierTient(p.e, place, tous);
+    if (!bon && p.e) p.fixe = false;
+    if (p.h && !p.fixe && (!bon || casesEsc(p.e).some(k => devant.has(k)))) p.e = placesEscalier(cles, tous)[0]?.e || null;
+    p.b = dallesDe(p, cles).reduce((n, d) => n + rectangles(new Map(d.cles.map(k => [k, 'd']))), 0) + (p.e ? p.h * 8 : 0);
+    return true;
+  });
+}
+function planchersSous(cle) {        // hauteurs des planchers d'un carreau, en unités
+  if (!planchers.length) return [];
+  const cles = volumeDeLaPiece(cle), p = planchersDe(cles);
+  return p ? dallesDe(p, cles).filter(d => d.cles.includes(cle)).map(d => d.k * 128) : [];
+}
+
+/* ----- Réglages, dans l'éditeur de façade ----- */
+function basculerPlancher(k) {
+  modifierFace(() => {
+    const cles = piece(), tous = Array.from({ length: etagesPiece(cles) - 1 }, (_, i) => i + 1);
+    let p = planchersDe(cles);
+    if (!p) planchers.push(p = { k: cles[cles.length >> 1], sans: tous });
+    if (k === 'tous') p.sans = [];
+    else if (k === 'aucun') p.sans = tous;
+    else p.sans = p.sans.includes(k) ? p.sans.filter(n => n !== k) : [...p.sans, k];
+    if (tous.every(n => p.sans.includes(n))) planchers = planchers.filter(q => q !== p);     // intérieur haut
+  });
+}
+function deplacerEscalier() {        // d'un coin à l'autre, puis sans escalier
+  const cles = piece(), p = planchersDe(cles), choix = [];
+  for (const { e, note } of placesEscalier(cles)) {
+    if (note < -50 && choix.length) break;
+    const milieu = f => casesEsc(f).map(xy).reduce((s, c) => [s[0] + c[0], s[1] + c[1]], [0, 0]).map(v => v / casesEsc(f).length);
+    const [x, y] = milieu(e);
+    if (choix.every(f => { const [a, b] = milieu(f); return Math.hypot(a - x, b - y) >= 2.5; })) choix.push(e);
+    if (choix.length === 6) break;
+  }
+  if (!choix.length) return void ($('alerteFace').textContent = 'Pas la place pour un escalier : il faut 3 × 2 carreaux libres.');
+  const cle = e => e && casesEsc(e).join(' '), ici = p.e ? choix.findIndex(e => cle(e) === cle(p.e)) : -1;
+  const suivant = p.e ? choix[ici + 1] || null : choix[0];
+  modifierFace(() => {
+    const q = planchersDe(cles);
+    q.e = suivant;
+    q.fixe = true;
+    if (!suivant) face.note = 'Sans escalier : prévois une échelle ou un ascenseur.';
+  });
+}
+function majPlanchers(nature) {      // la rangée « Planchers » sous la hauteur
+  const rang = $('rangPlanchers'), cles = nature === 'plein' ? [] : piece(), n = cles.length ? etagesPiece(cles) : 1;
+  rang.hidden = nature === 'plein' || cles.some(k => auCiel(cases.get(k))) || (n < 2 && nature !== 'creux');
+  if (rang.hidden) return null;
+  const p = planchersDe(cles), poses = p ? niveauxDe(p, cles) : [];
+  const texte = n < 2 ? '<span>Planchers : ajoute d’abord un étage avec +</span>'
+    : `<span>Planchers</span><button data-n="${poses.length ? 'aucun' : 'tous'}">${poses.length ? 'Aucun' : 'Tous'}</button><div>` +
+      Array.from({ length: n - 1 }, (_, i) => `<button data-n="${i + 1}" class="${poses.includes(i + 1) ? 'on' : ''}">${nomNiveau(i + 1)}</button>`).join('') +
+      `</div>${poses.length ? `<button data-n="esc">${p.e ? 'Escalier ⟳' : '+ Escalier'}</button>` : ''}`;
+  if (rang.dataset.texte !== texte) {
+    rang.dataset.texte = texte;
+    rang.innerHTML = texte;
+    rang.querySelectorAll('button').forEach(b => b.onclick = () => {
+      const quoi = b.dataset.n;
+      quoi === 'esc' ? deplacerEscalier() : basculerPlancher(Number(quoi) || quoi);
+    });
+  }
+  return { p, poses };
+}
+
+/* ----- Plan et 3D ----- */
+function peindreEscaliers(g, ox, oy, t) {
+  g.save();
+  g.strokeStyle = CATEGORIES.escalier[1];
+  g.fillStyle = CATEGORIES.escalier[1] + '30';
+  g.lineWidth = Math.max(1, t / 14);
+  for (const p of planchers) {
+    if (!p.e || !p.h) continue;
+    const pts = casesEsc(p.e).map(xy), xs = pts.map(c => c[0]), ys = pts.map(c => c[1]);
+    const x = Math.min(...xs), y = Math.min(...ys), l = Math.max(...xs) + 1 - x, h = Math.max(...ys) + 1 - y;
+    g.fillRect(ox + x * t, oy + y * t, l * t, h * t);
+    g.strokeRect(ox + x * t, oy + y * t, l * t, h * t);
+    for (let i = 1; i <= p.e.l; i++) for (let j = 0; j < Math.min(2, p.h); j++) {
+      const [a, b] = xy(caseEsc(p.e, i, j));
+      g.beginPath();
+      for (let m = 0; m < 4; m++) {
+        if (p.e.s % 2) { g.moveTo(ox + (a + m / 4) * t, oy + b * t); g.lineTo(ox + (a + m / 4) * t, oy + (b + 1) * t); }
+        else { g.moveTo(ox + a * t, oy + (b + m / 4) * t); g.lineTo(ox + (a + 1) * t, oy + (b + m / 4) * t); }
+      }
+      g.stroke();
+    }
+  }
+  g.restore();
+}
+function construirePlanchers(bloc, tous) {
+  for (const p of planchers) {
+    const cles = volumeDeLaPiece(p.k, tous), { e } = p;
+    for (const d of dallesDe(p, cles)) for (const cle of d.cles) {
+      const [x, y] = xy(cle);
+      bloc(d.k % 2 ? '#4a5f8f' : '#566ca0', x + .5, d.k - .0625, y + .5, 1, .125, 1);
+    }
+    if (!e) continue;
+    const [dx, dy] = PAS[e.s], pas = e.l / 8;
+    for (let i = 0; i < p.h; i++) {  // une volée par étage, 8 marches de 16 unités
+      const [x, y] = xy(caseEsc(e, 0, i % 2));
+      for (let m = 0; m < 8; m++) {
+        const u = i % 2 ? e.l + 1 - (m + .5) * pas : 1 + (m + .5) * pas, haut = i + (m + 1) / 8, bas = Math.max(0, haut - .25);
+        const cx = dx ? x + (dx > 0 ? u : 1 - u) : x + .5, cy = dy ? y + (dy > 0 ? u : 1 - u) : y + .5;
+        bloc(CATEGORIES.escalier[1], cx, (bas + haut) / 2, cy, dx ? pas : .96, haut - bas, dy ? pas : .96);
+      }
+    }
+  }
+}
+
+/* ----- Vue 3D : couper le bâtiment à un étage pour voir l'intérieur ----- */
+let etageVu = null;                  // null : tout est montré
+const coupeHL = () => etageVu === null || profil !== 'hl' ? Infinity : etageVu + .87;
+function majVueEtages() {
+  const n = profil === 'hl' ? Math.max(1, ...etages.values(), ...libres.filter(estBatiLibre).map(f => f.h)) : 1;
+  if (etageVu !== null && etageVu > n - 1) etageVu = null;
+  $('vueEtages').hidden = n < 2;
+  $('vueEtages').querySelector('output').textContent = etageVu === null ? 'Tout' : nomNiveau(etageVu);
+  $('monterVue').disabled = etageVu === null;
+  $('baisserVue').disabled = etageVu === 0;
+  return n;
+}
+function installerVueEtages() {
+  const boite = document.createElement('div');
+  boite.id = 'vueEtages';
+  boite.hidden = true;
+  boite.innerHTML = '<small>Étage</small><button id="monterVue" aria-label="Montrer un étage de plus">▲</button><output>Tout</output><button id="baisserVue" aria-label="Couper un étage plus bas">▼</button>';
+  $('cote3d').after(boite);
+  const voir = pas => {
+    const n = majVueEtages();
+    etageVu = etageVu === null ? n - 1 : etageVu + pas;
+    if (etageVu > n - 1) etageVu = null;
+    actualiser3D();
+    majVueEtages();
+  };
+  $('monterVue').onclick = () => voir(1);
+  $('baisserVue').onclick = () => voir(-1);
+}
+installerVueEtages();
 /* ---------- Façades des bâtiments pleins et obliques (vues de dehors) ---------- */
 const estPlein = cle => cases.get(cle) === 'bati';
 const auCiel = type => type === 'cour' || type === 'jardin';
@@ -4799,7 +5026,9 @@ function batimentTouche(vu, camera) {
     return { lien: mieux.lien, element: element || null, centre: u, dehors: true };
   }
   const toit = n.y > .5, cle = `${Math.floor(x - n.x * .12)},${Math.floor(z - n.z * .12)}`;
-  if (!estPlein(cle) || n.y < -.5 || (toit && Math.abs(y - etagesDe(cle)) > .05)) return null;
+  const surLigne = Math.min(Math.abs(x - Math.round(x)), Math.abs(z - Math.round(z))) < .08;
+  const plancher = toit && y > .1 && !surLigne && creusables.includes(cases.get(cle));   // un plancher ouvre la façade qui nous fait face
+  if (!plancher) if (!estPlein(cle) || n.y < -.5 || (toit && Math.abs(y - Math.min(coupeHL(), etagesDe(cle))) > .05)) return null;
   const vx = toit ? camera.position.x - x : n.x, vz = toit ? camera.position.z - z : n.z;   // un toit donne la face tournée vers nous
   const d = Math.abs(vx) > Math.abs(vz) ? (vx > 0 ? 1 : 3) : (vz > 0 ? 2 : 0), u = (d % 2 ? z : x) * 128, v = y * 128;
   const l = Math.round(d % 2 ? x : z), o = d % 2 ? 'v' : 'h';
@@ -4810,7 +5039,12 @@ function batimentTouche(vu, camera) {
 const etagesFace = () => face.lien ? areteFace().forme.h : etagesDe(face.cle);
 function changerHauteurFace(n) {
   if (face.lien) areteFace().forme.h = n;
-  else piece().forEach(k => etages.set(k, n));
+  else {
+    const cles = piece(), p = estPlein(face.cle) ? null : planchersDe(cles), avant = etagesDe(face.cle);
+    // un étage de plus suit le choix fait pour le dernier plancher
+    if (p && n > avant && avant > 1 && p.sans.includes(avant - 1)) p.sans = [...p.sans, avant];
+    cles.forEach(k => etages.set(k, n));
+  }
   const vue = { d: face.d, lien: face.lien };
   if (face.lien) {                   // les éléments des autres faces restent aussi sous le toit
     const [id] = face.lien.split(':');
@@ -4824,6 +5058,7 @@ function changerHauteurFace(n) {
 }
 function creuser(cles) {             // le bâtiment plein devient une pièce, fermée de tous les côtés
   const miens = new Set(cles);
+  planchers = [...planchers.filter(p => !miens.has(p.k)), { k: cles[cles.length >> 1], sans: [] }];     // un plancher par étage
   for (const cle of cles) {
     const [x, y] = xy(cle);
     cases.set(cle, 'salle');
@@ -4878,7 +5113,7 @@ function elementsObliques3d(groupe) {   // portes, fenêtres… posées sur les 
   const { T } = monde;
   for (const el of ouvertures) {
     const a = el.o === 'f' && areteDe(el.l);
-    if (!a) continue;
+    if (!a || el.z / 128 >= coupeHL()) continue;
     const poser = (de, w, z, h, epais, couleur) => {
       const m = new T.Mesh(new T.BoxGeometry(w / 128, h / 128, epais), new T.MeshLambertMaterial({ color: couleur }));
       const u = (de + w / 2) / 128;
@@ -4992,6 +5227,7 @@ function peindreHL(g, ox, oy, t) {
   }
   g.lineCap = 'butt';
   peindreVolumes(g, ox, oy, t);
+  peindreEscaliers(g, ox, oy, t);
   for (const el of ouverturesPosees(tous)) {
     if (el.o === 'f') continue;       // dessinés avec leur bâtiment oblique
     const de = el.a / 128, vers = (el.a + el.w) / 128;
@@ -5128,6 +5364,10 @@ function dessinerFace() {
   $('hautPlus').disabled = n > (nature ? 19 : 3);
   const soucis = elements.map(el => souciDe(el) && `${nomEl(el)} : ${souciDe(el)}`).filter(Boolean);
   if (elements.some(el => elements.some(q => seTouchent(el, q)))) soucis.push('Deux éléments se chevauchent.');
+  const etage = majPlanchers(nature);
+  for (const k of etage?.poses || [])
+    for (const e of elements) if (e.t !== 'echelle' && e.z < k * 128 && e.z + e.h > k * 128 - 16) soucis.push(`${nomEl(e)} : coupé par le plancher du ${nomNiveau(k)}.`);
+  if (etage?.poses.length && !etage.p.e && !etage.p.fixe) soucis.push('Pas la place pour un escalier : il faut 3 × 2 carreaux libres.');
   if (face.note) soucis.unshift(face.note);
   $('alerteFace').textContent = [...new Set(soucis)].slice(0, 3).join('\n');
   const el = face.choisi;
@@ -5149,6 +5389,7 @@ function dessinerFace() {
   const rect = (x, z, w, t) => [x0 + x * s, sol - (z + t) * s, w * s, t * s];
   g.fillStyle = '#16213a';
   g.fillRect(...rect(0, 0, p.long, p.haut));
+  for (const k of etage?.poses || []) { g.fillStyle = '#ffb54755'; g.fillRect(...rect(0, k * 128 - 16, p.long, 16)); }
   for (let x = 0; x <= p.long; x += 16) { g.fillStyle = x % 128 ? '#ffffff0c' : '#ffffff38'; g.fillRect(x0 + x * s, sol - p.haut * s, 1, p.haut * s); }
   for (let z = 0; z <= p.haut; z += 16) { g.fillStyle = z % 128 ? '#ffffff0c' : '#ffffff38'; g.fillRect(x0, sol - z * s, p.long * s, 1); }
   g.fillStyle = '#5ef0b0'; g.fillRect(x0, sol, p.long * s, 3);
@@ -5330,8 +5571,13 @@ function construireHL() {
   monde.volumes = [];
   monde.facades = new Map();
   const b = limites3d(), taille = Math.max(b.x2 - b.x1, b.y2 - b.y1, 6), centre = [(b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2];
-  const lots = new Map();
+  const lots = new Map(), coupe = coupeHL();
+  majVueEtages();
   const bloc = (couleur, x, y, z, lx, ly, lz, opacite = 1) => {
+    const bas = y - ly / 2, haut = Math.min(y + ly / 2, coupe);     // rien au-dessus de l'étage montré
+    if (haut - bas < .001) return;
+    y = (bas + haut) / 2;
+    ly = haut - bas;
     const cle = `${couleur} ${opacite}`;
     if (!lots.has(cle)) lots.set(cle, { couleur, opacite, liste: [] });
     lots.get(cle).liste.push([x, y, z, lx, ly, lz]);
@@ -5378,6 +5624,7 @@ function construireHL() {
     }
   }
   sommet = Math.max(sommet, construireVolumes(bloc), construireLibres3d(bati, 1));
+  construirePlanchers(bloc, tous);
   // Les bâtiments pleins : une teinte par bâtiment pour les distinguer
   const teintes3d = ['#c08a55', '#a9744a', '#cf9d69', '#96684a'], faits = new Set();
   let rang = 0;
@@ -5412,8 +5659,8 @@ function construireHL() {
 /* ---------- Half-Life : escaliers, pentes, plateformes, ascenseurs, conduits, piliers ---------- */
 const PENTES = [[1 / 8, '1:8 · 7°'], [1 / 4, '1:4 · 14°'], [1 / 2, '1:2 · 27°'], [3 / 4, '3:4 · 37°'], [1, '1:1 · 45°']];
 const SENS = ['nord', 'est', 'sud', 'ouest'];
-function volumeDeLaPiece(cle) {      // tous les carreaux entre les mêmes murs, quel que soit leur type
-  const tous = mursHL(), vus = new Set([cle]);
+function volumeDeLaPiece(cle, tous = mursHL()) {      // tous les carreaux entre les mêmes murs, quel que soit leur type
+  const vus = new Set([cle]);
   for (const k of vus) {
     const [x, y] = xy(k);
     PAS.forEach(([dx, dy], d) => { if (dansHL(x + dx, y + dy) && !tous.has(murVers(x, y, d))) vus.add(`${x + dx},${y + dy}`); });
@@ -5464,7 +5711,7 @@ function bouchesConduits() {         // là où un conduit touche une pièce, le
 function solsDe(cle) {
   const type = cases.get(cle);
   if (!INTERIEUR.includes(type) || type === 'pilier') return [];
-  if (!VOLUMES.includes(type)) return [0];
+  if (!VOLUMES.includes(type)) return [0, ...planchersSous(cle)];
   const { r } = groupeVol(cle);
   return type === 'plate' ? [r.z, 0] : type === 'asc' ? [r.z, r.z + r.h] : [r.z, r.z + r.h];
 }
@@ -5715,7 +5962,7 @@ function bilanHL() {
   // Les cours et les volumes pleins voisins se fondent en grandes brosses
   const fondus = [...cases].filter(([, t]) => auCiel(t) || t === 'bati');
   const sols = cases.size - fondus.length + rectangles(new Map(fondus.map(([k, t]) => [k, `${t} ${etagesDe(k)}`])));
-  const blocs = obliques.reduce((n, f) => n + f.p.flat().length, 0) + mursHL().size + posees.length * 3 + sols + groupes.reduce((n, v) => n + (v.type === 'escalier' ? marches(v) : v.cles.length * (v.type === 'conduit' ? 4 : 1)), 0);
+  const blocs = planchers.reduce((n, p) => n + (p.b || 0), 0) + obliques.reduce((n, f) => n + f.p.flat().length, 0) + mursHL().size + posees.length * 3 + sols + groupes.reduce((n, v) => n + (v.type === 'escalier' ? marches(v) : v.cles.length * (v.type === 'conduit' ? 4 : 1)), 0);
   const portes = posees.filter(o => o.t === 'porte').reduce((n, o) => n + (o.w >= 112 ? 2 : 1), 0);
   const entites = portes + posees.filter(o => o.t === 'fenetre').length + groupes.filter(v => v.type === 'asc').length;
   const jauges = [
@@ -6680,7 +6927,7 @@ async function lienVisite() {        // la structure, les noms et les légendes 
     l: lieux.map(({ nom, type, niveau, face, cases: cles }) => ({ nom, type, niveau, face, cases: cles, annee: '', note: '' })),
     z: zonesVivantes().filter(legendeEn3d).map(z => ({ nom: z.nom, cases: cellules(z), on: true })),
     o: { tex: options.tex, ico: options.ico },
-    pr: profil, ou: ouvertures, rv: [...reliefs], li: libres
+    pr: profil, ou: ouvertures, rv: [...reliefs], li: libres, pl: planchers
   };
   const octets = new Uint8Array(await passer(new TextEncoder().encode(JSON.stringify(donnees)), new CompressionStream('deflate-raw')));
   let texte = '';
