@@ -216,6 +216,113 @@ html.hl #limPanneau[hidden]{display:none}
 #carteVisite[hidden],#tourVisite[hidden]{display:none}
 #carteVisite small{display:block;margin-top:3px;font:12px system-ui,sans-serif;color:#8fa6c4}
 #tourVisite{height:44px;padding:0 22px;color:var(--neon);font-weight:700}
+/* ===== Une couleur par famille de boutons =====
+   bleu : historique · cyan : voir · violet : légendes et noms · vert : exporter, ajouter
+   orange : construire, partager · rouge : effacer, fermer · rose : sélectionner */
+:root{--bleu:#7aa8ff;--cyan:#00e5ff;--violet:#b98cff;--vert:#4dffb0;--orange:#ffb547;--rouge:#ff5d73;--rose:#ff6fd8;--acier:#d3e0ff}
+
+#annuler,#retablir,#annuler3d,#retablir3d,#annulerFac,#annulerRel{--k:var(--bleu)}
+#btnAffichage,#recentrer,#ouvrir3d,#tout3d,#dessus3d,#tournerG,#tournerD,#voirFac,#voirRel,#outils [data-o=main]{--k:var(--cyan)}
+#legendes,#noms3d,#legendes3d,#choixLeg3d{--k:var(--violet)}
+#exporter,#photo3d,#enregistrer,#hautPlus,#tourVisite{--k:var(--vert)}
+#lien3d,#copierFaces,#monterPiece,#outils [data-o=cadre],#outils [data-o=facade]{--k:var(--orange)}
+#fermer3d,#fermerFacade,#fermerRelief,#vider,#retirer,#retirerElement,#basPiece,#supprimer,#effacerLieu,#outils [data-o=gomme]{--k:var(--rouge)}
+#pivoter,#mouvement,#outils [data-o=select]{--k:var(--rose)}
+#outils [data-o=mur],#outils [data-o=portail]{--k:var(--acier)}
+
+:is(#annuler,#retablir,#annuler3d,#retablir3d,#annulerFac,#annulerRel,#btnAffichage,#recentrer,#ouvrir3d,#tout3d,#dessus3d,#tournerG,#tournerD,#voirFac,#voirRel,#legendes,#noms3d,#legendes3d,#choixLeg3d,#exporter,#photo3d,#enregistrer,#hautPlus,#tourVisite,#lien3d,#copierFaces,#monterPiece,#fermer3d,#fermerFacade,#fermerRelief,#vider,#retirer,#retirerElement,#basPiece,#supprimer,#effacerLieu,#pivoter,#mouvement,#outils [data-o]):not(#_){
+  background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k);box-shadow:none}
+/* actif : le bouton se remplit */
+:is(#outils [data-o].on,#noms3d.on,#legendes3d.on,#btnAffichage.on,#voirFac,#voirRel):not(#_){background:var(--k);border-color:var(--k);color:#03101a;font-weight:700;box-shadow:0 0 12px color-mix(in srgb,var(--k) 55%,transparent)}
+.boite button.fort,#planche .fort{background:var(--vert);border-color:var(--vert)}
+
+/* ----- Haut : le nom, puis l'affichage, les légendes et l'export ----- */
+header{gap:6px}
+header button{display:flex;align-items:center;gap:5px;min-height:36px;font:700 11.5px system-ui,sans-serif}
+header button::before,#histo button::before,#ouvrir3d::before,#outils button::before,#photo3d::before,#annuler3d::before,#retablir3d::before,#annulerFac::before,#annulerRel::before{
+  content:'';flex:none;width:17px;height:17px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+
+/* ----- Profils : toujours visibles sous l'en-tête ----- */
+body>#profils{flex:none;padding:5px 8px;background:var(--barre);border-bottom:1px solid var(--ligne)}
+#profils button{height:30px;opacity:1;color:#8fa6c4;font:700 12px system-ui,sans-serif}
+#profils [data-pr=am].on{background:var(--vert);border-color:var(--vert);color:#03140c;box-shadow:none}
+#profils [data-pr=hl].on{background:var(--orange);border-color:var(--orange);color:#1c1000;box-shadow:none}
+
+/* ----- Le volet « Affichage » ----- */
+#bascules{display:none}
+#bascules.ouvert{display:grid;grid-template-columns:1fr 1fr;gap:6px;position:fixed;right:8px;width:230px;z-index:3;padding:8px;border:1px solid var(--cyan);border-radius:12px;box-shadow:0 8px 24px #000}
+#bascules button{display:flex;align-items:center;gap:8px;height:38px;padding:0 10px;border-radius:9px;font:12px system-ui,sans-serif;opacity:1;color:#8fa6c4;box-shadow:none}
+#bascules button::before{content:'';width:9px;height:9px;flex:none;border-radius:50%;background:#3a4a68}
+#bascules button.on{color:var(--texte);border-color:var(--cyan)}
+#bascules button.on::before{background:var(--vert);box-shadow:0 0 7px var(--vert)}
+
+/* ----- Sur le plan : annuler à gauche, voir à droite ----- */
+#histo{position:absolute;left:10px;bottom:10px;display:flex;gap:8px}
+#histo button{display:grid;place-items:center;width:50px;height:46px;padding:0;font-size:0}
+#histo button::before{width:23px;height:23px}
+#ouvrir3d{left:auto;right:10px;bottom:10px;display:flex;align-items:center;gap:6px;height:50px;padding:0 16px;font-size:15px}
+#ouvrir3d::before{width:22px;height:22px}
+#recentrer{left:auto;right:10px;bottom:68px;width:46px;height:46px}
+#retirer{bottom:124px}
+html.hl #limBtn{top:10px;bottom:auto}
+
+/* ----- Bas : les éléments, puis les outils sous le pouce ----- */
+#palette button.on{background:#ffffff1c;border-color:#fff;color:#fff;box-shadow:none}
+#palette button.on i{background:var(--c);border-color:#fff}
+html.hl #palette{grid-template-columns:repeat(6,1fr)}
+#outils{gap:4px;padding-top:7px;border-top:1px solid var(--ligne)}
+#outils button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;height:50px;padding:2px 0;font:10px system-ui,sans-serif;letter-spacing:-.2px}
+#outils button::before{width:20px;height:20px}
+html.hl #outils button[data-o=facade]{display:flex}
+#outils [data-o=main]{order:1}#outils [data-o=select]{order:2}#outils [data-o=gomme]{order:3}
+#outils [data-o=mur]{order:4}#outils [data-o=portail]{order:5}#outils [data-o=cadre]{order:6}#outils [data-o=facade]{order:7}
+
+/* ----- Vue 3D : les réglages de vue descendent vers le pouce ----- */
+html:not(.visite) #vue3d:not(.marche) #cote3d{top:auto;bottom:calc(62px + env(safe-area-inset-bottom))}
+#haut3d>#photo3d,#haut3d>#annuler3d,#haut3d>#retablir3d{display:flex;align-items:center;justify-content:center;gap:5px}
+#annuler3d,#retablir3d{font-size:0}
+#annulerFac,#annulerRel{display:flex;align-items:center;justify-content:center;min-width:48px;font-size:0!important}
+
+/* ----- Façades : chaque élément porte la couleur qu'il a sur le mur ----- */
+#ajoutFac button{height:42px;font-weight:700;border-width:1.5px}
+#ajoutFac [data-el=porte],#ajoutFac [data-el=double]{--k:#ffb020}
+#ajoutFac [data-el=fenetre]{--k:#5fe3ff}
+#ajoutFac [data-el=trou]{--k:#e8efff}
+#ajoutFac [data-el=conduit]{--k:#ff3df2}
+#ajoutFac [data-el=echelle]{--k:#ffd23f}
+#ajoutFac button{background:color-mix(in srgb,var(--k) 17%,#0b111e);border-color:color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
+#reglagesRelief .rangfac button,#reglageFac [data-d]{min-width:46px;font-size:18px;color:var(--cyan);border-color:#00e5ff77}
+/* Vue 3D : Photo en icône pour laisser la place à « Marche » */
+#haut3d>#photo3d{width:44px;padding:0;font-size:0}
+#haut3d>#photo3d::before{width:21px;height:21px}
+#mode3d{flex:none}
+/* Petits écrans */
+@media (max-width:340px){
+  #btnAffichage{font-size:0!important;width:40px;justify-content:center}
+  html.hl #limBtn{top:56px}
+  #palette button{font-size:9.5px}
+}
+/* Fiche d'un bâtiment en 3D */
+#fiche3d #fermerFiche3d{color:var(--rouge);border-color:#ff5d7399;background:#2a0f1a}
+#fiche3d #pivoter3d{color:var(--rose);border-color:#ff6fd899;background:#26102a}
+#fiche3d #moins3d,#fiche3d #plus3d,#fiche3d [data-h]{color:var(--cyan);border-color:#00e5ff77;font-weight:700}
+#fiche3d #etendre3d{color:var(--vert);border-color:#4dffb099;background:#0d2620}
+/* fiche ouverte : les réglages de vue remontent pour rester accessibles */
+html:not(.visite) #vue3d:not(.marche):has(#fiche3d.ouvert) #cote3d{top:calc(62px + env(safe-area-inset-top));bottom:auto}
+
+#annuler::before,#annuler3d::before,#annulerFac::before,#annulerRel::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M9%2014%204%209l5-5M4%209h10a6%206%200%200%201%200%2012h-3%27/%3E%3C/svg%3E")}
+#retablir::before,#retablir3d::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27m15%2014%205-5-5-5M20%209H10a6%206%200%200%200%200%2012h3%27/%3E%3C/svg%3E")}
+#btnAffichage::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M2%2012s3.5-7%2010-7%2010%207%2010%207-3.5%207-10%207S2%2012%202%2012ZM12%209a3%203%200%201%200%200%206%203%203%200%200%200%200-6Z%27/%3E%3C/svg%3E")}
+#legendes::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3%204h9l9%209-8%208-9-9V4ZM7.5%208.5h.01%27/%3E%3C/svg%3E")}
+#exporter::before,#photo3d::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%205h16v14H4zM4%2016l5-5%204%204%203-3%204%204M15.5%209h.01%27/%3E%3C/svg%3E")}
+#outils [data-o=main]::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%203v18M3%2012h18M9%206l3-3%203%203M9%2018l3%203%203-3M6%209l-3%203%203%203M18%209l3%203-3%203%27/%3E%3C/svg%3E")}
+#outils [data-o=select]::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%208V4h4M16%204h4v4M20%2016v4h-4M8%2020H4v-4M9%209h6v6H9z%27/%3E%3C/svg%3E")}
+#outils [data-o=gomme]::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27m7%2020-4-4%2011-12%207%207-9%209H7ZM9%2010l7%207M12%2020h9%27/%3E%3C/svg%3E")}
+#outils [data-o=mur]::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3%205h18v14H3zM3%2012h18M9%205v7M15%2012v7%27/%3E%3C/svg%3E")}
+#outils [data-o=portail]::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2021V5M20%2021V5M4%209h16M8%209v10M12%209v10M16%209v10%27/%3E%3C/svg%3E")}
+#outils [data-o=cadre]::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3%208V3h5M16%203h5v5M21%2016v5h-5M8%2021H3v-5%27/%3E%3C/svg%3E")}
+#outils [data-o=facade]::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3%2021h18M5%2021V3h14v18M10%2021v-8h4v8M9%208h.01M15%208h.01%27/%3E%3C/svg%3E")}
+#ouvrir3d::before{--i:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27m12%202%209%205v10l-9%205-9-5V7l9-5ZM3%207l9%205%209-5M12%2012v10%27/%3E%3C/svg%3E")}
 #apercu img{max-width:100%;max-height:70%}
 #apercu p{margin:12px;text-align:center}
 </style>
@@ -5205,6 +5312,33 @@ function brancherVolumes() {
   setTimeout(majLimites, 800);
 }
 brancherVolumes();
+/* ---------- Refonte des boutons : nouvelles places ---------- */
+function installerInterface() {
+  // Annuler et rétablir descendent sur le plan, sous le pouce
+  const histo = document.createElement('div');
+  histo.id = 'histo';
+  histo.append($('annuler'), $('retablir'));
+  $('zone').append(histo);
+  // Les profils restent visibles sous l'en-tête
+  $('zone').before($('profils'));
+  // Les sept bascules se rangent derrière un seul bouton « Affichage »
+  const bouton = document.createElement('button'), volet = $('bascules');
+  bouton.id = 'btnAffichage';
+  bouton.textContent = 'Vue';
+  $('legendes').before(bouton);
+  const montrer = oui => {
+    volet.classList.toggle('ouvert', oui);
+    bouton.classList.toggle('on', oui);
+    volet.style.top = `${document.querySelector('header').getBoundingClientRect().bottom + 4}px`;
+  };
+  bouton.onclick = () => montrer(!volet.classList.contains('ouvert'));
+  document.addEventListener('pointerdown', e => {
+    if (volet.classList.contains('ouvert') && !volet.contains(e.target) && !bouton.contains(e.target)) montrer(false);
+  }, true);
+  CALQUES.unshift(['bascules', '#btnAffichage']);
+  new MutationObserver(synchroRetour).observe(volet, { attributes: true, attributeFilter: ['class'] });
+}
+installerInterface();
 /* ---------- Sauvegarde GitHub : un fichier par carte, dans le dossier « cartes » ---------- */
 const DOSSIER = 'cartes';
 const BRANCHE = 'cartes';            // branche à part : enregistrer une carte ne republie pas le site
