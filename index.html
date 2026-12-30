@@ -132,9 +132,9 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #profils button{flex:1;height:30px;padding:0;font-size:12px;opacity:.65}
 #profils button.on{opacity:1}
 /* Chaque profil ne montre que ses éléments */
-#palette button:is([data-o=salle],[data-o=couloir],[data-o=cour],[data-o=eau],[data-o=acide]),#outils button[data-o=facade]{display:none}
+#palette button:is([data-o=salle],[data-o=couloir],[data-o=cour],[data-o=eau],[data-o=acide],[data-o=escalier],[data-o=pente],[data-o=plate],[data-o=asc],[data-o=conduit],[data-o=pilier]),#outils button[data-o=facade]{display:none}
 html.hl #palette button{display:none}
-html.hl #palette button:is([data-o=salle],[data-o=couloir],[data-o=cour],[data-o=eau],[data-o=acide]){display:flex}
+html.hl #palette button:is([data-o=salle],[data-o=couloir],[data-o=cour],[data-o=eau],[data-o=acide],[data-o=escalier],[data-o=pente],[data-o=plate],[data-o=asc],[data-o=conduit],[data-o=pilier]){display:flex}
 html.hl #outils button[data-o=facade]{display:block}
 html.hl #outils button[data-o=portail],html.hl #pivoter{display:none!important}
 
@@ -158,6 +158,27 @@ html.hl #outils button[data-o=portail],html.hl #pivoter{display:none!important}
 #mouvement{margin-left:auto}
 #ajoutFac{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .piedfac button:first-child{flex:1}
+#limBtn,#limPanneau{display:none}
+html.hl #limBtn{display:block;position:absolute;right:10px;bottom:10px;height:36px;padding:0 12px;font-size:12px;background:#0b111ee6;border:2px solid #5ef0b0;touch-action:none;z-index:2}
+html.hl #limBtn.attention{border-color:#ffb020}
+html.hl #limBtn.danger{border-color:#ff2d55}
+html.hl #limPanneau{display:block;position:absolute;left:10px;right:10px;top:54px;max-height:70%;overflow:auto;padding:10px 12px;background:#0b111ef2;border:1px solid var(--ligne);border-radius:10px;font:12px system-ui,sans-serif;z-index:2}
+html.hl #limPanneau[hidden]{display:none}
+#limPanneau em{font-style:normal}
+#limPanneau .jauge{margin-bottom:7px}
+#limPanneau .jauge span{display:flex;justify-content:space-between;gap:8px}
+#limPanneau .jauge i{display:block;height:5px;margin-top:3px;border-radius:3px;background:#1d2b45;overflow:hidden}
+#limPanneau .jauge i b{display:block;height:100%}
+#limPanneau p{margin:5px 0 0;color:#ffb020}
+#relief{position:fixed;inset:0;z-index:4;display:none;flex-direction:column;gap:8px;background:#04070e;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}
+#relief.ouvert{display:flex}
+#relief button{min-height:36px;padding:0 10px;font-size:12px}
+#relief button:disabled{opacity:.3}
+#alerteRelief{margin:0;color:#ffb020;font-size:12px;white-space:pre-line;min-height:16px}
+#vueRelief{flex:1;min-height:150px;width:100%;touch-action:none;border:1px solid var(--ligne);border-radius:9px}
+#reglagesRelief{display:flex;flex-direction:column;gap:6px;font-size:12px}
+#reglagesRelief span{width:92px}
+#reglagesRelief output{flex:1}
 #rangLeg3d{display:flex;justify-content:flex-end;gap:4px;margin-right:0}
 #cote3d{align-items:flex-end}
 #rangLeg3d button:first-child{width:28px;font-size:13px}
@@ -266,6 +287,8 @@ html.hl #outils button[data-o=portail],html.hl #pivoter{display:none!important}
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="2.2"/></svg>
   </button>
   <button id="ouvrir3d">3D</button>
+  <button id="limBtn">Limites</button>
+  <div id="limPanneau" hidden></div>
 </div>
 
 <nav>
@@ -421,6 +444,16 @@ html.hl #outils button[data-o=portail],html.hl #pivoter{display:none!important}
   </div>
   <div class="rangfac piedfac"><button id="copierFaces">Copier sur les autres faces</button><button id="annulerFac">↶</button><button id="voirFac" class="fort">Voir en 3D</button></div>
 </div>
+<div id="relief">
+  <div class="tetefac">
+    <div><b id="nomRelief"></b><small id="tailleRelief"></small></div>
+    <button id="fermerRelief" aria-label="Fermer">✕</button>
+  </div>
+  <p id="alerteRelief"></p>
+  <canvas id="vueRelief"></canvas>
+  <div id="reglagesRelief"></div>
+  <div class="rangfac piedfac"><button id="monterPiece">Monter la pièce</button><button id="annulerRel">↶</button><button id="voirRel" class="fort">Retour à la 3D</button></div>
+</div>
 
 <script>
 /* ---------- Lien de visite : « #v=… » contient toute la carte ---------- */
@@ -458,7 +491,13 @@ const CATEGORIES = {
   couloir:['Couloir',      '#9aa9c4'],
   cour:   ['Cour (ciel)',  '#7ccf6a'],
   eau:    ['Eau',          '#1fb6ff'],
-  acide:  ['Acide',        '#a6ff00']
+  acide:  ['Acide',        '#a6ff00'],
+  escalier:['Escalier',    '#ffb547'],
+  pente:  ['Pente',        '#ff8f5a'],
+  plate:  ['Plateforme',   '#b98cff'],
+  asc:    ['Ascenseur',    '#ff5fa2'],
+  conduit:['Conduit',      '#ff3df2'],
+  pilier: ['Pilier',       '#d9e2f5']
 };
 const FOND = '#05080f';
 const NEON = '#00e5ff';
@@ -496,7 +535,10 @@ const estTerrain = type => type === 'stade';
 let profil = 'am';                   // 'am' : Les Amandiers, 'hl' : Half-Life
 let ouvertures = [];                 // {t, o:'h'|'v', l: ligne, a: début, w, h, z, m} en unités
 const SALLES = ['salle', 'couloir', 'cour'];
-const TYPES_HL = [...SALLES, 'eau', 'acide'];
+const VOLUMES = ['escalier', 'pente', 'plate', 'asc', 'conduit', 'pilier'];
+const TYPES_HL = [...SALLES, 'eau', 'acide', ...VOLUMES];
+const INTERIEUR = TYPES_HL.filter(t => t !== 'conduit');   // le conduit passe hors des pièces
+let reliefs = new Map();             // "x,y" -> {z: départ, h: montée, d: sens, p: réglage}
 const estBati = type => !!type && !['r', 't', 'v'].includes(type) && !estTerrain(type) && !TYPES_HL.includes(type);
 const aHauteur = type => estBati(type) || estTerrain(type);
 const etagesDe = cle => etages.get(cle) || 1;
@@ -516,9 +558,10 @@ function lireEtages(liste = []) {
 }
 function nettoyerEtages() {          // suit le dessin : carreaux effacés, repeints ou ajoutés
   for (const k of portails) if (!murs.has(k)) portails.delete(k);
-  if (ouvertures.length) ouvertures = ouverturesPosees();
+  if (ouvertures.length) ouvertures = ouverturesPosees().filter(o => !o.auto);
+  if (reliefs.size) suivreReliefs();
   for (const suivi of [etages, tours, teintes])
-    for (const cle of suivi.keys()) if (!aHauteur(cases.get(cle)) && !SALLES.includes(cases.get(cle))) suivi.delete(cle);
+    for (const cle of suivi.keys()) if (!aHauteur(cases.get(cle)) && !INTERIEUR.includes(cases.get(cle))) suivi.delete(cle);
   const vus = new Set();
   for (const [cle, n] of [...etages]) {
     if (vus.has(cle)) continue;
@@ -535,7 +578,7 @@ function nettoyerEtages() {          // suit le dessin : carreaux effacés, repe
 }
 let focusExport = true;              // mise en avant des légendes dans le PNG
 
-const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: ecrireMurs(), e: ecrireEtages(), l: lieux, pr: profil, ou: ouvertures });
+const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: ecrireMurs(), e: ecrireEtages(), l: lieux, pr: profil, ou: ouvertures, rv: [...reliefs] });
 const instantane = () => JSON.stringify(contenu());
 const projet = () => ({ ...contenu(), n: numero, vue, id: carte.id, nom: carte.nom, titre: titreCarte });
 const xy = cle => cle.split(',').map(Number);
@@ -553,6 +596,7 @@ function charger(p) {
   lieux = (p.l || []).map(l => ({ ...l, type: actuel(l.type) }));
   profil = p.pr === 'hl' ? 'hl' : 'am';
   ouvertures = (p.ou || []).map(o => ({ ...o }));
+  reliefs = new Map((p.rv || []).map(([k, r]) => [k, { ...r }]));
   zones = (p.z || [])                // retire les légendes fantômes
     .map(z => ({ ...z, cases: cellules(z) }))
     .filter(z => z.cases.length);
@@ -1335,6 +1379,7 @@ function afficher() {
   peindreFond(ctx, l, h);
   if (options.grille) peindreGrille(ctx, vue.x, vue.y, vue.t, l, h);
   peindreCarte(ctx, vue.x, vue.y, vue.t, l, h, options.focus);
+  if (profil === 'hl') peindreLimites(ctx, vue.x, vue.y, vue.t);
   peindreSelection();
   peindreCadre(ctx, vue.x, vue.y, vue.t);
   if (options.leg) peindreLegendes(ctx, vue.x, vue.y, vue.t, legendesEcran());
@@ -2686,7 +2731,7 @@ function voyager(de, vers) {         // Annuler et Rétablir : même trajet, dan
   vers.push(instantane());
   const s = JSON.parse(de.pop());
   cases = new Map(s.c); cadre = s.f; zones = s.z;
-  lireMurs(s.m); lireEtages(s.e); lieux = s.l || []; ouvertures = s.ou || [];
+  lireMurs(s.m); lireEtages(s.e); lieux = s.l || []; ouvertures = s.ou || []; reliefs = new Map(s.rv || []);
   selection.clear();
   sauver(); afficher(); actualiser3D(true);
 }
@@ -4294,15 +4339,15 @@ async function changerProfil(voulu) {   // chaque profil a ses propres cartes : 
 /* ---------- Murs et ouvertures ---------- */
 const PAS = [[0, -1], [1, 0], [0, 1], [-1, 0]];       // nord, est, sud, ouest
 const murVers = (x, y, d) => d === 0 ? `${x},${y},h` : d === 1 ? `${x + 1},${y},v` : d === 2 ? `${x},${y + 1},h` : `${x},${y},v`;
-const dansHL = (x, y) => TYPES_HL.includes(cases.get(`${x},${y}`));
+const dansHL = (x, y) => INTERIEUR.includes(cases.get(`${x},${y}`));
 function mursHL() {                  // murs dessinés, plus ceux qui ferment les pièces
   const tous = new Set(murs);
   for (const [cle, type] of cases) {
-    if (!TYPES_HL.includes(type)) continue;
+    if (!INTERIEUR.includes(type)) continue;
     const [x, y] = xy(cle);
     PAS.forEach(([dx, dy], d) => {
       const voisin = cases.get(`${x + dx},${y + dy}`);
-      if (!TYPES_HL.includes(voisin) || (voisin !== type && SALLES.includes(voisin) && SALLES.includes(type))) tous.add(murVers(x, y, d));
+      if (!INTERIEUR.includes(voisin) || (voisin !== type && SALLES.includes(voisin) && SALLES.includes(type))) tous.add(murVers(x, y, d));
     });
   }
   return tous;
@@ -4318,7 +4363,8 @@ function bordsSous({ o, l, a, w }) { // les murs qu'une ouverture traverse
   return liste;
 }
 function ouverturesPosees(tous = mursHL()) {
-  return ouvertures.filter(o => bordsSous(o).every(b => tous.has(b)));
+  const posees = ouvertures.filter(o => bordsSous(o).every(b => tous.has(b)));
+  return [...posees, ...bouchesConduits()];          // celles des conduits se font toutes seules
 }
 const NOMS_EL = { porte: 'Porte', fenetre: 'Fenêtre', trou: 'Ouverture', conduit: 'Conduit', echelle: 'Échelle' };
 const TEINTES_EL = { porte: '#ffb020', fenetre: '#5fe3ff', trou: '#e8efff', conduit: '#ff3df2', echelle: '#ffd23f' };
@@ -4360,6 +4406,7 @@ function peindreHL(g, ox, oy, t) {
     sens === 'h' ? trait('h', +b, +a, +a + 1, epais, '#cfe0ff') : trait('v', +a, +b, +b + 1, epais, '#cfe0ff');
   }
   g.lineCap = 'butt';
+  peindreVolumes(g, ox, oy, t);
   for (const el of ouverturesPosees(tous)) {
     const de = el.a / 128, vers = (el.a + el.w) / 128;
     if (el.t === 'echelle') { trait(el.o, el.l, de, vers, epais * 2.4, TEINTES_EL.echelle, [2, 2]); continue; }
@@ -4371,10 +4418,10 @@ function peindreHL(g, ox, oy, t) {
 
 /* ---------- Éditeur de façade ---------- */
 let face = null;                     // {cle: carreau touché, d: direction, choisi, decale}
-const piece = () => ensemble(face.cle);
+const piece = () => volumeDeLaPiece(face.cle);
 function pan() {                     // le mur vu dans cette direction, sur toute sa longueur
-  const tous = mursHL(), type = cases.get(face.cle), d = face.d, [dx, dy] = PAS[d], [rx, ry] = PAS[(d + 1) % 4];
-  const libre = (x, y, i) => cases.get(`${x + PAS[i][0]},${y + PAS[i][1]}`) === type && !tous.has(murVers(x, y, i));
+  const tous = mursHL(), d = face.d, [dx, dy] = PAS[d], [rx, ry] = PAS[(d + 1) % 4];
+  const libre = (x, y, i) => dansHL(x + PAS[i][0], y + PAS[i][1]) && !tous.has(murVers(x, y, i));
   let [x, y] = xy(face.cle);
   while (libre(x, y, d)) { x += dx; y += dy; }
   let debut = [x, y], n = 1;
@@ -4390,7 +4437,7 @@ function pan() {                     // le mur vu dans cette direction, sur tout
 }
 const xEcran = (p, el) => p.miroir ? p.de + p.long - el.a - el.w : el.a - p.de;      // position vue de face
 const depuisEcran = (p, x, w) => p.miroir ? p.de + p.long - x - w : p.de + x;
-const surLePan = p => ouvertures.filter(el => el.o === p.o && el.l === p.l && el.a < p.de + p.long && el.a + el.w > p.de);
+const surLePan = p => ouverturesPosees().filter(el => el.o === p.o && el.l === p.l && el.a < p.de + p.long && el.a + el.w > p.de);
 const seTouchent = (p, q) => p !== q && p.o === q.o && p.l === q.l && p.a < q.a + q.w && p.a + p.w > q.a && p.z < q.z + q.h && p.z + p.h > q.z;
 const caler = v => Math.round(v / 16) * 16;
 const borner = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -4436,7 +4483,7 @@ function murTouche(p) {              // quel mur, vu de quel côté, à quel end
   const choisi = cotesVus.find(([[a, b]]) => dansHL(a, b));
   if (!choisi) return null;
   const [[a, b], d] = choisi, u = long * 128, v = y * 128;
-  const element = ouverturesPosees().reverse().find(e => e.o === o && e.l === l && u >= e.a - 4 && u <= e.a + e.w + 4 && v >= e.z - 4 && v <= e.z + e.h + 4);
+  const element = ouverturesPosees().reverse().find(e => !e.auto && e.o === o && e.l === l && u >= e.a - 4 && u <= e.a + e.w + 4 && v >= e.z - 4 && v <= e.z + e.h + 4);
   return { cle: `${a},${b}`, d, element: element || null, centre: u };
 }
 let attenteHL = 0;
@@ -4449,10 +4496,12 @@ function toucherHL(p, double) {      // un toucher ouvre le mur, deux touchers r
     if (point) Object.assign(but, { x: point.x, z: point.z, d: Math.max(3, but.d * .5) });
     return animer3d();
   }
-  const mur = murTouche(p);
-  if (!mur) return;
+  const volume = volumeTouche(p), mur = volume ? null : murTouche(p);
+  if (!volume && !mur) return;
   attenteHL = setTimeout(() => {
-    if (ouverte3d()) ouvrirFacade(mur.cle, mur.d, mur.element, mur.centre);
+    if (!ouverte3d()) return;
+    if (volume) ouvrirRelief(volume);
+    else ouvrirFacade(mur.cle, mur.d, mur.element, mur.centre);
   }, 330);
 }
 function tournerFace(sens) {
@@ -4564,7 +4613,7 @@ function ajouterElement(genre) {
   modifierFace(() => ouvertures.push(el));
 }
 function copierFaces() {             // même disposition sur les trois autres murs de la pièce
-  const p = face.vue.p, modeles = surLePan(p).map(el => ({ ...el, x: xEcran(p, el) })), depart = face.d;
+  const p = face.vue.p, modeles = surLePan(p).filter(el => !el.auto).map(el => ({ ...el, x: xEcran(p, el) })), depart = face.d;
   if (!modeles.length) return $('alerteFace').textContent = 'Rien à copier sur ce mur.';
   let copies = 0;
   modifierFace(() => {
@@ -4621,7 +4670,7 @@ function brancherFacade() {
     let mode = 'glisser', el = null;
     if (choisi && Math.hypot(q.x - x0 - (xEcran(p, choisi) + choisi.w) * s, q.y - sol + (choisi.z + choisi.h) * s) < 22) { mode = 'taille'; el = choisi; }
     else {
-      el = surLePan(p).reverse().find(o => x >= xEcran(p, o) && x <= xEcran(p, o) + o.w && z >= o.z && z <= o.z + o.h) || null;
+      el = surLePan(p).reverse().find(o => !o.auto && x >= xEcran(p, o) && x <= xEcran(p, o) + o.w && z >= o.z && z <= o.z + o.h) || null;
       if (el) mode = 'bouger';
     }
     face.choisi = el;
@@ -4671,7 +4720,7 @@ function construireHL() {
     if (!lots.has(cle)) lots.set(cle, { couleur, opacite, liste: [] });
     lots.get(cle).liste.push([x, y, z, lx, ly, lz]);
   };
-  const SOLS = { salle: '#34466f', couloir: '#4a5570', cour: '#3f6a45', eau: '#1479b8', acide: '#6fae10' };
+  const SOLS = { salle: '#34466f', couloir: '#4a5570', cour: '#3f6a45', eau: '#1479b8', acide: '#6fae10', escalier: '#34466f', pente: '#34466f', plate: '#34466f', asc: '#34466f', pilier: '#34466f' };
   for (const [cle, type] of cases) {
     if (!SOLS[type]) continue;
     const [x, y] = xy(cle);
@@ -4709,6 +4758,7 @@ function construireHL() {
       for (let k = 8; k < h; k += 16) plaque(o, l, a, w, z + k, 3, .2, TEINTES_EL.echelle);
     }
   }
+  sommet = Math.max(sommet, construireVolumes(bloc));
   const cube = new T.BoxGeometry(1, 1, 1);
   for (const { couleur, opacite, liste } of lots.values()) {
     const m = new T.InstancedMesh(cube.clone(), new T.MeshLambertMaterial({ color: couleur, transparent: opacite < 1, opacity: opacite }), liste.length);
@@ -4727,6 +4777,434 @@ function construireHL() {
   lune.shadow.camera.updateProjectionMatrix();
   rendu.shadowMap.needsUpdate = true;
 }
+/* ---------- Half-Life : escaliers, pentes, plateformes, ascenseurs, conduits, piliers ---------- */
+const PENTES = [[1 / 8, '1:8 · 7°'], [1 / 4, '1:4 · 14°'], [1 / 2, '1:2 · 27°'], [3 / 4, '3:4 · 37°'], [1, '1:1 · 45°']];
+const SENS = ['nord', 'est', 'sud', 'ouest'];
+function volumeDeLaPiece(cle) {      // tous les carreaux entre les mêmes murs, quel que soit leur type
+  const tous = mursHL(), vus = new Set([cle]);
+  for (const k of vus) {
+    const [x, y] = xy(k);
+    PAS.forEach(([dx, dy], d) => { if (dansHL(x + dx, y + dy) && !tous.has(murVers(x, y, d))) vus.add(`${x + dx},${y + dy}`); });
+  }
+  return [...vus];
+}
+const plafond = cle => 128 * Math.max(...volumeDeLaPiece(cle).map(etagesDe));
+function groupeVol(cle) {            // les carreaux d'un même volume, son étendue et son sens
+  const type = cases.get(cle), cles = ensemble(cle), pts = cles.map(xy);
+  const x1 = Math.min(...pts.map(p => p[0])), x2 = Math.max(...pts.map(p => p[0])) + 1;
+  const y1 = Math.min(...pts.map(p => p[1])), y2 = Math.max(...pts.map(p => p[1])) + 1;
+  const garde = cles.map(k => reliefs.get(k)).find(Boolean);
+  const defaut = { z: type === 'plate' ? 96 : 0, h: 128, d: x2 - x1 >= y2 - y1 ? 1 : 0, p: { escalier: 16, pente: 2, conduit: 64, pilier: 64 }[type] || 0 };
+  const r = { ...defaut, ...garde };
+  const long = (r.d % 2 ? x2 - x1 : y2 - y1) * 128;
+  if (type === 'pente') r.h = long * PENTES[r.p][0];      // l'angle commande la montée : aucun point hors grille
+  return { type, cles, x1, x2, y1, y2, long, r };
+}
+function groupesVol() {
+  const vus = new Set(), liste = [];
+  for (const [cle, type] of cases) {
+    if (!VOLUMES.includes(type) || vus.has(cle)) continue;
+    const v = groupeVol(cle);
+    v.cles.forEach(k => vus.add(k));
+    liste.push(v);
+  }
+  return liste;
+}
+function suivreReliefs() {           // un carreau ajouté prend les réglages de son volume
+  for (const cle of reliefs.keys()) if (!VOLUMES.includes(cases.get(cle))) reliefs.delete(cle);
+  for (const [cle, r] of [...reliefs]) for (const k of ensemble(cle)) if (!reliefs.has(k)) reliefs.set(k, r);
+}
+const marches = v => Math.max(1, Math.ceil(v.r.h / v.r.p));
+function bouchesConduits() {         // là où un conduit touche une pièce, le mur s'ouvre
+  const liste = [];
+  for (const [cle, type] of cases) {
+    if (type !== 'conduit') continue;
+    const [x, y] = xy(cle), r = groupeVol(cle).r;
+    PAS.forEach(([dx, dy], d) => {
+      if (!dansHL(x + dx, y + dy)) return;
+      const [a, b, o] = murVers(x, y, d).split(',');
+      liste.push({ t: 'conduit', auto: true, o, l: +(o === 'h' ? b : a), a: (o === 'h' ? +a : +b) * 128 + (128 - r.p) / 2, w: r.p, h: r.p, z: r.z });
+    });
+  }
+  return liste;
+}
+// Hauteur du sol qu'un carreau offre à qui arrive en haut d'une montée
+function solsDe(cle) {
+  const type = cases.get(cle);
+  if (!INTERIEUR.includes(type) || type === 'pilier') return [];
+  if (!VOLUMES.includes(type)) return [0];
+  const { r } = groupeVol(cle);
+  return type === 'plate' ? [r.z, 0] : type === 'asc' ? [r.z, r.z + r.h] : [r.z, r.z + r.h];
+}
+function soucisDe(v) {               // ce qui ne marcherait pas dans le jeu
+  const { type, cles, r, long } = v, soucis = [], haut = plafond(cles[0]);
+  const sommet = type === 'plate' ? r.z : type === 'escalier' || type === 'pente' || type === 'asc' ? r.z + r.h : 0;
+  if (type !== 'conduit' && type !== 'pilier' && haut - sommet < 72) soucis.push(`Pas la place de se tenir en haut : pièce à ${Math.ceil((sommet + 72) / 128) * 128} au moins.`);
+  if (type === 'escalier') {
+    const n = marches(v);
+    if (long / n < 16) soucis.push('Marches trop courtes : allonge l’escalier sur le plan.');
+    if (!Number.isInteger(long / n) || !Number.isInteger(r.h / n)) soucis.push('Marches hors grille : change la hauteur ou la longueur.');
+  }
+  if (type === 'plate' && r.z - 16 > 0 && r.z - 16 < 72) soucis.push(r.z - 16 < 36 ? 'Trop basse pour passer dessous.' : 'Dessous, on ne passe qu’accroupi.');
+  if ((type === 'escalier' || type === 'pente' || type === 'asc') && sommet > 18) {
+    const [dx, dy] = PAS[r.d], suite = cles.map(xy).map(([x, y]) => `${x + dx},${y + dy}`).filter(k => !cles.includes(k));
+    const autour = type !== 'asc' ? suite : cles.flatMap(k => PAS.map(([a, b]) => { const [x, y] = xy(k); return `${x + a},${y + b}`; })).filter(k => !cles.includes(k));
+    if (!autour.some(k => solsDe(k).some(s => Math.abs(s - sommet) <= 18))) soucis.push(`Le haut ne mène nulle part : ajoute une plateforme à ${sommet}.`);
+  }
+  if (type === 'conduit') {
+    const sorties = bouchesConduits().length;
+    if (!sorties) soucis.push('Ce conduit ne débouche dans aucune pièce.');
+  }
+  return soucis;
+}
+
+/* ---------- Volumes : plan et 3D ---------- */
+function peindreVolumes(g, ox, oy, t) {
+  g.save();
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `700 ${Math.max(8, t * .34)}px system-ui, sans-serif`;
+  for (const v of groupesVol()) {
+    const { type, cles, x1, x2, y1, y2, r } = v, couleur = CATEGORIES[type][1];
+    g.strokeStyle = g.fillStyle = couleur;
+    g.lineWidth = Math.max(1, t / 16);
+    for (const [x, y] of cles.map(xy)) {
+      const px = ox + x * t, py = oy + y * t;
+      if (type === 'escalier') for (let k = 1; k < 4; k++) {
+        g.beginPath();
+        if (r.d % 2) { g.moveTo(px + t * k / 4, py); g.lineTo(px + t * k / 4, py + t); }
+        else { g.moveTo(px, py + t * k / 4); g.lineTo(px + t, py + t * k / 4); }
+        g.stroke();
+      }
+      if (type === 'pilier') { const c = r.p / 128 * t; g.fillRect(px + (t - c) / 2, py + (t - c) / 2, c, c); }
+      if (type === 'conduit') { g.setLineDash([4, 3]); g.strokeRect(px + t * .2, py + t * .2, t * .6, t * .6); g.setLineDash([]); }
+      if (type === 'asc') g.strokeRect(px + t * .12, py + t * .12, t * .76, t * .76);
+    }
+    const cx = ox + (x1 + x2) / 2 * t, cy = oy + (y1 + y2) / 2 * t;
+    if (type === 'escalier' || type === 'pente') {          // flèche vers le haut de la montée
+      const [dx, dy] = PAS[r.d], l = Math.min(1.2, v.long / 256) * t;
+      g.lineWidth = Math.max(2, t / 9);
+      g.beginPath();
+      g.moveTo(cx - dx * l / 2, cy - dy * l / 2); g.lineTo(cx + dx * l / 2, cy + dy * l / 2);
+      g.lineTo(cx + dx * l / 2 - (dx + dy) * t * .2, cy + dy * l / 2 - (dy - dx) * t * .2);
+      g.moveTo(cx + dx * l / 2, cy + dy * l / 2);
+      g.lineTo(cx + dx * l / 2 - (dx - dy) * t * .2, cy + dy * l / 2 - (dy + dx) * t * .2);
+      g.stroke();
+    }
+    if (type === 'plate') g.fillText(`+${r.z}`, cx, cy);
+    if (type === 'asc') g.fillText('↕', cx, cy);
+  }
+  g.restore();
+}
+function construireVolumes(bloc) {   // rend la hauteur du plus haut volume, en unités 3D
+  const { T, bati } = monde;
+  let sommet = 0;
+  for (const v of groupesVol()) {
+    const { type, cles, x1, x2, y1, y2, r, long } = v, couleur = CATEGORIES[type][1], z = r.z / 128;
+    const coins = [];                // triangles de la pente
+    const boite = (x, y, lx, ly, bas, haut, teinte = couleur, opacite = 1) =>
+      bloc(teinte, x + lx / 2, (bas + haut) / 2, y + ly / 2, lx, haut - bas, ly, opacite);
+    // Une tranche du carreau, entre les distances s1 et s2 (en carreaux) depuis le bas de la montée
+    const depart = (x, y) => [y2 - y - 1, x - x1, y - y1, x2 - x - 1][r.d];
+    const tranche = (x, y, s1, s2) => r.d === 0 ? [x, y + 1 - s2, 1, s2 - s1] : r.d === 1 ? [x + s1, y, s2 - s1, 1]
+      : r.d === 2 ? [x, y + s1, 1, s2 - s1] : [x + 1 - s2, y, s2 - s1, 1];
+    for (const cle of cles) {
+      const [x, y] = xy(cle);
+      if (type === 'escalier') {
+        const n = marches(v), pas = long / 128 / n, s0 = depart(x, y);
+        for (let i = 0; i < n; i++) {
+          const a = Math.max(s0, i * pas), b = Math.min(s0 + 1, (i + 1) * pas);
+          if (b - a < .001) continue;
+          const [px, py, lx, ly] = tranche(x, y, a - s0, b - s0);
+          boite(px, py, lx, ly, z, z + r.h / 128 * (i + 1) / n);
+        }
+      }
+      if (type === 'pente') {
+        const s0 = depart(x, y), monte = s => z + r.h / long * s;           // h/long : tant de haut par unité
+        const [px, py, lx, ly] = tranche(x, y, 0, 1);
+        const q = [[px, py], [px + lx, py], [px + lx, py + ly], [px, py + ly]];
+        const dist = ([a, b]) => s0 + [y + 1 - b, a - x, b - y, x + 1 - a][r.d];
+        const hauts = q.map(c => [c[0], monte(dist(c) * 128), c[1]]), bas = q.map(c => [c[0], z, c[1]]);
+        const face = (a, b, c, d) => coins.push(...a, ...b, ...c, ...a, ...c, ...d);
+        face(...hauts);
+        for (let i = 0; i < 4; i++) face(bas[i], bas[(i + 1) % 4], hauts[(i + 1) % 4], hauts[i]);
+      }
+      if (type === 'plate') boite(x, y, 1, 1, Math.max(0, r.z - 16) / 128, z);
+      if (type === 'pilier') boite(x + .5 - r.p / 256, y + .5 - r.p / 256, r.p / 128, r.p / 128, 0, plafond(cle) / 128);
+      if (type === 'asc') {
+        boite(x + .06, y + .06, .88, .88, z, z + .125);
+        boite(x + .06, y + .06, .88, .88, z + r.h / 128 - .02, z + r.h / 128, couleur, .3);
+        for (const [a, b] of [[0, 0], [.95, 0], [0, .95], [.95, .95]]) boite(x + a, y + b, .05, .05, z, z + r.h / 128 + .1, '#8c9bbd');
+      }
+      if (type === 'conduit') {
+        const s = r.p / 128, m = (1 - s) / 2;
+        boite(x + m, y + m, s, s, z - .06, z, '#59506e');
+        boite(x + m, y + m, s, s, z + s, z + s + .02, couleur, .25);
+        PAS.forEach(([dx, dy], d) => {
+          const voisin = `${x + dx},${y + dy}`, lie = cases.get(voisin) === 'conduit' || dansHL(x + dx, y + dy);
+          const [lx, ly] = d % 2 ? [.05, s] : [s, .05];
+          if (!lie) boite(x + .5 + dx * s / 2 - lx / 2, y + .5 + dy * s / 2 - ly / 2, lx, ly, z, z + s, '#8c82a8');
+          else if (m > 0) {          // le raccord jusqu'au bord du carreau
+            const [rx, ry] = d % 2 ? [m, s] : [s, m];
+            boite(x + .5 + dx * (s + m) / 2 - rx / 2, y + .5 + dy * (s + m) / 2 - ry / 2, rx, ry, z - .06, z, '#59506e');
+          }
+        });
+      }
+    }
+    if (coins.length) {
+      const forme = new T.BufferGeometry();
+      forme.setAttribute('position', new T.Float32BufferAttribute(coins, 3));
+      forme.computeVertexNormals();
+      const m = new T.Mesh(forme, new T.MeshLambertMaterial({ color: couleur, side: T.DoubleSide, flatShading: true }));
+      m.castShadow = m.receiveShadow = true;
+      m.userData.jetable = true;
+      bati.add(m);
+    }
+    sommet = Math.max(sommet, type === 'plate' ? z : type === 'pilier' || type === 'conduit' ? 0 : z + r.h / 128);
+  }
+  return sommet;
+}
+function volumeTouche(p) {           // le volume visé dans la 3D, s'il y en a un
+  const { T, camera, rayon, bati } = monde, zone = $('c3d');
+  rayon.setFromCamera(new T.Vector2(p.x / zone.clientWidth * 2 - 1, 1 - p.y / zone.clientHeight * 2), camera);
+  const vu = rayon.intersectObjects(bati.children, false)[0];
+  if (!vu) return null;
+  const vers = rayon.ray.direction;  // juste derrière la surface touchée
+  const cle = `${Math.floor(vu.point.x + vers.x * .01)},${Math.floor(vu.point.z + vers.z * .01)}`;
+  return VOLUMES.includes(cases.get(cle)) ? cle : null;
+}
+
+/* ---------- Volumes : l'éditeur, vu de côté ---------- */
+let relief = null;                   // {cle, vue}
+function changerRelief(action) {
+  const avant = instantane();
+  const v = groupeVol(relief.cle), r = { ...v.r };
+  action(r, v);
+  v.cles.forEach(k => reliefs.set(k, r));
+  memoriser(avant);
+  actualiser3D();
+  afficher();
+  dessinerRelief();
+}
+function ouvrirRelief(cle) {
+  relief = { cle };
+  $('voirRel').textContent = ouverte3d() ? 'Retour à la 3D' : 'Voir en 3D';
+  $('relief').classList.add('ouvert');
+  dessinerRelief();
+}
+function lignesRelief(v) {           // les réglages propres à chaque volume : [nom, valeur, moins, plus]
+  const { type, r } = v;
+  const pas = (cle, ecart, min, max) => s => changerRelief(o => { o[cle] = borner(o[cle] + s * ecart, min, max); });
+  const tourner = ['Monte vers', SENS[r.d], () => changerRelief(o => { o.d = (o.d + 3) % 4; }), () => changerRelief(o => { o.d = (o.d + 1) % 4; })];
+  const sol = ['Départ (sol)', r.z, ...[-1, 1].map(s => () => pas('z', 16, 0, 896)(s))];
+  const montee = ['Hauteur', r.h, ...[-1, 1].map(s => () => pas('h', 16, 16, 896)(s))];
+  const choisir = (nom, valeurs, texte) => [nom, texte(r.p), ...[-1, 1].map(s => () => changerRelief(o => { o.p = valeurs[borner(valeurs.indexOf(o.p) + s, 0, valeurs.length - 1)]; }))];
+  if (type === 'escalier') return [montee, choisir('Marche', [8, 16], p => `${v.r.h / marches(v)} de haut · ${+(v.long / marches(v)).toFixed(1)} de long · ${marches(v)}`), tourner, sol];
+  if (type === 'pente') return [choisir('Angle', [0, 1, 2, 3, 4], p => `${PENTES[p][1]} · monte de ${r.h}`), tourner, sol];
+  if (type === 'plate') return [['Dessus à', r.z, ...[-1, 1].map(s => () => pas('z', 16, 16, 896)(s))]];
+  if (type === 'asc') return [montee, sol];
+  if (type === 'conduit') return [choisir('Section', [48, 64, 96], p => `${p} × ${p}`), ['Hauteur du sol', r.z, sol[2], sol[3]]];
+  return [choisir('Côté', [32, 64, 96], p => `${p} × ${p}`)];
+}
+function dessinerRelief() {
+  if (!relief || !$('relief').classList.contains('ouvert')) return;
+  if (!VOLUMES.includes(cases.get(relief.cle))) return $('fermerRelief').click();
+  const v = groupeVol(relief.cle), { type, r, long } = v, haut = plafond(relief.cle);
+  $('nomRelief').textContent = CATEGORIES[type][0];
+  $('tailleRelief').textContent = `${long} de long · pièce de ${haut} de haut`;
+  const soucis = soucisDe(v);
+  $('alerteRelief').textContent = soucis.join('\n');
+  $('monterPiece').disabled = haut >= 1024;
+  $('reglagesRelief').replaceChildren(...lignesRelief(v).map(([nom, valeur, moins, plus]) => {
+    const rang = document.createElement('div');
+    rang.className = 'rangfac';
+    const titre = document.createElement('span'), sortie = document.createElement('output');
+    titre.textContent = nom;
+    sortie.textContent = valeur;
+    const bouton = (texte, action) => { const b = document.createElement('button'); b.textContent = texte; b.onclick = action; return b; };
+    rang.append(titre, bouton('−', moins), sortie, bouton('+', plus));
+    return rang;
+  }));
+  // Vue de côté : on monte de gauche à droite
+  const [g, l, h] = preparer($('vueRelief'));
+  const large = type === 'conduit' || type === 'pilier' ? 256 : long;
+  const tout = Math.max(haut, r.z + r.h);
+  const s = Math.min((l - 80) / large, (h - 40) / tout), x0 = (l - large * s) / 2, sol = h - 20;
+  relief.vue = { s, x0, sol };
+  const rect = (x, z, w, t) => g.fillRect(x0 + x * s, sol - (z + t) * s, w * s, t * s);
+  g.fillStyle = '#16213a'; rect(0, 0, large, haut);
+  for (let x = 0; x <= large; x += 16) { g.fillStyle = x % 128 ? '#ffffff0c' : '#ffffff38'; g.fillRect(x0 + x * s, sol - haut * s, 1, haut * s); }
+  for (let z = 0; z <= haut; z += 16) { g.fillStyle = z % 128 ? '#ffffff0c' : '#ffffff38'; g.fillRect(x0, sol - z * s, large * s, 1); }
+  g.fillStyle = '#5ef0b0'; g.fillRect(x0, sol, large * s, 3);
+  g.fillStyle = CATEGORIES[type][1];
+  if (type === 'escalier') for (let i = 0, n = marches(v); i < n; i++) rect(i * long / n, r.z, long / n + .5, r.h * (i + 1) / n);
+  if (type === 'pente') {
+    g.beginPath();
+    g.moveTo(x0, sol - r.z * s); g.lineTo(x0 + long * s, sol - r.z * s); g.lineTo(x0 + long * s, sol - (r.z + r.h) * s);
+    g.fill();
+  }
+  if (type === 'plate') rect(0, Math.max(0, r.z - 16), large, 16);
+  if (type === 'asc') { rect(0, r.z, large, 16); g.globalAlpha = .3; rect(0, r.z + r.h - 16, large, 16); g.globalAlpha = 1; }
+  if (type === 'pilier') rect((large - r.p) / 2, 0, r.p, haut);
+  if (type === 'conduit') { rect(0, r.z - 8, large, 8); rect(0, r.z + r.p, large, 8); }
+  const cote = type === 'plate' ? r.z : type === 'conduit' ? r.z + r.p : type === 'pilier' ? haut : r.z + r.h;
+  g.fillStyle = '#00e5ff44';                       // le joueur, 72 de haut
+  g.fillRect(x0 - 36 * s, sol - 72 * s, 32 * s, 72 * s);
+  g.fillStyle = '#dbeafe'; g.font = '11px system-ui'; g.textAlign = 'left';
+  g.fillText(`${cote}`, x0 + large * s + 14, sol - cote * s + 4);
+  if (type !== 'pilier') {           // la poignée à tirer
+    g.fillStyle = '#fff';
+    g.beginPath(); g.arc(x0 + large * s, sol - cote * s, 10, 0, 7); g.fill();
+  }
+}
+function tirerRelief(z) {            // z : hauteur sous le doigt, en unités ; tout s'aimante
+  const v = groupeVol(relief.cle), { type, long } = v, r = { ...v.r };
+  if (type === 'pilier') return;
+  if (type === 'pente') r.p = PENTES.reduce((m, [k], i) => Math.abs(long * k - (z - r.z)) < Math.abs(long * PENTES[m][0] - (z - r.z)) ? i : m, 0);
+  else if (type === 'plate') r.z = borner(caler(z), 16, 896);
+  else if (type === 'conduit') r.z = borner(caler(z - r.p), 0, 896);
+  else r.h = borner(caler(z - r.z), 16, 896);
+  v.cles.forEach(k => reliefs.set(k, r));
+  dessinerRelief();
+}
+
+/* ---------- Limites de la map ---------- */
+const DEMI_MAP = 4096;               // le moteur s'arrête à ±4096 autour de l'origine
+function etendueHL() {
+  const pts = [...cases.keys(), ...murs].map(xy);
+  if (!pts.length) return { x1: 0, y1: 0, x2: 0, y2: 0 };
+  return pts.reduce((b, [x, y]) => ({ x1: Math.min(b.x1, x), y1: Math.min(b.y1, y), x2: Math.max(b.x2, x + 1), y2: Math.max(b.y2, y + 1) }),
+    { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity });
+}
+function bilanHL() {
+  const b = etendueHL(), posees = ouverturesPosees(), groupes = groupesVol();
+  const haut = Math.max(0, ...[...cases].filter(([, t]) => INTERIEUR.includes(t)).map(([k]) => etagesDe(k) * 128));
+  const sols = [...cases].length;
+  const blocs = mursHL().size + posees.length * 3 + sols + groupes.reduce((n, v) => n + (v.type === 'escalier' ? marches(v) : v.cles.length * (v.type === 'conduit' ? 4 : 1)), 0);
+  const portes = posees.filter(o => o.t === 'porte').reduce((n, o) => n + (o.w >= 112 ? 2 : 1), 0);
+  const entites = portes + posees.filter(o => o.t === 'fenetre').length + groupes.filter(v => v.type === 'asc').length;
+  const jauges = [
+    ['Largeur', (b.x2 - b.x1) * 128, DEMI_MAP * 2], ['Longueur', (b.y2 - b.y1) * 128, DEMI_MAP * 2], ['Hauteur', haut, DEMI_MAP * 2],
+    ['Brosses (estimation)', blocs, 4096], ['Portes, vitres, ascenseurs', entites, 400]
+  ];
+  const soucis = groupes.flatMap(v => soucisDe(v).map(s => `${CATEGORIES[v.type][0]} : ${s}`));
+  for (const o of posees) if (!o.auto && souciDe(o)) soucis.push(`${nomEl(o)} : ${souciDe(o)}`);
+  const vus = new Set();
+  for (const [cle, type] of cases) {
+    if (!INTERIEUR.includes(type) || type === 'cour' || vus.has(cle)) continue;
+    const salle = volumeDeLaPiece(cle);
+    salle.forEach(k => vus.add(k));
+    if (salle.length > 256) soucis.push('Très grande pièce : lourde à afficher, coupe-la avec des murs.');
+  }
+  const pire = Math.max(...jauges.map(([, v, max]) => v / max));
+  return { jauges, soucis: [...new Set(soucis)], etat: pire > 1 ? 'danger' : pire > .75 || soucis.length ? 'attention' : '' };
+}
+function peindreLimites(g, ox, oy, t) {   // le cadre suit le dessin : son centre est l'origine de la map
+  if ($('limPanneau').hidden || !cases.size) return;
+  const b = etendueHL(), cote = DEMI_MAP * 2 / 128;
+  const cx = Math.round((b.x1 + b.x2) / 2), cy = Math.round((b.y1 + b.y2) / 2);
+  g.save();
+  g.strokeStyle = g.fillStyle = b.x2 - b.x1 > cote || b.y2 - b.y1 > cote ? '#ff2d55' : '#5ef0b0';
+  g.lineWidth = 2;
+  g.setLineDash([10, 6]);
+  g.strokeRect(ox + (cx - cote / 2) * t, oy + (cy - cote / 2) * t, cote * t, cote * t);
+  g.setLineDash([]);
+  g.beginPath();                     // l'origine (0, 0)
+  g.moveTo(ox + cx * t - 8, oy + cy * t); g.lineTo(ox + cx * t + 8, oy + cy * t);
+  g.moveTo(ox + cx * t, oy + cy * t - 8); g.lineTo(ox + cx * t, oy + cy * t + 8);
+  g.stroke();
+  g.restore();
+}
+function majLimites() {
+  if (profil !== 'hl') return;
+  const { jauges, soucis, etat } = bilanHL(), bouton = $('limBtn'), panneau = $('limPanneau');
+  bouton.classList.toggle('attention', etat === 'attention');
+  bouton.classList.toggle('danger', etat === 'danger');
+  if (panneau.hidden) return;
+  panneau.replaceChildren(...jauges.map(([nom, v, max]) => {
+    const div = document.createElement('div'), texte = document.createElement('span'), barre = document.createElement('i'), plein = document.createElement('b');
+    div.className = 'jauge';
+    texte.append(Object.assign(document.createElement('em'), { textContent: nom }), `${v} / ${max}`);
+    plein.style.width = `${Math.min(100, v / max * 100)}%`;
+    plein.style.background = v > max ? '#ff2d55' : v > max * .75 ? '#ffb020' : '#5ef0b0';
+    barre.append(plein);
+    div.append(texte, barre);
+    return div;
+  }), ...soucis.slice(0, 6).map(s => Object.assign(document.createElement('p'), { textContent: s })));
+}
+
+function brancherVolumes() {
+  CALQUES.unshift(['relief', '#fermerRelief']);
+  new MutationObserver(synchroRetour).observe($('relief'), { attributes: true, attributeFilter: ['class'] });
+  $('fermerRelief').onclick = () => { $('relief').classList.remove('ouvert'); afficher(); majLimites(); };
+  $('voirRel').onclick = () => { $('fermerRelief').click(); if (!ouverte3d()) ouvrir3D(); };
+  $('annulerRel').onclick = () => { $('annuler').click(); dessinerRelief(); };
+  $('monterPiece').onclick = () => {
+    const avant = instantane(), salle = volumeDeLaPiece(relief.cle), n = plafond(relief.cle) / 128 + 1;
+    salle.forEach(k => etages.set(k, n));
+    memoriser(avant);
+    actualiser3D();
+    afficher();
+    dessinerRelief();
+  };
+  const zone = $('vueRelief');
+  let prise = null;
+  const hauteur = e => (relief.vue.sol - (e.clientY - zone.getBoundingClientRect().top)) / relief.vue.s;
+  zone.addEventListener('pointerdown', e => {
+    if (prise) return;
+    try { zone.setPointerCapture(e.pointerId); } catch (x) {}
+    prise = { id: e.pointerId, avant: instantane() };
+  });
+  zone.addEventListener('pointermove', e => { if (prise?.id === e.pointerId) tirerRelief(hauteur(e)); });
+  const lacher = e => {
+    if (prise?.id !== e.pointerId) return;
+    const { avant } = prise;
+    prise = null;
+    memoriser(avant);
+    actualiser3D();
+    afficher();
+    dessinerRelief();
+  };
+  zone.addEventListener('pointerup', lacher);
+  zone.addEventListener('pointercancel', lacher);
+  new ResizeObserver(() => dessinerRelief()).observe(zone);
+
+  // Le bouton « Limites » : on le touche pour le bilan, on le glisse pour le ranger ailleurs
+  const bouton = $('limBtn');
+  let tenu = null;
+  const placer = (x, y) => {
+    const parent = bouton.offsetParent || document.body;
+    Object.assign(bouton.style, {
+      left: `${borner(x, 4, parent.clientWidth - bouton.offsetWidth - 4)}px`, top: `${borner(y, 4, parent.clientHeight - bouton.offsetHeight - 4)}px`, right: 'auto', bottom: 'auto'
+    });
+  };
+  bouton.addEventListener('pointerdown', e => {
+    try { bouton.setPointerCapture(e.pointerId); } catch (x) {}
+    tenu = { x: e.clientX, y: e.clientY, gauche: bouton.offsetLeft, haut: bouton.offsetTop, bouge: false };
+  });
+  bouton.addEventListener('pointermove', e => {
+    if (!tenu) return;
+    const dx = e.clientX - tenu.x, dy = e.clientY - tenu.y;
+    if (!tenu.bouge && Math.hypot(dx, dy) < 8) return;
+    tenu.bouge = true;
+    placer(tenu.gauche + dx, tenu.haut + dy);
+  });
+  bouton.addEventListener('pointerup', () => {
+    if (tenu && !tenu.bouge) {
+      $('limPanneau').hidden = !$('limPanneau').hidden;
+      majLimites();
+      afficher();
+    }
+    tenu = null;
+  });
+  bouton.addEventListener('pointercancel', () => { tenu = null; });
+  // Le bilan suit chaque modification
+  let attente = 0;
+  const sauverSeul = sauver;
+  sauver = () => { sauverSeul(); clearTimeout(attente); attente = setTimeout(majLimites, 250); };
+  setTimeout(majLimites, 800);
+}
+brancherVolumes();
 /* ---------- Sauvegarde GitHub : un fichier par carte, dans le dossier « cartes » ---------- */
 const DOSSIER = 'cartes';
 const BRANCHE = 'cartes';            // branche à part : enregistrer une carte ne republie pas le site
@@ -4956,7 +5434,7 @@ async function lienVisite() {        // la structure, les noms et les légendes 
     l: lieux.map(({ nom, type, niveau, face, cases: cles }) => ({ nom, type, niveau, face, cases: cles, annee: '', note: '' })),
     z: zonesVivantes().filter(legendeEn3d).map(z => ({ nom: z.nom, cases: cellules(z), on: true })),
     o: { tex: options.tex, ico: options.ico },
-    pr: profil, ou: ouvertures
+    pr: profil, ou: ouvertures, rv: [...reliefs]
   };
   const octets = new Uint8Array(await passer(new TextEncoder().encode(JSON.stringify(donnees)), new CompressionStream('deflate-raw')));
   let texte = '';
