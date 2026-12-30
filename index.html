@@ -397,6 +397,21 @@ html.visite #barreLibres{display:none}
 #extra #exGenerer{height:46px;font-size:15px;font-weight:700;background:var(--vert);border-color:var(--vert);color:#03140c}
 #exGenerer:disabled{opacity:.45}
 @media (max-width:420px){#btnExtra{font-size:0!important;width:40px;justify-content:center}}
+/* ----- Caméras automatiques (mode Normal) ----- */
+#camera3d{--k:var(--vert);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
+#camera3d.on{--k:var(--rouge);font-weight:700}
+html.hl #camera3d,.visite #camera3d,#menuCam[hidden]{display:none}
+#menuCam{position:absolute;right:62px;bottom:0;width:232px;max-height:calc(100dvh - 20px);overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:#0b111ef5;border:1px solid #4dffb077}
+#cote3d #menuCam button{width:100%;height:auto;padding:8px 10px;display:block;flex:none;text-align:left;font:13px/1.35 system-ui,sans-serif;color:#eaf6ff;background:#111a2c;border:1px solid var(--ligne)}
+#menuCam b{display:block;color:var(--vert)}
+#menuCam small{font-size:11px;color:#8fa6c4}
+/* pendant la prise, il ne reste que le bouton d'arrêt */
+#vue3d.cine :is(#haut3d,#vueEtages),#vue3d.cine #cote3d>:not(#camera3d){display:none!important}
+#vue3d.cine #camera3d{opacity:.75}
+#voileCam{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s;background:radial-gradient(ellipse at center,#0000 55%,#000a 100%)}
+#vue3d.cine #voileCam{opacity:1}
+#fonduCam{position:absolute;inset:0;pointer-events:none;background:#000;opacity:0}
+@media (max-height:420px){html:not(.visite):not(.hl) #vue3d:not(.marche) #cote3d{gap:4px}html:not(.visite):not(.hl) #cote3d button{height:33px}}
 #apercu img{max-width:100%;max-height:70%}
 #apercu p{margin:12px;text-align:center}
 </style>
@@ -4068,9 +4083,13 @@ function placerNoms() {              // taille constante à l'écran, et cachés
 }
 /* ---------- Vue 3D : caméra ---------- */
 const manche = { x: 0, y: 0, v: 0, touches: new Set() };   // manette, altitude et clavier
-function poserCamera() {
-  const { T, camera, survol: s, oeil: o, mode, vol } = monde;
-  if (mode === 'survol') {
+function poserCamera(dt = 0) {
+  const { T, camera, survol: s, oeil: o, mode, vol } = monde, pose = monde.film && cinema.filmer(dt);
+  if (pose) {                        // une caméra automatique est en marche
+    camera.position.set(...pose.p);
+    camera.lookAt(...pose.c);
+    camera.rotateZ(pose.r || 0);
+  } else if (mode === 'survol') {
     camera.position.set(s.x + Math.sin(s.az) * Math.cos(s.inc) * s.d, Math.sin(s.inc) * s.d + .2, s.z + Math.cos(s.az) * Math.cos(s.inc) * s.d);
     const p = camera.position, cle = `${Math.floor(p.x)},${Math.floor(p.z)}`;
     if (estBati(cases.get(cle))) p.y = Math.max(p.y, etagesDe(cle) * NIVEAU + .4);      // jamais dans un bâtiment
@@ -4085,19 +4104,20 @@ function poserCamera() {
     camera.position.lerpVectors(vol.p, p, k);
     camera.position.y += Math.sin(Math.PI * k) * vol.saut;
     camera.quaternion.slerpQuaternions(vol.q, q, k);
+    camera.fov = vol.angle + ((pose?.f || cinema.angleNormal()) - vol.angle) * k;
     if (f === 1) monde.vol = null;
-  }
-  camera.near = mode === 'survol' && !vol ? Math.max(.05, s.d / 60) : .03;
+  } else camera.fov = pose?.f || cinema.angleNormal();
+  camera.near = mode === 'survol' && !vol && !pose ? Math.max(.05, s.d / 60) : .03;
   camera.far = monde.taille * 6 + 300;
   // Sur une grande map vue de loin, la brume recule avec la caméra
-  const loin = mode === 'survol' ? s.d : 0;
+  const loin = pose ? camera.position.distanceTo(new T.Vector3(...pose.c)) : mode === 'survol' ? s.d : 0;
   monde.scene.fog.near = Math.max(60, loin * 1.1);
   monde.scene.fog.far = Math.max(200, loin * 1.1 + monde.taille * 3);
   camera.updateProjectionMatrix();
 }
 function envoler3d() {
   const { camera } = monde;
-  monde.vol = { p: camera.position.clone(), q: camera.quaternion.clone(), debut: performance.now(), saut: monde.taille * .04 };
+  monde.vol = { p: camera.position.clone(), q: camera.quaternion.clone(), angle: camera.fov, debut: performance.now(), saut: monde.taille * .04 };
 }
 function marcher3d(dt) {             // avance dans la direction du regard, sans traverser les bâtiments
   if (profil === 'hl') return marcherHL(dt);         // là, on marche vraiment
@@ -4127,7 +4147,7 @@ function animer3d() {                // ne dessine que si quelque chose bouge : 
     if (!$('vue3d').classList.contains('ouvert')) return;
     const dt = Math.min(.05, (heure - monde.dernier) / 1000 || .016);
     monde.dernier = heure;
-    let bouge = !!monde.vol;
+    let bouge = !!monde.vol || !!monde.film;
     if (monde.mode === 'marche' && !monde.vol) bouge = marcher3d(dt) || bouge;
     const k = 1 - Math.exp(-dt * 16);
     for (const n of ['x', 'z', 'd', 'az', 'inc']) {
@@ -4135,7 +4155,7 @@ function animer3d() {                // ne dessine que si quelque chose bouge : 
       if (Math.abs(reste) < .0005) monde.survol[n] = monde.but[n];
       else { monde.survol[n] += reste * k; bouge = true; }
     }
-    poserCamera();
+    poserCamera(dt);
     monde.camera.updateMatrixWorld();
     if (!bouge || heure - (monde.tri || 0) > 120) { monde.tri = heure; placerNoms(); }
     monde.rendu.render(monde.scene, monde.camera);
@@ -4741,6 +4761,281 @@ $('noms3d').onclick = () => {
   construireNoms();
   animer3d();
 };
+/* ---------- Vue 3D : caméras automatiques, jouées en continu ---------- */
+// Chaque caméra donne, à l'instant t, une pose : { p: position, c: point visé, f: angle de vue, r: inclinaison }
+const cinema = (() => {
+  const { sin, cos, min, max, PI, hypot, atan2 } = Math;
+  const mix = (a, b, k) => a + (b - a) * k, doux = k => { k = max(0, min(1, k)); return k * k * (3 - 2 * k); };
+  const melanger = (a, b, k) => a.map((v, i) => mix(v, b[i], k));
+  const autour = ([x, y, z], az, inc, d) => [x + sin(az) * cos(inc) * d, y + sin(inc) * d, z + cos(az) * cos(inc) * d];
+  let film = null;                   // { camera, t, leve, ...ce que la caméra a préparé }
+
+  /* --- Le décor --- */
+  const angleNormal = () => monde.camera.aspect < 1 ? 60 : 48;
+  const demiLargeur = (f = angleNormal()) => Math.tan(f * PI / 360) * min(1, monde.camera.aspect);     // ce que voit la caméra à un mètre
+  function hauteurAutour(x, z, r = 1) {        // le toit le plus haut autour d'un point
+    let h = 0;
+    for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++) for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++) {
+      const cle = `${i},${j}`;
+      if (estBati(cases.get(cle))) h = max(h, etagesDe(cle) * NIVEAU);
+    }
+    for (const f of libres) if (estBatiLibre(f) && dansAnneaux(x, z, f.p)) h = max(h, f.h * NIVEAU);
+    return h;
+  }
+  function trouverSujets() {         // les bâtiments à filmer : ceux qui ont un nom d'abord, puis les plus imposants
+    const vus = new Set(), liste = [];
+    const nommes = new Set([...zones.flatMap(z => z.cases), ...lieux.flatMap(l => l.cases)]);
+    const beaute = cles => {         // pour chaque face (nord, est, sud, ouest) : fenêtres, devantures, rue
+      const pts = cles.map(xy), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), l = max(...xs) - min(...xs), h = max(...ys) - min(...ys);
+      const enLong = l === h ? !((tourDe(cles) || 0) % 2) : l > h, notes = COTES.map(([dx]) => !dx === enLong ? 3 : 0);
+      for (const lieu of lieux) if (lieu.cases.some(k => cles.includes(k))) {
+        const pan = pansDe(lieu)[0];
+        if (pan) notes[COTES.findIndex(c => c.join() === pan.face.join())] += 3;
+      }
+      return notes;
+    };
+    const ajouter = (pts, h, cles, nom) => {
+      const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]), l = max(...xs) - min(...xs), p = max(...zs) - min(...zs);
+      liste.push({ x: (max(...xs) + min(...xs)) / 2, z: (max(...zs) + min(...zs)) / 2, r: hypot(l, p) / 2, h, cles: new Set(cles), faces: cles.length ? beaute(cles) : [0, 0, 0, 0], note: (nom ? 40 : 0) + min(30, l * p) + h * 4 });
+    };
+    for (const [cle, type] of cases) {
+      if (!estBati(type) || vus.has(cle)) continue;
+      const cles = ensemble(cle);
+      cles.forEach(k => vus.add(k));
+      ajouter(cles.map(xy).flatMap(([x, y]) => [[x, y], [x + 1, y + 1]]), max(...cles.map(etagesDe)) * NIVEAU, cles, cles.some(k => nommes.has(k)));
+    }
+    for (const f of libres) if (estBatiLibre(f)) ajouter(f.p[0], f.h * NIVEAU, [], false);
+    if (!liste.length) liste.push({ x: monde.centre[0], z: monde.centre[1], r: monde.taille * .3, h: .5, cles: new Set(), faces: [0, 0, 0, 0], note: 0 });
+    const choix = liste.sort((a, b) => b.note - a.note).slice(0, 10), tour = [choix.shift()];
+    while (choix.length) {           // du plus proche au plus proche, pour des trajets courts
+      const d = tour.at(-1);
+      choix.sort((a, b) => hypot(a.x - d.x, a.z - d.z) - hypot(b.x - d.x, b.z - d.z));
+      tour.push(choix.shift());
+    }
+    return tour;
+  }
+  // Le côté d'où l'on voit le mieux un bâtiment : ses fenêtres et ses devantures, sans rien devant
+  function meilleurCote(s, d, y, n = 0) {
+    let mieux = null;
+    for (let i = 0; i < 16; i++) {
+      const az = n * 2.4 + i * PI / 8;
+      const vers = [.12, .7].map(k => ({ x: s.x + sin(az) * s.r * .6, y: s.h * k, z: s.z + cos(az) * s.r * .6 }));      // le bas et le haut de la façade
+      let gene = i * .01;
+      for (const e of [-.25, 0, .25]) {
+        const p = { x: s.x + sin(az + e) * d, y, z: s.z + cos(az + e) * d };
+        if (hauteurAutour(p.x, p.z, .5) + .35 > y) gene += 4;
+        for (const v of vers) if (film.decor.some(o => !s.cles.has(o.cle) && traverse(p, v, o.boite))) gene++;
+      }
+      const note = gene - COTES.reduce((s2, [dx, dz], j) => s2 + max(0, sin(az) * dx + cos(az) * dz) * s.faces[j] * .5, 0);
+      if (!mieux || note < mieux.note) mieux = { az, gene, note };
+    }
+    return mieux;
+  }
+  const loinPour = (s, f) => max(s.r * 1.05 / demiLargeur(f), s.h * .9 / Math.tan((f || angleNormal()) * PI / 360)) + 1;
+
+  /* --- Les cinq caméras --- */
+  const CAMERAS = {
+    orbite: {
+      nom: 'Orbite', detail: 'Tourne lentement autour de toute la carte',
+      pose: (t, { D, az, centre }) => {
+        const inc = .55 + .2 * sin(t * .13), d = D * (.78 + .1 * sin(t * .09 + 1));
+        return { c: centre, p: autour(centre, az + t * .16, inc, d) };
+      }
+    },
+    artiste: {
+      nom: 'Artiste', detail: 'Zoom doux, glisse vers la gauche, sujet décentré',
+      preparer: () => {
+        film.vues = film.sujets.map((s, i) => {
+          const d = loinPour(s) * 1.1;
+          let y = s.h * .5 + d * .3, cote = meilleurCote(s, d, y, i);
+          if (cote.gene > 2) cote = meilleurCote(s, d, y = s.h * .6 + d * .62, i);       // trop serré à cette hauteur : on filme de plus haut
+          return { s, d, y, az: cote.az };
+        });
+      },
+      pose: t => {
+        const DUREE = 10, PASSAGE = 4, { vues } = film, i = Math.floor(t / DUREE), u = t - i * DUREE;
+        const plan = (n, v) => {
+          const { s, d, y, az } = vues[(n + vues.length) % vues.length], k = v / (DUREE + PASSAGE), l = d * mix(1.15, .82, k);
+          const a = az + .3 - .6 * k, cote = l * demiLargeur() * .32;       // on vise à gauche du bâtiment : il passe à droite de l'image
+          return { p: [s.x + sin(a) * l, mix(y * 1.08, y * .9, k), s.z + cos(a) * l], c: [s.x - cos(a) * cote, s.h * .5, s.z + sin(a) * cote] };
+        };
+        const ici = plan(i, u);
+        if (u >= PASSAGE || !i) return ici;
+        const avant = plan(i - 1, u + DUREE), k = doux(u / PASSAGE), p = melanger(avant.p, ici.p, k), loin = hypot(avant.p[0] - ici.p[0], avant.p[2] - ici.p[2]);
+        p[1] += sin(PI * k) * min(loin * .18, monde.sommet + 1);           // il passe au-dessus des toits
+        const regard = ({ p: a, c: b }) => [atan2(b[0] - a[0], b[2] - a[2]), atan2(b[1] - a[1], hypot(b[0] - a[0], b[2] - a[2]))];
+        const [a1, h1] = regard(avant), [a2, h2] = regard(ici);            // le regard tourne par le chemin le plus court
+        const a = a1 + atan2(sin(a2 - a1), cos(a2 - a1)) * k, h = mix(h1, h2, k) - .25 * sin(PI * k), l = mix(4, hypot(...ici.c.map((v, j) => v - ici.p[j])), k);
+        return { p, c: [p[0] + sin(a) * cos(h) * l, p[1] + sin(h) * l, p[2] + cos(a) * cos(h) * l] };
+      }
+    },
+    drone: {
+      nom: 'Drone', detail: 'Survole les toits et se penche dans les virages',
+      preparer: () => {
+        const { x1, x2, y1, y2 } = monde.bornes, [cx, cz] = monde.centre, L = max(3, (x2 - x1) / 2), H = max(3, (y2 - y1) / 2);
+        const rayons = [.85, .45, .75, .3, .8, .5, .7, .35], N = 320;
+        const bornes = rayons.map((r, i) => [cx + sin(i * PI / 4) * r * L, cz + cos(i * PI / 4) * r * H]);
+        const brut = Array.from({ length: N }, (_, n) => {        // une boucle fermée et lisse par ces points
+          const u = n / N * 8, i = Math.floor(u), k = u - i, [a, b, c, d] = [-1, 0, 1, 2].map(j => bornes[(i + j + 8) % 8]);
+          return [0, 1].map(m => .5 * (2 * b[m] + (c[m] - a[m]) * k + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * k * k + (3 * b[m] - a[m] - 3 * c[m] + d[m]) * k ** 3));
+        });
+        const toits = brut.map(([x, z]) => hauteurAutour(x, z, 1.2)), V = 10;
+        const plafond = toits.map((_, n) => max(...Array.from({ length: 2 * V + 1 }, (_, j) => toits[(n + j - V + N) % N])));
+        const alt = plafond.map((_, n) => { let s = 0; for (let j = -V; j <= V; j++) s += plafond[(n + j + N) % N]; return max(2.4, s / (2 * V + 1) + 1.9); });
+        const long = [0];
+        brut.forEach((p, n) => { const q = brut[(n + 1) % N]; long.push(long[n] + hypot(q[0] - p[0], q[1] - p[1])); });
+        Object.assign(film, { route: brut, alt, long, vitesse: max(.8, min(2.4, long[N] / 58)) });
+      },
+      pose: t => {
+        const { route, alt, long, vitesse } = film, N = route.length, total = long[N];
+        const en = d => {            // le point de la route à cette distance du départ
+          d = (d % total + total) % total;
+          let a = 0, b = N;
+          while (b - a > 1) { const m = (a + b) >> 1; long[m] <= d ? a = m : b = m; }
+          const k = (d - long[a]) / (long[a + 1] - long[a] || 1), p = route[a], q = route[(a + 1) % N];
+          return [mix(p[0], q[0], k), mix(alt[a], alt[(a + 1) % N], k), mix(p[1], q[1], k)];
+        };
+        const d = t * vitesse, p = en(d), c = en(d + 4.5), e = en(d + 6.5), avant = atan2(c[0] - p[0], c[2] - p[2]), apres = atan2(e[0] - c[0], e[2] - c[2]);
+        const virage = atan2(sin(apres - avant), cos(apres - avant));
+        return { p, c: [c[0], max(.2, c[1] - 2.6), c[2]], r: max(-.24, min(.24, virage * .3)), f: angleNormal() + 6 };
+      }
+    },
+    spirale: {
+      nom: 'Spirale', detail: 'Descend du ciel en tournant, puis remonte',
+      pose: (t, { D, az, centre }) => {
+        const k = (1 - cos(2 * PI * t / 36)) / 2, inc = mix(1.46, .3, doux(k));
+        const c = [centre[0], mix(.2, monde.sommet * .4, k), centre[2]];
+        return { c, p: autour(c, az + t * .26, inc, D * mix(1.05, .5, k)) };
+      }
+    },
+    cinema: {
+      nom: 'Cinéma', detail: 'Enchaîne des plans de film, avec des fondus',
+      preparer: () => { film.plan = -1; },
+      pose: t => {
+        const DUREE = 6.5, n = Math.floor(t / DUREE), u = t / DUREE - n;
+        if (n !== film.plan) { film.plan = n; film.scene = choisirPlan(n); }
+        const bord = min(u, 1 - u) * DUREE;              // fondu au noir au début et à la fin de chaque plan
+        $('fonduCam').style.opacity = n || u > .5 ? max(0, 1 - bord / .45) : 0;
+        return film.scene(u);
+      }
+    }
+  };
+  const PLANS = ['contre', 'longue', 'cote', 'zenith', 'vertige'];
+  const manque = ([x, y, z]) => max(0, hauteurAutour(x, z, .5) + .35 - y);       // de combien monter pour ne pas toucher un toit
+  function choisirPlan(n) {          // un plan dont le trajet heurte un bâtiment est remplacé par une vue du ciel
+    const plan = tourner(n, PLANS[n % 5]);
+    const heurte = Array.from({ length: 25 }, (_, i) => manque(plan(i / 24).p)).some(h => h > .15);
+    return heurte ? tourner(n, 'zenith') : plan;
+  }
+  // Un plan de film : chacun sa façon de regarder un bâtiment
+  function tourner(n, sorte) {
+    const s = film.sujets[n % film.sujets.length], f = angleNormal();
+    if (sorte === 'contre') {        // au ras du sol, on lève les yeux vers le toit
+      const d = s.r + 1.4 + s.h * .5, { az } = meilleurCote(s, d, .5, n);
+      return u => ({ p: autour([s.x, mix(.3, .9, u), s.z], az + .16 - .32 * u, 0, d), c: [s.x, s.h * mix(.45, .85, doux(u)), s.z], f: f + 8 });
+    }
+    if (sorte === 'longue') {        // de très loin, au téléobjectif : la carte défile
+      const [x, , z] = film.centre, az = film.az + n * 1.7, L = monde.taille * .28, d = film.D * 1.9;
+      return u => {
+        const g = mix(-L, L, u), c = [x + cos(az) * g, monde.sommet * .3, z - sin(az) * g];
+        return { c, p: autour([x + cos(az) * g * .5, monde.sommet * .3, z - sin(az) * g * .5], az, .3, d), f: f * .42 };
+      };
+    }
+    if (sorte === 'cote') {          // travelling de côté, à hauteur du premier étage
+      const d = loinPour(s) * .85, y = max(.9, s.h * .45), { az } = meilleurCote(s, d, y, n), L = max(1, s.r * .8);
+      return u => {
+        const g = mix(L, -L, u), dx = cos(az) * g, dz = -sin(az) * g;
+        return { p: [s.x + sin(az) * d + dx, y, s.z + cos(az) * d + dz], c: [s.x + dx * .55, s.h * .5, s.z + dz * .55] };
+      };
+    }
+    if (sorte === 'zenith') {        // à la verticale, la carte tourne sous la caméra
+      const d = s.h + s.r / demiLargeur() + 2;
+      return u => ({ p: autour([s.x, 0, s.z], n + u * .9, 1.54, d * mix(1.25, .9, doux(u))), c: [s.x, 0, s.z] });
+    }
+    const large = s.r + .8, loin = a => large / demiLargeur(a), { az } = meilleurCote(s, loin(f * .7), s.h * .5 + loin(f * .7) * .32, n);
+    return u => {                    // effet vertige : on avance en élargissant, le décor s'étire derrière le bâtiment
+      const a = mix(f * .5, f * 1.15, doux(u)), d = loin(a);
+      return { p: autour([s.x, s.h * .5, s.z], az, .32, d), c: [s.x, s.h * .5, s.z], f: a };
+    };
+  }
+
+  /* --- Lecture --- */
+  function lancer(nom) {
+    if (!monde || !cases.size && !libres.length) return aide3d('Dessine d’abord ta carte.');
+    if (monde.mode !== 'survol') changerMode3d('survol');
+    fermerFiche3d();
+    const { but, centre } = monde;
+    cadrer3d();                      // la bonne distance pour voir toute la carte
+    film = { camera: CAMERAS[nom], t: 0, leve: 0, D: but.d, az: but.az, centre: [centre[0], .2, centre[1]], decor: obstacles(), sujets: trouverSujets() };
+    film.camera.preparer?.();
+    monde.film = film;
+    envoler3d();                     // de la vue actuelle à la première image, en douceur
+    $('vue3d').classList.add('cine');
+    afficherBouton();
+    aide3d(`${film.camera.nom} · touche l’écran ou le bouton pour arrêter`);
+    animer3d();
+  }
+  function arreter() {               // la vue libre reprend exactement là où la caméra s'est arrêtée
+    if (!film) return;
+    const { but, survol, camera } = monde, p = camera.position, c = film.vise || film.centre;
+    envoler3d();
+    monde.vol.saut = 0;
+    monde.film = film = null;
+    const v = [c[0] - p.x, c[1] - p.y, c[2] - p.z], l = hypot(...v) || 1, k = v[1] / l < -.06 ? (.2 - p.y) / v[1] : 1;
+    const x = p.x + v[0] * k, z = p.z + v[2] * k, dx = p.x - x, dz = p.z - z;
+    Object.assign(but, { x, z, az: atan2(dx, dz), inc: max(.08, min(1.55, atan2(p.y - .2, hypot(dx, dz)))), d: max(1.5, min(monde.taille * 4 + 20, hypot(dx, p.y - .2, dz))) });
+    Object.assign(survol, but);
+    $('vue3d').classList.remove('cine');
+    $('fonduCam').style.opacity = 0;
+    afficherBouton();
+    aide3d('Un doigt : tourner · Deux doigts : déplacer et zoomer · Touche un bâtiment');
+    animer3d();
+  }
+  function filmer(dt) {              // avance d'une image et place la caméra ; renvoie la pose
+    film.t += dt;
+    const pose = film.camera.pose(film.t, film), { p } = pose;
+    film.leve += (manque(p) - film.leve) * (1 - Math.exp(-dt * 6));       // jamais dans un bâtiment
+    p[1] += film.leve;
+    film.vise = pose.c;
+    return pose;
+  }
+  const afficherBouton = () => {
+    $('menuCam').hidden = true;
+    $('camera3d').classList.toggle('on', !!film);
+    $('camera3d').textContent = film ? '■ Stop' : 'Caméra';
+  };
+
+  function installer() {
+    const bouton = Object.assign(document.createElement('button'), { id: 'camera3d', textContent: 'Caméra' });
+    const menu = Object.assign(document.createElement('div'), { id: 'menuCam', hidden: true });
+    for (const [id, { nom, detail }] of Object.entries(CAMERAS)) {
+      const b = document.createElement('button');
+      b.dataset.cam = id;
+      b.append(Object.assign(document.createElement('b'), { textContent: nom }), Object.assign(document.createElement('small'), { textContent: detail }));
+      b.onclick = () => lancer(id);
+      menu.append(b);
+    }
+    $('cote3d').append(bouton, menu);
+    $('c3d').after(Object.assign(document.createElement('div'), { id: 'voileCam' }), Object.assign(document.createElement('div'), { id: 'fonduCam' }));
+    bouton.onclick = () => {
+      if (film) return arreter();
+      fermerLegendes3d();
+      menu.hidden = !menu.hidden;
+      menu.style.bottom = 0;
+      menu.style.bottom = `${min(0, menu.getBoundingClientRect().top - 10)}px`;      // il reste entier dans l'écran
+    };
+    $('c3d').addEventListener('pointerdown', e => {
+      menu.hidden = true;
+      if (!film) return;
+      e.stopImmediatePropagation();  // ce doigt-là arrête la caméra, il ne touche pas un bâtiment
+      arreter();
+    }, true);
+    $('c3d').addEventListener('wheel', arreter, { capture: true, passive: true });
+    $('fermer3d').addEventListener('click', () => { menu.hidden = true; arreter(); });
+  }
+  installer();
+  return { filmer, lancer, arreter, angleNormal };
+})();
 function miniature(c) {              // petit plan de la carte, un point de couleur par carreau
   const image = document.createElement('canvas');
   image.width = image.height = 92;
