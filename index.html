@@ -303,6 +303,10 @@ html.visite #barreLibres{display:none}
 #extra #ilRemplir{height:42px;font-size:14px;font-weight:700;color:var(--cyan);border-color:var(--cyan)}
 #extra #ilRemplir:disabled{opacity:.45}
 #extra #ilRetirer{height:42px;color:var(--rouge);border-color:#ff5d7399}
+#extra:not(.completer) #exMaisons{display:none}
+#extra #maDecouper{height:42px;font-size:14px;font-weight:700;color:var(--orange);border-color:var(--orange)}
+#extra #maDecouper:disabled{opacity:.45}
+#extra #maRecoller{height:42px}
 /* ----- Caméras automatiques (mode Normal) ----- */
 #camera3d{--k:var(--vert);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
 #camera3d.on{--k:var(--rouge);font-weight:700}
@@ -1565,9 +1569,15 @@ function peindreVoies(g, ox, oy, t) {
 function peindreBatisLibres(g, ox, oy, t) {
   g.save();
   g.lineJoin = 'round';
-  g.lineWidth = Math.max(1.2, t * .09);
+  g.lineWidth = Math.max(Math.min(1.2, .45 + t * .1), t * .09);     // de loin, des traits fins : les petites maisons restent lisibles
+  const { a: ex, d: ey, e: dx, f: dy } = g.getTransform(), { width, height } = g.canvas;
+  const visible = ([a]) => {               // au moins une partie dans l'image
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (const [x, y] of a) { x1 = Math.min(x1, x); x2 = Math.max(x2, x); y1 = Math.min(y1, y); y2 = Math.max(y2, y); }
+    return (ox + (x2 + 1) * t) * ex + dx > 0 && (ox + (x1 - 1) * t) * ex + dx < width && (oy + (y2 + 1) * t) * ey + dy > 0 && (oy + (y1 - 1) * t) * ey + dy < height;
+  };
   for (const f of libres) {
-    if (!estBatiLibre(f)) continue;
+    if (!estBatiLibre(f) || !visible(f.p)) continue;
     const [, couleur] = CATEGORIES[f.k];
     cheminAnneaux(g, f.p, ox, oy, t);
     g.fillStyle = `${couleur}40`;
@@ -1585,11 +1595,26 @@ function dansAnneaux(x, y, anneaux) {
   return oui;
 }
 const aire = a => a.reduce((s, [x, y], i) => { const [u, v] = a[(i + 1) % a.length]; return s + x * v - u * y; }, 0) / 2;
+function voisinage() {                // hauteur du bâtiment qui occupe un point, en étages
+  const rangs = new Map();
+  for (const f of libres) if (estBatiLibre(f)) {
+    const xs = f.p[0].map(p => p[0]), ys = f.p[0].map(p => p[1]);
+    for (let i = Math.floor(Math.min(...xs)); i <= Math.max(...xs); i++) for (let j = Math.floor(Math.min(...ys)); j <= Math.max(...ys); j++) {
+      const k = i * 100003 + j;
+      if (rangs.has(k)) rangs.get(k).push(f); else rangs.set(k, [f]);
+    }
+  }
+  return (x, y, sauf) => {
+    let h = 0;
+    for (const f of rangs.get(Math.floor(x) * 100003 + Math.floor(y)) || []) if (f !== sauf && f.h > h && dansAnneaux(x, y, f.p)) h = f.h;
+    return h;
+  };
+}
 function construireLibres3d(groupe, etage) {   // volumes extrudés ; renvoie la hauteur la plus grande
   const { T } = monde;
   const teintes = ['#24487c', '#2b5490', '#1f3f6e', '#33609e'];
   let haut = 0, rang = 0;
-  const vitres = [], liseres = [];
+  const vitres = [], liseres = [], voisin = voisinage();
   const tas = teintes.map(() => ({ position: [], normal: [] }));      // un seul volume par teinte, même avec des centaines d'immeubles
   for (const f of libres) {
     if (!estBatiLibre(f)) continue;
@@ -1612,12 +1637,15 @@ function construireLibres3d(groupe, etage) {   // volumes extrudés ; renvoie la
         if (long < .7) return;
         const dx = (x2 - x1) / long, dy = (y2 - y1) / long, ex = dy * dehors * .012, ey = -dx * dehors * .012;
         const nombre = Math.floor(long / .8), marge = (long - nombre * .8) / 2;
-        for (let k = 0; k < nombre; k++)
-          for (let e = 0; e < f.h; e++) {
+        for (let k = 0; k < nombre; k++) {
+          // Mur mitoyen : les fenêtres commencent au-dessus du toit du voisin
+          const m = marge + k * .8 + .4, cache = voisin(x1 + dx * m + ex * 15, y1 + dy * m + ey * 15, f);
+          for (let e = cache; e < f.h; e++) {
             const d = marge + k * .8 + .2, u = d + .4, bas = e * etage + etage * .3, sommet = e * etage + etage * .75;
             const ax = x1 + dx * d + ex, az = y1 + dy * d + ey, bx = x1 + dx * u + ex, bz = y1 + dy * u + ey;
             vitres.push(ax, bas, az, bx, bas, bz, bx, sommet, bz, ax, bas, az, bx, sommet, bz, ax, sommet, az);
           }
+        }
       });
     });
   }
@@ -6486,10 +6514,71 @@ const extrapoler = (() => {
         const { layers } = new outils.VectorTile(new outils.Pbf(new Uint8Array(reponse.data)));
         for (const couche of couches) {
           const c = layers[couche];
-          for (let i = 0; c && i < c.length; i++) liste.push({ ...c.feature(i).toGeoJSON(x, y, z), couche });
+          for (let i = 0; c && i < c.length; i++) liste.push({ ...c.feature(i).toGeoJSON(x, y, z), couche, dalle: [x, y] });
         }
       }
-    return liste;
+    return recoudre(liste, z);
+  }
+  // Une forme à cheval sur deux dalles de données arrive en deux morceaux qui se recouvrent : on n'en fait qu'une
+  function recoudre(liste, z) {
+    const parId = new Map();
+    for (const f of liste) if (f.properties.id && polygones(f.geometry).length) {
+      const cle = `${f.couche}|${f.properties.id}`;
+      if (!parId.has(cle)) parId.set(cle, []);
+      parId.get(cle).push(f);
+    }
+    const retirees = new Set(), cousues = [];
+    const ouest = x => x / 2 ** z * 360 - 180, nord = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI;
+    for (const groupe of parId.values()) {
+      const dalles = new Set(groupe.map(f => `${f.dalle}`));
+      if (dalles.size < 2) continue;
+      let morceaux = groupe.flatMap(f => polygones(f.geometry).map(p => {
+        const [x, y] = f.dalle;
+        // Chaque morceau s'arrête exactement au bord de sa dalle, là où la voisine prend la suite
+        for (const [dx, dy, axe, limite, sens] of [[-1, 0, 0, ouest(x), 1], [1, 0, 0, ouest(x + 1), -1], [0, -1, 1, nord(y), -1], [0, 1, 1, nord(y + 1), 1]])
+          if (dalles.has(`${x + dx},${y + dy}`)) p = p.map(a => rogner(a, axe, limite, sens)).filter(a => a.length > 3);
+        return p;
+      })).filter(p => p.length);
+      for (let i = 0; i < morceaux.length; i++) for (let j = i + 1; j < morceaux.length; j++) {
+        const uni = coudre(morceaux[i], morceaux[j]);
+        if (!uni) continue;
+        morceaux = [...morceaux.filter((_, k) => k !== i && k !== j), uni];
+        i = -1;
+        break;
+      }
+      groupe.forEach(f => retirees.add(f));
+      if (morceaux.length) cousues.push({ ...groupe[0], geometry: { type: 'MultiPolygon', coordinates: morceaux } });
+    }
+    return [...liste.filter(f => !retirees.has(f)), ...cousues];
+  }
+  function rogner(anneau, axe, limite, sens) {      // garde un seul côté d'une ligne ; l'anneau reste fermé
+    const pts = anneau.slice(0, -1), dedans = p => (p[axe] - limite) * sens >= 0, net = [];
+    pts.forEach((a, i) => {
+      const b = pts[(i + 1) % pts.length];
+      if (dedans(a)) net.push(a);
+      if (dedans(a) === dedans(b)) return;
+      const s = (limite - a[axe]) / (b[axe] - a[axe]), p = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+      p[axe] = limite;
+      net.push(p);
+    });
+    return net.length > 2 ? [...net, net[0]] : [];
+  }
+  function coudre(p, q) {                  // réunit deux morceaux qui partagent un bord de dalle ; sinon null
+    const a = p[0].slice(0, -1), b = q[0].slice(0, -1), pres = (u, v) => Math.abs(u[0] - v[0]) < 2e-5 && Math.abs(u[1] - v[1]) < 2e-5;
+    for (let i = 0; i < a.length; i++) {
+      const a1 = a[i], a2 = a[(i + 1) % a.length], axe = a1[0] === a2[0] ? 0 : a1[1] === a2[1] ? 1 : -1;
+      if (axe < 0) continue;
+      for (let j = 0; j < b.length; j++) {
+        const b1 = b[j], b2 = b[(j + 1) % b.length];
+        if (b1[axe] !== a1[axe] || b2[axe] !== a1[axe] || !pres(a1, b2) || !pres(a2, b1)) continue;
+        // On suit le premier morceau, puis le second, sans répéter les deux points de la couture
+        const uni = [];
+        for (let k = 1; k <= a.length; k++) uni.push(a[(i + k) % a.length]);
+        for (let k = 2; k < b.length; k++) uni.push(b[(j + k) % b.length]);
+        return uni.length > 2 ? [[...uni, uni[0]], ...p.slice(1), ...q.slice(1)] : null;
+      }
+    }
+    return null;
   }
   const polygones = g => g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
   const lignes = g => g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
@@ -6928,8 +7017,26 @@ const extrapoler = (() => {
     return [...vus.values()];
   }
 
+  // Pour « Découper les grands blocs » : les grands bâtiments, et ceux qu'il faut laisser entiers
+  async function grandsBatiments() {
+    const terrains = await reserves(), publics = [], grands = [], vus = new Set();
+    for (const z of origine.zones) for (const f of await lire('buildings', ['building'], autour(z, origine))) {
+      const { id, subtype, class: classe, ...infos } = f.properties, nom = infos['@name'] || (infos.names && !/"primary":\s*(null|"")/.test(infos.names));
+      const special = nom || (subtype && subtype !== 'residential') || (classe && !/^(house|detached|semi_detached|semidetached_house|terrace|residential|apartments|bungalow|yes)$/.test(classe));
+      for (const p of polygones(f.geometry)) {
+        const cle = `${id}|${p[0][0]}|${p[0].length}`;
+        if (vus.has(cle)) continue;
+        vus.add(cle);
+        const anneaux = p.map(a => a.slice(0, -1).map(q => surGrilleDe(q)));
+        if (special) publics.push(anneaux);
+        else if (Math.abs(aire(anneaux[0])) >= 100) grands.push(anneaux);
+      }
+    }
+    return { terrains, publics, grands };
+  }
+
   installer();
-  return { convertir, dominante, redresser, reserves };
+  return { convertir, dominante, redresser, reserves, grandsBatiments };
 })();
 /* ---------- Remplir les îlots : des immeubles inventés, alignés sur les rues, là où les données sont vides ---------- */
 // Un immeuble inventé est une forme libre avec i: 1 ; origine.ilots compte les zones déjà remplies
@@ -7254,7 +7361,173 @@ const ilots = (() => {
     maj();
   }
   installer();
-  return { calculer };
+  return { calculer, outils: { couper, rectangle, nettoyer, enlever, surface, boite, centre } };
+})();
+/* ---------- Découper les grands blocs : un îlot entier dessiné comme un seul bâtiment devient des maisons ---------- */
+// Une maison porte d: 1 ; origine.entiers garde les blocs d'origine, pour pouvoir les recoller
+const maisons = (() => {
+  const GRAND = 100;                       // surface, en carreaux, à partir de laquelle un bâtiment est un îlot
+  const PROFONDEUR = 6.2, LARGEUR = 3.6;   // une maison : environ 20 m sur 11,5 m
+  const { couper, rectangle, nettoyer, enlever, surface, boite, centre } = ilots.outils;
+  const fin = v => Math.round(v * 16) / 16;
+
+  /* --- Découpe d'un contour --- */
+  // Un bloc en L ou en U : on le partage d'abord en morceaux simples, dans le prolongement de ses murs
+  function simples(p, reste = 6) {
+    const r = rectangle(p);
+    if (!r || !reste || surface(p) > r.aire * .8 || surface(p) < 30) return [p];
+    let mieux = null;
+    for (const s of p) for (const axe of [r.u, [-r.u[1], r.u[0]]]) {
+      const morceaux = couper(p, s, axe);
+      if (morceaux.length < 2 || morceaux.some(m => surface(m) < 8)) continue;
+      const vide = morceaux.reduce((t, m) => t + (rectangle(m)?.aire || 0), 0);
+      if (!mieux || vide < mieux.vide) mieux = { vide, morceaux };
+    }
+    return mieux && mieux.vide < r.aire * .93 ? mieux.morceaux.flatMap(m => simples(m, reste - 1)) : [p];
+  }
+  // Coupe en tranches le long d'un axe, aux distances demandées
+  function trancher(p, axe, lignes) {
+    let reste = [p];
+    const tranches = [];
+    for (const d of lignes) {
+      const suite = [], avant = [];
+      for (const q of reste) for (const m of couper(q, [axe[0] * d, axe[1] * d], axe)) {
+        const [x, y] = centre(m);
+        (x * axe[0] + y * axe[1] < d ? avant : suite).push(m);
+      }
+      tranches.push(avant);
+      reste = suite;
+    }
+    return [...tranches, reste];
+  }
+  function lotir(p) {                      // des rangées dos à dos, puis des maisons de largeurs un peu différentes
+    const r = rectangle(p);
+    if (!r) return [];
+    const enLong = r.ds >= r.dt, u = r.u, v = [-u[1], u[0]];
+    const [long, debutLong, travers, debutTravers, longueur, profondeur] = enLong ? [u, r.s1, v, r.t1, r.ds, r.dt] : [v, r.t1, u, r.s1, r.dt, r.ds];
+    const rangees = Math.max(1, Math.round(profondeur / PROFONDEUR)), lignes = [];
+    for (let i = 1; i < rangees; i++) lignes.push(debutTravers + profondeur * i / rangees);
+    return trancher(p, travers, lignes).flatMap((rangee, i) => {
+      const nombre = Math.max(1, Math.round(longueur / LARGEUR)), pas = longueur / nombre, coupes = [];
+      for (let k = 1; k < nombre; k++) coupes.push(debutLong + pas * (k + (hasard(debutLong + k, debutTravers + i, 4) - .5) * .44));
+      return rangee.flatMap(q => trancher(q, long, coupes).flat()).map(m => ({ p: m, coeur: i > 0 && i < rangees - 1 }));
+    });
+  }
+  function decouper(anneaux, h) {          // les maisons d'un bloc de h étages
+    const trous = anneaux.slice(1).map(a => ({ p: [a], boite: boite(a) }));
+    return simples(nettoyer(anneaux[0])).flatMap(lotir).flatMap(({ p, coeur }) => (trous.length ? enlever(p, trous) : [p]).map(q => ({ p: q, coeur })))
+      .map(({ p, coeur }) => ({ p: nettoyer(p.map(q => q.map(fin))), coeur }))
+      .filter(({ p }) => p.length > 2 && surface(p) > .4)
+      .map(({ p, coeur }) => {
+        const [x, y] = centre(p), ecart = [-1, 0, 0, 0, 1, 1][Math.floor(hasard(x, y, 5) * 6)];
+        // Au cœur du bloc, loin des rues, les maisons sont plus basses
+        return { k: 'b', h: Math.max(1, coeur ? h - 1 : h + ecart), d: 1, p: [p] };
+      });
+  }
+
+  /* --- Toute la carte --- */
+  function calculer({ publics, terrains, grands }) {
+    const interdit = p => {
+      const [x, y] = centre(p[0]);
+      return [...publics, ...terrains].some(q => dansAnneaux(x, y, q)) || publics.some(q => dansAnneaux(...centre(q[0]), p));
+    };
+    const nouvelles = [], entiers = [], partis = new Set(), carreaux = new Set();
+    let gardes = 0;
+    const traiter = (p, h, origineBloc) => {
+      if (interdit(p)) return void gardes++ || false;
+      const suite = decouper(p, h);
+      if (suite.length < 4) return false;
+      nouvelles.push(...suite);
+      entiers.push(origineBloc);
+      return true;
+    };
+    for (const f of libres) {
+      if (!estBatiLibre(f) || f.i || f.d || surface(f.p[0]) < GRAND) continue;
+      const { id, ...forme } = f;
+      if (traiter(f.p, f.h, { f: forme })) partis.add(id);
+    }
+    // En quartier aligné, un grand bloc est posé en carreaux : on part de son vrai contour, s'il n'a pas été retouché
+    for (const p of grands) {
+      const dedans = carreauxDe({ p }), cle = dedans[dedans.length >> 1];
+      if (cases.get(cle) !== 'b' || carreaux.has(cle)) continue;
+      const cles = ensemble(cle), plein = surface(p[0]) - p.slice(1).reduce((s, a) => s + surface(a), 0);
+      const nomme = zones.some(z => z.cases.some(k => cles.includes(k))) || lieux.some(l => l.cases.some(k => cles.includes(k)));
+      if (nomme || Math.abs(cles.length - plein) > plein * .2) continue;
+      if (traiter(p, etagesDe(cle), { c: cles, h: etagesDe(cle) })) cles.forEach(k => carreaux.add(k));
+    }
+    return { nouvelles, entiers, partis, carreaux, gardes };
+  }
+
+  /* --- Boutons, dans « Compléter ma carte » --- */
+  const dire = texte => { $('exRapport').textContent = texte; };
+  function finir(avant) {
+    memoriser(avant);
+    sauver();
+    afficher();
+    $('exVoir').hidden = false;
+  }
+  const prochain = () => libres.reduce((m, f) => Math.max(m, f.id), -1) + 1;
+  async function lancer() {
+    const id = carte.id, zonesLues = origine.zones.length;
+    $('maDecouper').disabled = $('exGenerer').disabled = true;
+    let bilan;
+    try {
+      dire('Recherche des mosquées, des écoles et des autres bâtiments publics…');
+      // Sans cette lecture, on risquerait de découper une mosquée ou une école : mieux vaut ne rien faire
+      const lus = await extrapoler.grandsBatiments().catch(() => { throw new Error('connexion nécessaire pour repérer les bâtiments publics'); });
+      dire('Découpage en maisons…');
+      await new Promise(ok => setTimeout(ok, 60));
+      if (carte.id !== id || origine?.zones.length !== zonesLues) throw new Error('la carte a changé pendant la lecture');
+      const { nouvelles, entiers, partis, carreaux, gardes } = calculer(lus);
+      if (entiers.length) {
+        const avant = instantane(), no = prochain();
+        for (const k of carreaux) { cases.delete(k); etages.delete(k); }
+        libres = [...libres.filter(f => !partis.has(f.id)), ...nouvelles.map((f, i) => ({ ...f, id: no + i }))];
+        origine = { ...origine, entiers: [...(origine.entiers || []), ...entiers] };
+        finir(avant);
+      }
+      bilan = [
+        entiers.length ? `${entiers.length} grands blocs découpés en ${nouvelles.length} maisons. Annuler les recolle d’un coup.` : 'Aucun grand bloc à découper ici.',
+        ...(gardes ? [`${gardes} bâtiment(s) public(s) ou nommé(s) laissé(s) entier(s).`] : [])
+      ].join('\n');
+    } catch (e) { bilan = `Rien n’a été découpé : ${e.message}`; }
+    $('exGenerer').disabled = $('exGenerer').textContent === 'Zone déjà prise';
+    dire(bilan);
+    maj();
+  }
+  function recoller() {
+    const avant = instantane(), entiers = origine.entiers, no = prochain();
+    libres = [...libres.filter(f => !f.d), ...entiers.filter(e => e.f).map((e, i) => ({ ...e.f, id: no + i }))];
+    for (const { c, h } of entiers) if (c) for (const k of c) {
+      if (cases.has(k)) continue;          // un dessin fait depuis à cet endroit reste
+      cases.set(k, 'b');
+      if (h > 1) etages.set(k, h);
+    }
+    const { entiers: _, ...reste } = origine;
+    origine = reste;
+    finir(avant);
+    dire(`${entiers.length} blocs recollés, comme avant le découpage.`);
+    maj();
+  }
+  function maj() {
+    $('maDecouper').disabled = !origine;
+    $('maRecoller').hidden = !origine?.entiers?.length;
+  }
+  function installer() {
+    const rang = document.createElement('div');
+    rang.id = 'exMaisons';
+    rang.className = 'rang';
+    rang.innerHTML = '<button class="large" id="maDecouper">Découper les grands blocs</button><button id="maRecoller" hidden>Recoller</button>';
+    $('exIlots').after(rang);
+    $('maDecouper').onclick = lancer;
+    $('maRecoller').onclick = recoller;
+    const suivre = new MutationObserver(maj);
+    suivre.observe($('extra'), { attributes: true, attributeFilter: ['class'] });
+    suivre.observe($('exRapport'), { childList: true });
+    maj();
+  }
+  installer();
+  return { calculer, decouper };
 })();
 /* ---------- Sauvegarde GitHub : un fichier par carte, dans le dossier « cartes » ---------- */
 const DOSSIER = 'cartes';
