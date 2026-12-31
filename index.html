@@ -409,6 +409,8 @@ html.hl #camera3d,.visite #camera3d,#menuCam[hidden]{display:none}
 /* pendant la prise, il ne reste que le bouton d'arrêt */
 #vue3d:is(.cine,.viser) :is(#haut3d,#vueEtages),#vue3d:is(.cine,.viser) #cote3d>:not(#camera3d),#vue3d.reglcam :is(#haut3d,#cote3d,#info3d){display:none!important}
 #vue3d.cine #camera3d{opacity:.75}
+/* Cinéma : l'image seule, en plein écran ; toucher l'écran arrête */
+#vue3d.plein :is(#haut3d,#cote3d,#info3d),html:has(#vue3d.plein) [id^="mastercode"]{display:none!important}
 #voileCam{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s;background:radial-gradient(ellipse at center,#0000 55%,#000a 100%)}
 #vue3d.cine #voileCam{opacity:1}
 #fonduCam{position:absolute;inset:0;pointer-events:none;background:#000;opacity:0}
@@ -5524,7 +5526,19 @@ const reglagesCinema = (() => {
     bouton.classList.toggle('on', actif);
     bouton.classList.toggle('ouvert', actif);          // pour le bouton « retour » du téléphone
     bouton.textContent = cinema.enCours() ? '■ Stop' : viser ? 'Annuler' : 'Caméra';
+    pleinEcran(cinema.enCours() && monde.film.camera === CAMERAS.cinema);
   }
+  const sortirPleinEcran = () => { if (document.fullscreenElement === vue) document.exitFullscreen().catch(() => {}); };
+  function pleinEcran(oui) {         // Cinéma se joue sans bouton, et sans les barres du téléphone
+    vue.classList.toggle('plein', oui);
+    if (!oui) return sortirPleinEcran();
+    vue.requestFullscreen?.({ navigationUI: 'hide' })
+      .then(() => { if (!vue.classList.contains('plein')) sortirPleinEcran(); })       // arrêté entre-temps
+      .catch(() => {});              // refusé par le téléphone : l'image reste seule dans la page
+  }
+  document.addEventListener('fullscreenchange', () => {        // « retour » quitte le plein écran : la caméra s'arrête aussi
+    if (!document.fullscreenElement && vue.classList.contains('plein')) cinema.arreter();
+  });
   function annulerVisee() {
     if (!viser) return;
     viser = false;
