@@ -335,6 +335,42 @@ html.visite #barreLibres{display:none}
   #reglCam{left:auto;top:0;width:340px;height:auto;border-radius:0;border-top:0;border-left:1px solid var(--vert)}
 }
 #vue3d:has(#menuCam:not([hidden])) #info3d{display:none}
+/* ----- Export : choix PNG ou MP4, puis panneau de la vidéo ----- */
+#choixExport .boite{width:min(360px,100%);display:flex;flex-direction:column;gap:10px}
+#choixExport #exportPng,#choixExport #exportMp4{display:block;width:100%;height:auto;padding:14px;text-align:left;background:#111a2c;border:1.5px solid #4dffb066;border-radius:12px;color:#eaf6ff}
+#choixExport button b{display:block;font-size:16px;color:var(--vert)}
+#choixExport button small{font:12px/1.4 system-ui,sans-serif;color:#8fa6c4;white-space:normal}
+#choixExport button:disabled{opacity:.55}
+#panneauVideo{display:none;position:absolute;inset:auto 0 0;z-index:3;max-height:100%;flex-direction:column;gap:10px;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#0b111efa;border-top:1px solid var(--vert);border-radius:16px 16px 0 0;font:13px/1.35 system-ui,sans-serif}
+#panneauVideo.ouvert{display:flex}
+#vue3d:has(#panneauVideo.ouvert) :is(#haut3d,#cote3d,#info3d,#voileCam,#fonduCam),html:has(#panneauVideo.ouvert) [id^="mastercode"]{display:none!important}
+#panneauVideo:not([data-etape=regler]){top:0;border-radius:0}
+#panneauVideo:not([data-etape=regler]) :is(#reglVideo,#bilanVideo,#creerVideo),#panneauVideo:not([data-etape=filmer]) #fabriqueVideo,#panneauVideo:not([data-etape=finir]) #finVideo{display:none}
+#panneauVideo button{min-height:38px;padding:0 11px;font:13px system-ui,sans-serif;border:1px solid var(--ligne);background:#111a2c;color:#eaf6ff}
+#panneauVideo button.on{background:var(--vert);border-color:var(--vert);color:#03101a;font-weight:700}
+#panneauVideo button.fort{background:var(--vert);border-color:var(--vert);color:#03140c;font-weight:700}
+#panneauVideo button:disabled{opacity:.4}
+#panneauVideo #fermerVideo{color:var(--rouge);border-color:#ff5d7399;background:#2a0f1a}
+#reglVideo{display:flex;flex-direction:column;gap:9px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.puces{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+.puces button{flex:1 0 auto}
+.puces[data-cle=camera]{flex:none;display:grid;grid-template-columns:repeat(5,1fr)}
+#panneauVideo .puces[data-cle=camera] button{padding:0;font-size:12px}
+.ligneVideo{display:flex;align-items:center;gap:8px;flex:none}
+.ligneVideo[hidden],#partagerVideo[hidden]{display:none!important}
+.ligneVideo>span{flex:none;width:54px;color:#8fa6c4;font-size:12px}
+.ligneVideo.tete>b{flex:1;font-size:15px;color:var(--vert)}
+#panneauVideo :is(input,select){flex:1;min-width:0;height:38px;padding:0 10px;border-radius:9px;border:1px solid var(--ligne);background:#0b111e;color:var(--texte);font:16px system-ui,sans-serif}
+#titreVideo{flex:none!important}
+#panneauVideo small{color:#8fa6c4;font-size:12px}
+#panneauVideo #creerVideo{height:48px;flex:none;font-size:15px}
+#fabriqueVideo,#finVideo{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;text-align:center}
+#toileVideo,#lecteurVideo{flex:1;min-height:0;width:100%;object-fit:contain;background:#000;border-radius:10px}
+#barreVideo{flex:none;height:8px;border-radius:4px;background:#1a2740;overflow:hidden}
+#barreVideo i{display:block;height:100%;width:0;background:var(--vert)}
+#finVideo .ligneVideo button{flex:1;height:46px}
+@media (max-width:420px){header #exporter::before{display:none}}
+@media (orientation:landscape) and (max-height:500px){#panneauVideo[data-etape=regler]{left:auto;width:min(440px,60%);top:0;border-radius:0}}
 /* ----- Vue 3D : ce qui s'affiche, rangé derrière un seul bouton ----- */
 #vue3dBtn{--k:var(--violet);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
 #vue3dBtn.on{background:var(--k);color:#03101a;font-weight:700}
@@ -408,7 +444,7 @@ html.visite #barreLibres{display:none}
   <button id="annuler" aria-label="Annuler" disabled>↶</button>
   <button id="retablir" aria-label="Rétablir" disabled>↷</button>
   <button id="legendes">Légendes</button>
-  <button id="exporter">PNG</button>
+  <button id="exporter">Export</button>
 </header>
 
 <div id="bascules">
@@ -2976,7 +3012,7 @@ $('fermerNom').onclick = () => finDialogue('fermer');
 $('nom').onkeydown = e => { if (e.key === 'Enter') finDialogue('valider'); };
 
 $('legendes').onclick = () => ouvrirPanneau('LÉGENDES');
-$('exporter').onclick = () => planche.ouvrir();
+$('exporter').onclick = () => video.choisirExport();
 const sortirPng = async partager => {
   $('panneau').classList.remove('ouvert');
   afficher();
@@ -3981,7 +4017,7 @@ function marcher3d(dt) {             // avance dans la direction du regard, sans
   return true;
 }
 function animer3d() {                // ne dessine que si quelque chose bouge : la batterie est épargnée
-  if (monde && !monde.anime) monde.anime = requestAnimationFrame(image);
+  if (monde && !monde.anime && !monde.tournage) monde.anime = requestAnimationFrame(image);       // pendant un tournage, c'est lui qui dessine
   function image(heure) {
     monde.anime = 0;
     if (!$('vue3d').classList.contains('ouvert')) return;
@@ -4509,7 +4545,7 @@ $('retablir3d').addEventListener('click', () => { if (!$('listeLeg3d').hidden) r
 /* ---------- Vue 3D : ouverture ---------- */
 const ouverte3d = () => $('vue3d').classList.contains('ouvert');
 function actualiser3D(tout) {        // après une modification ; « tout » : le sol aussi
-  if (!monde || !ouverte3d()) return;
+  if (!monde || !ouverte3d() || monde.tournage) return;
   if (tout) construireSol();
   construireBati();
   construireNoms();
@@ -4530,7 +4566,7 @@ function actualiser3D(tout) {        // après une modification ; « tout » : l
 }
 function mesurer3d() {
   const l = $('c3d').clientWidth, h = $('c3d').clientHeight;
-  if (!monde || !l || !h) return;
+  if (!monde || !l || !h || monde.tournage) return;
   monde.rendu.setSize(l, h, false);
   monde.camera.aspect = l / h;
   monde.camera.fov = l < h ? 60 : 48;
@@ -5244,14 +5280,60 @@ const cinema = (() => {
   }
   function filmer(dt) {              // avance d'une image et place la caméra ; renvoie la pose
     film.t += dt;
-    const pose = film.camera.pose(film.t, film), { p } = pose;
-    film.leve += (manque(p, (film.vue || film).camera.marge) - film.leve) * (1 - Math.exp(-dt * 6));       // jamais dans un bâtiment
-    p[1] += film.leve;
+    const suite = film.segments?.[film.segment];         // une vidéo est montée en plusieurs parties
+    const pose = suite ? suite.pose(film.t - suite.debut) : film.camera.pose(film.t, film), { p } = pose, porte = suite?.large ? suite : film;
+    porte.leve += (manque(p, porte.large ? .5 : (film.vue || film).camera.marge) - porte.leve) * (1 - Math.exp(-dt * 6));       // jamais dans un bâtiment
+    p[1] += porte.leve;
     film.vise = pose.c;
     return pose;
   }
+  /* --- Vidéo : la même caméra, montée pour une durée exacte (après « lancer ») --- */
+  function monter(nom, T) {          // renvoie les parties de la vidéo : { debut, fin, passage, pose }
+    const LARGE = T >= 20 && ['artiste', 'cinema', 'special'].includes(nom) ? 5 : 0, PASSAGE = 1;
+    if (!LARGE) return [{ debut: 0, fin: T, pose: rythmer(nom, T) }];
+    // Une vue large ouvre et ferme la vidéo ; entre les deux, un nombre entier de plans
+    const { D, az } = film, c = [film.centre[0], monde.sommet * .2, film.centre[2]], corps = rythmer(nom, T - 2 * (LARGE - PASSAGE));
+    const large = pose => u => { film.vue?.coupe?.poser(1e4); film.fond?.poser(0); return pose(doux(u / LARGE) * .5 + u / LARGE * .5); };
+    return [
+      { debut: 0, fin: LARGE, large: true, leve: 0, pose: large(k => ({ c, p: autour(c, az - .5 + .55 * k, mix(1.05, .62, k), D * mix(.92, .66, k)) })) },
+      { debut: LARGE - PASSAGE, fin: T - LARGE + PASSAGE, passage: PASSAGE, pose: corps },
+      { debut: T - LARGE, fin: T, passage: PASSAGE, large: true, leve: 0, pose: large(k => ({ c, p: autour(c, az + 2.4 + .45 * k, mix(.5, .85, k), D * mix(.64, .9, k)) })) }
+    ];
+  }
+  function rythmer(nom, T) {         // le rythme de la caméra, pour qu'aucun plan ne soit coupé à la fin
+    const diviser = ideal => max(1, round(T / ideal)), { camera } = film;
+    const garder = n => {            // peu de temps : les éléments les plus marquants d'abord
+      if (reglesCamera.ordre || film.sujets.length <= n) return;
+      const choix = new Set([...film.sujets].sort((a, b) => b.note - a.note).slice(0, n));
+      film.sujets = film.sujets.filter(s => choix.has(s));
+    };
+    if (nom === 'cinema' || nom === 'mono') {
+      const n = diviser(borner(T / 5, 3.5, nom === 'mono' ? reglesCamera.mono : 6)), D = T / n;
+      if (nom === 'mono') return t => jouerPlans(t, D, floor(t / D), 0, floor(t / D), Infinity);
+      garder(n);
+      const nb = Math.ceil(n / film.sujets.length);
+      return t => { const i = min(n - 1, floor(t / D)); return jouerPlans(t, D, i, floor(i / nb), i % nb, nb); };
+    }
+    if (nom === 'artiste') {
+      const n = diviser(borner(T / 4, 6.5, reglesCamera.artiste + 3.5));
+      garder(n);
+      reglesCamera.artiste = T / n - 3.5;
+      camera.preparer();
+    }
+    if (nom === 'special') reglesCamera.special = T / diviser(borner(T / 5, 4.5, reglesCamera.special));
+    if (film.route) {                // un trajet : on part au moment où l'image restera la mieux remplie
+      film.vus = [];
+      const debut = meilleurMoment(film, T, nom === 'maquette');
+      return t => camera.pose(debut + t, film);
+    }
+    // Un mouvement qui revient : la vidéo s'arrête juste à la fin d'un aller ou d'un retour
+    const phases = { orbite: [PI / .115, PI / .115, 1.8], spirale: [17, 17, 1.8], scan: [20, 26, 4] }[nom];
+    if (!phases) return t => camera.pose(t, film);
+    const [premiere, suivante, vite] = phases, n = max(0, round((T - premiere) / suivante)), allure = min(vite, (premiere + n * suivante) / T);
+    return t => camera.pose(t * allure, film);
+  }
   let changement = () => {};         // prévenir les boutons
-  return { CAMERAS, filmer, lancer, arreter, angleNormal, elements, ordonner, enCours: () => !!film, prevenir: f => { changement = f; } };
+  return { CAMERAS, filmer, monter, lancer, arreter, angleNormal, elements, ordonner, enCours: () => !!film, prevenir: f => { changement = f; } };
 })();
 function miniature(c) {              // petit plan de la carte, un point de couleur par carreau
   const image = document.createElement('canvas');
@@ -5403,7 +5485,7 @@ const reglagesCinema = (() => {
     bouton.classList.toggle('on', actif);
     bouton.classList.toggle('ouvert', actif);          // pour le bouton « retour » du téléphone
     bouton.textContent = cinema.enCours() ? '■ Stop' : viser ? 'Annuler' : 'Caméra';
-    pleinEcran(cinema.enCours());
+    pleinEcran(cinema.enCours() && !monde.tournage);
   }
   const sortirPleinEcran = () => { if (document.fullscreenElement === vue) document.exitFullscreen().catch(() => {}); };
   function pleinEcran(oui) {         // toutes les caméras se jouent sans bouton, et sans les barres du téléphone
@@ -5542,6 +5624,469 @@ const reglagesCinema = (() => {
   CALQUES.unshift(['reglCam', '#fermerReglCam'], ['camera3d', '#camera3d']);
   for (const n of [panneau, bouton]) new MutationObserver(synchroRetour).observe(n, { attributes: true, attributeFilter: ['class'] });
   return { placerNumeros };
+})();
+/* ---------- Vidéo : encodage H.264 et fichier MP4, sans rien télécharger ---------- */
+function assemblerMp4({ largeur, hauteur, ips, config, images, morceaux }) {
+  const PAS = 256, echelle = ips * PAS;        // une image = 256 unités : chaque durée tombe juste
+  const n8 = (...v) => v, n16 = v => [v >> 8 & 255, v & 255], n32 = v => [v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255];
+  const mots = t => [...t].map(c => c.charCodeAt(0)), zeros = n => Array(n).fill(0);
+  const coller = liste => {
+    const tout = new Uint8Array(liste.reduce((n, a) => n + a.length, 0));
+    let i = 0;
+    for (const a of liste) { tout.set(a, i); i += a.length; }
+    return tout;
+  };
+  const boite = (nom, ...contenu) => {
+    const dedans = coller(contenu);
+    return coller([n32(dedans.length + 8), mots(nom), dedans]);
+  };
+  const table = (nom, lignes) => boite(nom, zeros(4), n32(lignes.length), coller(lignes.map(l => l.flatMap(n32))));
+  const regrouper = valeurs => valeurs.reduce((l, v) => { l.at(-1)?.[1] === v ? l.at(-1)[0]++ : l.push([1, v]); return l; }, []);
+
+  const pts = images.map(i => Math.round(i.t * ips / 1e6) * PAS), dts = [...pts].sort((a, b) => a - b), total = images.length * PAS;
+  const avance = Math.max(0, ...dts.map((d, i) => d - pts[i]));      // si l'encodeur a rangé les images dans un autre ordre
+  const ecarts = pts.map((p, i) => p + avance - dts[i]);
+  const couleurs = config.colorSpace || {}, code = { bt709: 1, bt470bg: 5, smpte170m: 6, 'iec61966-2-1': 13, rgb: 0 };
+  const colr = couleurs.primaries && couleurs.matrix
+    ? [boite('colr', mots('nclx'), n16(code[couleurs.primaries] ?? 1), n16(code[couleurs.transfer] ?? 1), n16(code[couleurs.matrix] ?? 1), n8(couleurs.fullRange ? 128 : 0))] : [];
+  const date = n32(Math.floor(Date.now() / 1000) + 2082844800), matrice = [65536, 0, 0, 0, 65536, 0, 0, 0, 0x40000000].flatMap(n32);
+  const avc1 = boite('avc1', zeros(6), n16(1), zeros(16), n16(largeur), n16(hauteur), n32(0x480000), n32(0x480000), zeros(4), n16(1), zeros(32), n16(24), n16(65535),
+    boite('avcC', new Uint8Array(ArrayBuffer.isView(config.description) ? config.description.buffer.slice(config.description.byteOffset, config.description.byteOffset + config.description.byteLength) : config.description)), ...colr);
+  const paquets = [];                // une seconde d'images par paquet
+  images.forEach((im, i) => { if (i % ips) paquets.at(-1).n++; else paquets.push({ n: 1, ou: im.ou }); });
+  const plan = regrouper(paquets.map(p => p.n));
+  let rang = 1;
+  const stsc = plan.map(([combien, n]) => { const l = [rang, n, 1]; rang += combien; return l; });
+  const moov = debut => boite('moov',
+    boite('mvhd', zeros(4), date, date, n32(echelle), n32(total), n32(65536), n16(256), zeros(10), matrice, zeros(24), n32(2)),
+    boite('trak',
+      boite('tkhd', n32(3), date, date, n32(1), zeros(4), n32(total), zeros(16), matrice, n32(largeur * 65536), n32(hauteur * 65536)),
+      boite('edts', boite('elst', zeros(4), n32(1), n32(total), n32(avance), n32(65536))),
+      boite('mdia',
+        boite('mdhd', zeros(4), date, date, n32(echelle), n32(total), n16(0x55c4), zeros(2)),
+        boite('hdlr', zeros(8), mots('vide'), zeros(12), mots('VideoHandler'), zeros(1)),
+        boite('minf',
+          boite('vmhd', n32(1), zeros(8)),
+          boite('dinf', boite('dref', zeros(4), n32(1), boite('url ', n32(1)))),
+          boite('stbl',
+            boite('stsd', zeros(4), n32(1), avc1),
+            table('stts', regrouper(dts.map((d, i) => (dts[i + 1] ?? d + PAS) - d))),
+            ...(ecarts.some(Boolean) ? [table('ctts', regrouper(ecarts))] : []),
+            table('stss', images.flatMap((im, i) => im.cle ? [[i + 1]] : [])),
+            table('stsc', stsc),
+            boite('stsz', zeros(8), n32(images.length), coller(images.map(im => n32(im.taille)))),
+            table('stco', paquets.map(p => [debut + p.ou])))))));
+  const ftyp = boite('ftyp', mots('isom'), n32(512), mots('isomiso2avc1mp41')), poids = images.reduce((n, i) => n + i.taille, 0);
+  const debut = ftyp.length + moov(0).length + 8;        // l'index est écrit en tête : la vidéo se lit avant d'être toute chargée
+  return new Blob([ftyp, moov(debut), coller([n32(poids + 8), mots('mdat')]), ...morceaux], { type: 'video/mp4' });
+}
+async function creerEncodeur({ largeur, hauteur, ips, debit }) {
+  let choix = null;
+  for (const codec of ['avc1.64002A', 'avc1.4D402A', 'avc1.640028', 'avc1.4D4028', 'avc1.42E02A', 'avc1.42E028']) {
+    const essai = { codec, width: largeur, height: hauteur, framerate: ips, bitrate: debit, bitrateMode: 'variable', latencyMode: 'quality', avc: { format: 'avc' } };
+    if (await VideoEncoder.isConfigSupported(essai).then(r => r.supported, () => false)) { choix = essai; break; }
+  }
+  if (!choix) throw new Error('format');
+  const images = [], morceaux = [];
+  let config = null, panne = null, ou = 0, tas = [], poidsTas = 0;
+  const vider = () => { if (tas.length) morceaux.push(new Blob(tas)); tas = []; poidsTas = 0; };      // hors de la mémoire vive
+  const enc = new VideoEncoder({
+    error: e => { panne = e; },
+    output: (bout, infos) => {
+      if (infos?.decoderConfig?.description) config ||= infos.decoderConfig;
+      const octets = new Uint8Array(bout.byteLength);
+      bout.copyTo(octets);
+      images.push({ taille: octets.length, cle: bout.type === 'key', t: bout.timestamp, ou });
+      ou += octets.length;
+      tas.push(octets);
+      if ((poidsTas += octets.length) > 4e6) vider();
+    }
+  });
+  enc.configure(choix);
+  const patienter = async fini => {  // l'encodeur suit à son rythme ; bloqué trop longtemps, on abandonne
+    for (let debut = performance.now(), vu = images.length; !fini();) {
+      if (panne) throw panne;
+      if (images.length !== vu) { vu = images.length; debut = performance.now(); }
+      if (performance.now() - debut > 20000 && !document.hidden) throw new Error('encodeur bloqué');
+      await new Promise(ok => setTimeout(ok, 4));
+    }
+  };
+  return {
+    ajouter: async (toile, i) => {
+      if (enc.encodeQueueSize > 5) await patienter(() => enc.encodeQueueSize <= 3);
+      if (panne) throw panne;
+      const image = new VideoFrame(toile, { timestamp: Math.round(i * 1e6 / ips), duration: Math.round(1e6 / ips), alpha: 'discard' });
+      try { enc.encode(image, { keyFrame: i % (ips * 2) === 0 }); } finally { image.close(); }
+    },
+    finir: async nombre => {
+      let vide = false;
+      enc.flush().then(() => { vide = true; }, e => { panne = e; });
+      await patienter(() => vide);
+      vider();
+      if (!config || images.length !== nombre) throw new Error(`images manquantes : ${images.length} sur ${nombre}`);
+      return assemblerMp4({ largeur, hauteur, ips, config, images, morceaux });
+    },
+    fermer: () => { if (enc.state !== 'closed') enc.close(); }
+  };
+}
+/* ---------- Vidéo : le tournage, image par image ---------- */
+// Chaque image est calculée à son instant exact, puis encodée : la lenteur du téléphone ne se voit jamais dans la vidéo
+const FORMATS_VIDEO = { vertical: [9, 16], horizontal: [16, 9], carre: [1, 1] };
+const debitVideo = ({ duree, ips, cote = 1080, format }) => {
+  const [a, b] = FORMATS_VIDEO[format], base = (ips > 30 ? 13e6 : 9e6) * (cote / 1080) ** 2 * Math.max(a, b) / Math.min(a, b) / (16 / 9);
+  return Math.min(base, 170e6 * 8 / duree);    // au-delà d'environ 170 Mo, un téléphone peine
+};
+async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, titre }, toile, suivre, arret) {
+  const { rendu, scene, camera, noms: etiquettes } = monde, doux = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  const [a, b] = FORMATS_VIDEO[format], largeur = Math.round(cote * a / Math.min(a, b)), hauteur = Math.round(cote * b / Math.min(a, b));
+  const ratio = rendu.getPixelRatio(), regles = reglesCamera, legendes = options.leg3d, ciel = scene.background.offset;
+  const g = toile.getContext('2d', { alpha: false }), total = Math.round(duree * ips);
+  Object.assign(toile, { width: largeur, height: hauteur });
+  let encodeur = null, perdu = false, eveil = null;
+  const perdre = () => { perdu = true; };
+  const veiller = async () => { try { if (!document.hidden) eveil = await navigator.wakeLock?.request('screen'); } catch (e) {} };      // l'écran reste allumé
+  const tailler = finesse => {       // l'image est dessinée plus grande puis réduite : les lignes fines ne scintillent pas
+    const ecran = cote / 432;        // comme un téléphone de 432 points de large : les noms gardent leur taille habituelle
+    rendu.setPixelRatio(ecran * finesse);
+    rendu.setSize(largeur / ecran, hauteur / ecran, false);
+    camera.aspect = largeur / hauteur;
+    camera.updateProjectionMatrix();
+  };
+  document.addEventListener('visibilitychange', veiller);
+  $('c3d').addEventListener('webglcontextlost', perdre);
+  try {
+    monde.tournage = true;
+    cancelAnimationFrame(monde.anime);
+    monde.anime = 0;
+    await veiller();
+    if (titre) await policeTitre;
+    encodeur = await creerEncodeur({ largeur, hauteur, ips, debit: debitVideo({ duree, ips, cote, format }) });
+    tailler(1);
+    if (noms) options.leg3d = true;
+    construireNoms();
+    etiquettes.visible = noms;
+    for (const o of monde.bati.children) if (o.userData.enseigne) o.visible = noms;
+    reglesCamera = { ...regles };    // les durées sont recalculées pour la vidéo, tes réglages reviennent à la fin
+    cinema.lancer(nom, cible);
+    monde.vol = null;
+    const film = monde.film, suites = cinema.monter(nom, duree).map(s => ({ ...s, ciel: 0, vus: new Map() }));
+    film.segments = suites;
+    g.imageSmoothingQuality = 'high';
+    const bords = g.createRadialGradient(0, 0, .55, 0, 0, 1);         // les coins un peu plus sombres, comme à l'écran
+    bords.addColorStop(0, '#0000');
+    bords.addColorStop(1, '#000a');
+
+    const dessiner = (s, t) => {     // place la caméra à l'instant t et rend la scène
+      const dt = s.lance ? 1 / ips : 1000;     // à la première image, rien ne « rattrape »
+      s.lance = true;
+      film.segment = suites.indexOf(s);
+      film.t = t - dt;
+      ciel.y = s.ciel;
+      $('fonduCam').style.opacity = 0;
+      poserCamera(dt);
+      s.ciel = ciel.y;
+      camera.updateMatrixWorld();
+      if (noms) {                    // les noms apparaissent et s'effacent en douceur
+        placerNoms();
+        for (const e of monde.etiquettes) {
+          const place = e.position.clone().project(camera), l = e.userData.l * .44 / (largeur / cote * 432);
+          if (Math.abs(place.x) + l > .97 || place.y > .9) e.visible = false;      // jamais un nom coupé par le bord
+          const v = s.vus.get(e) || { force: dt > 1 && e.visible ? 1 : 0, p: e.position.clone() };
+          if (e.visible && v.p.distanceTo(e.position) > .01) { v.p.copy(e.position); v.force = 0; }
+          v.force = Math.max(0, Math.min(1, v.force + (e.visible ? 1 : -1) * dt / .35));
+          s.vus.set(e, v);
+          e.position.copy(v.p);
+          e.material.opacity = doux(v.force);
+          e.visible = v.force > 0;
+        }
+      }
+      rendu.render(scene, camera);
+      return +$('fonduCam').style.opacity;
+    };
+    const voiler = noir => { if (noir > 0) { g.globalAlpha = Math.min(1, noir); g.fillStyle = '#000'; g.fillRect(0, 0, largeur, hauteur); } };
+    const composer = t => {
+      suites.filter(s => t >= s.debut && t < s.fin).forEach((s, i) => {      // deux scènes à la fois : l'une se fond dans l'autre
+        const force = i ? doux((t - s.debut) / s.passage) : 1, noir = dessiner(s, t);
+        g.globalAlpha = force;
+        g.drawImage(rendu.domElement, 0, 0, largeur, hauteur);
+        voiler(noir * force);
+      });
+      g.globalAlpha = 1;
+      g.save();
+      g.translate(largeur / 2, hauteur / 2);
+      g.scale(largeur / Math.SQRT2, hauteur / Math.SQRT2);
+      g.fillStyle = bords;
+      g.fillRect(-1, -1, 2, 2);
+      g.restore();
+      if (titre) ecrireTitre(t);
+      const OUVRE = Math.min(1, duree * .12), FERME = Math.min(1.4, duree * .15);      // ouverture et sortie en fondu
+      voiler(Math.max(1 - doux(t / OUVRE), 1 - doux((duree - 1 / ips - t) / FERME)));
+      g.globalAlpha = 1;
+    };
+    const ecrireTitre = t => {
+      const reste = Math.min(4.2, duree * .4), force = Math.min(doux((t - .5) / .9), doux((reste - t) / .9));
+      if (force <= 0) return;
+      let corps = Math.round(largeur * .09);
+      const police = () => { g.font = `900 ${corps}px CarteTitre, system-ui, sans-serif`; };
+      g.save();
+      g.globalAlpha = force;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      for (police(); g.measureText(titre).width > largeur * .84 && corps > 20; police()) corps--;
+      const y = hauteur * .5, l = Math.min(largeur * .84, g.measureText(titre).width) * doux((t - .5) / 1.6);
+      g.fillStyle = '#00e5ff';
+      g.fillRect((largeur - l) / 2, y + corps * .85, l, Math.max(2, corps * .05));
+      g.shadowColor = '#000c';
+      g.shadowBlur = corps * .5;
+      g.fillStyle = '#f4faff';
+      g.fillText(titre, largeur / 2, y);
+      g.restore();
+    };
+
+    // Un téléphone assez rapide dessine l'image une fois et demie plus grande : on le mesure sur quelques images
+    tailler(1.5);
+    let lent = 0;
+    for (let i = 0; i < 4; i++) {
+      const debut = performance.now();
+      rendu.render(scene, camera);
+      g.drawImage(rendu.domElement, 0, 0, largeur, hauteur);
+      g.getImageData(0, 0, 1, 1);
+      if (i > 1) lent += (performance.now() - debut) / 2;
+    }
+    if (lent > 70) tailler(1);
+
+    const depart = performance.now();
+    let pause = 0;
+    for (let i = 0; i < total; i++) {
+      if (document.hidden) {         // l'appli est passée derrière : on reprendra exactement ici
+        const debut = performance.now();
+        while (document.hidden && !arret.oui) await new Promise(ok => setTimeout(ok, 250));
+        pause += performance.now() - debut;
+      }
+      if (arret.oui) return null;
+      if (perdu) throw new Error('image perdue');
+      composer(i / ips);
+      await encodeur.ajouter(toile, i);
+      if (i % 6 === 5 || i === total - 1) {
+        suivre(i + 1, total, (performance.now() - depart - pause) / (i + 1) * (total - i - 1) / 1000);
+        await new Promise(ok => setTimeout(ok));       // l'écran et le bouton Annuler restent vivants
+      }
+    }
+    return { fichier: await encodeur.finir(total), largeur, hauteur };
+  } finally {
+    encodeur?.fermer();
+    document.removeEventListener('visibilitychange', veiller);
+    $('c3d').removeEventListener('webglcontextlost', perdre);
+    eveil?.release().catch(() => {});
+    cinema.arreter();
+    reglesCamera = regles;
+    options.leg3d = legendes;
+    etiquettes.visible = true;
+    ciel.y = 0;
+    monde.vol = null;
+    monde.tournage = false;
+    rendu.setPixelRatio(ratio);
+    mesurer3d();
+    actualiser3D(true);
+    cadrer3d();
+    Object.assign(monde.survol, monde.but);
+  }
+}
+/* ---------- Export : image PNG ou vidéo MP4 ---------- */
+const video = (() => {
+  const { CAMERAS } = cinema, vue = $('vue3d');
+  const faire = (balise, props = {}, ...enfants) => {
+    const n = Object.assign(document.createElement(balise), props);
+    n.append(...enfants);
+    return n;
+  };
+  const MIN = 6, MAX = 180;
+  const reglages = { camera: 'special', duree: 30, format: 'vertical', ips: 60, noms: true, ...options.video };
+  if (!CAMERAS[reglages.camera]) reglages.camera = 'special';
+  let element = '', enCours = null, resultat = null;
+  const possible = () => typeof VideoEncoder === 'function' && typeof VideoFrame === 'function';
+
+  /* --- Premier choix : PNG ou MP4 --- */
+  const choix = faire('div', { id: 'choixExport', className: 'voile' }, faire('div', { className: 'boite' },
+    faire('b', { textContent: 'Exporter' }),
+    faire('button', { id: 'exportPng', onclick: () => { fermerChoix(); planche.ouvrir(); } }, faire('b', { textContent: 'Image PNG' }), faire('small', { textContent: 'Le plan vu du dessus, avec titre et légendes' })),
+    faire('button', { id: 'exportMp4', onclick: () => { fermerChoix(); ouvrir(); } }, faire('b', { textContent: 'Vidéo MP4' }), faire('small', { textContent: 'La ville en 3D, filmée par la caméra de ton choix' })),
+    faire('button', { id: 'fermerExport', textContent: 'Fermer', onclick: fermerChoix })));
+  document.body.append(choix);
+  function fermerChoix() { choix.classList.remove('ouvert'); }
+  function choisirExport() {
+    if (!possible()) {
+      $('exportMp4').disabled = true;
+      $('exportMp4').lastChild.textContent = 'Ce navigateur ne sait pas créer de vidéo : ouvre CYBERMAP dans Chrome à jour';
+    }
+    choix.classList.add('ouvert');
+  }
+
+  /* --- Réglages de la vidéo --- */
+  const groupes = [];
+  function groupe(cle, liste) {      // une rangée de boutons, un seul allumé
+    const rang = faire('div', { className: 'puces' }, ...liste.map(([valeur, texte]) => {
+      const b = faire('button', { textContent: texte, onclick: () => { reglages[cle] = valeur; montrer(); } });
+      b.valeur = valeur;
+      return b;
+    }));
+    rang.dataset.cle = cle;
+    groupes.push([cle, rang]);
+    return rang;
+  }
+  const ligne = (texte, ...reste) => faire('div', { className: 'ligneVideo' }, faire('span', { textContent: texte }), ...reste);
+  const mono = faire('select', { id: 'elementVideo', ariaLabel: 'Élément à filmer', onchange: () => { element = mono.value; } });
+  const ligneMono = ligne('Élément', mono);
+  const nombre = faire('input', { id: 'dureeVideo', type: 'number', inputMode: 'decimal', min: 0, step: 'any', ariaLabel: 'Durée' });
+  const unite = faire('select', { id: 'uniteVideo', ariaLabel: 'Unité' }, new Option('secondes', 1), new Option('minutes', 60));
+  const lireDuree = () => {
+    const v = parseFloat(nombre.value.replace(',', '.')) * unite.value;
+    if (v > 0) reglages.duree = Math.max(MIN, Math.min(MAX, Math.round(v)));
+    montrer(true);
+  };
+  nombre.oninput = unite.onchange = lireDuree;
+  nombre.onchange = () => montrer();
+  const titre = faire('input', { id: 'titreVideo', maxLength: 40, placeholder: 'Titre au début (facultatif)', autocomplete: 'off' });
+  const bilan = faire('small', { id: 'bilanVideo' });
+  const reglagesVideo = faire('div', { id: 'reglVideo' },
+    groupe('camera', Object.entries(CAMERAS).map(([id, c]) => [id, c.nom])), ligneMono,
+    ligne('Durée', groupe('duree', [[15, '15 s'], [30, '30 s'], [60, '1 min'], [120, '2 min']])),
+    ligne('Autre', nombre, unite),
+    ligne('Format', groupe('format', [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['carre', 'Carré']])),
+    ligne('Fluidité', groupe('ips', [[60, '60 images/s'], [30, '30 images/s']])),
+    ligne('Noms', groupe('noms', [[true, 'Avec'], [false, 'Sans']])),
+    titre);
+  const creer = faire('button', { id: 'creerVideo', className: 'fort', textContent: 'Créer la vidéo', onclick: lancer });
+
+  /* --- Fabrication et résultat --- */
+  const toile = faire('canvas', { id: 'toileVideo' }), barre = faire('i'), etat = faire('small', { id: 'etatVideo' });
+  const fabrique = faire('div', { id: 'fabriqueVideo' }, toile, faire('div', { id: 'barreVideo' }, barre), etat);
+  const lecteur = faire('video', { id: 'lecteurVideo', controls: true, playsInline: true, loop: true, muted: true });
+  const partager = faire('button', { id: 'partagerVideo', textContent: 'Partager', onclick: envoyer });
+  const fini = faire('div', { id: 'finVideo' }, lecteur, faire('small', { id: 'infoVideo' }),
+    faire('div', { className: 'ligneVideo' }, faire('button', { textContent: 'Refaire', onclick: () => etape('regler') }), partager, faire('button', { id: 'garderVideo', className: 'fort', textContent: 'Enregistrer', onclick: enregistrer })));
+  const entete = faire('b');
+  const panneau = faire('div', { id: 'panneauVideo' },
+    faire('div', { className: 'ligneVideo tete' }, entete, faire('button', { id: 'fermerVideo', textContent: '✕', ariaLabel: 'Fermer', onclick: fermer })),
+    reglagesVideo, fabrique, fini, bilan, creer);
+  vue.append(panneau);
+
+  function etape(nom) {
+    panneau.dataset.etape = nom;
+    entete.textContent = { regler: 'Vidéo MP4', filmer: 'Création de la vidéo', finir: 'Vidéo prête' }[nom];
+    if (nom !== 'finir') {
+      lecteur.pause();
+      lecteur.removeAttribute('src');
+      if (resultat) URL.revokeObjectURL(resultat.url);
+      resultat = null;
+    }
+    if (nom === 'regler') montrer();
+  }
+  function montrer(saisie) {
+    for (const [cle, rang] of groupes) for (const b of rang.children) b.classList.toggle('on', b.valeur === reglages[cle]);
+    ligneMono.hidden = !CAMERAS[reglages.camera].viser;
+    if (!saisie) {
+      const minutes = reglages.duree >= 60 && reglages.duree % 30 === 0;
+      unite.value = minutes ? 60 : 1;
+      nombre.value = minutes ? reglages.duree / 60 : reglages.duree;
+    }
+    const d = reglages.duree, temps = d < 60 ? `${d} s` : `${Math.floor(d / 60)} min${d % 60 ? ` ${d % 60} s` : ''}`;
+    bilan.textContent = `${CAMERAS[reglages.camera].nom} : ${CAMERAS[reglages.camera].detail.toLowerCase()} · ${temps} (de ${MIN} s à ${MAX / 60} min) · ${Math.max(1, Math.round(debitVideo(reglages) * d / 8e6))} Mo au plus`;
+    options.video = { ...reglages };
+    try { localStorage.setItem('ma-carte-options', JSON.stringify(options)); } catch (e) {}
+  }
+  async function ouvrir() {          // la 3D s'ouvre derrière : c'est elle qu'on filme
+    panneau.classList.add('ouvert');
+    creer.disabled = true;
+    etape('regler');
+    await ouvrir3D();
+    if (!panneau.classList.contains('ouvert')) return;
+    if (!monde) return fermer();     // la 3D explique elle-même ce qui manque
+    changerMode3d('survol');
+    fermerFiche3d();
+    const tous = cinema.ordonner().concat(cinema.elements()).filter((s, i, l) => l.findIndex(q => q.cle === s.cle) === i);
+    mono.replaceChildren(...tous.map(s => new Option(s.nom, s.cle)));
+    if (tous.some(s => s.cle === element)) mono.value = element;
+    element = mono.value;
+    creer.disabled = !tous.length && !cases.size && !libres.length;
+    if (creer.disabled) bilan.textContent = 'Dessine d’abord ta carte.';
+  }
+  function fermer() {
+    if (enCours) { enCours.oui = true; return; }         // la fabrication s'arrête d'abord proprement
+    if (panneau.dataset.etape === 'finir' && !resultat.garde && !confirmerSortie()) return;
+    etape('regler');
+    panneau.classList.remove('ouvert');
+    $('fermer3d').click();
+  }
+  function confirmerSortie() {       // la vidéo n'a pas été gardée : un premier appui prévient, le second ferme
+    if (resultat.prevenu) return true;
+    resultat.prevenu = true;
+    $('infoVideo').textContent = 'La vidéo n’est pas enregistrée. Touche encore ✕ pour la perdre.';
+    return false;
+  }
+  async function lancer() {
+    document.activeElement?.blur();
+    const arret = enCours = { oui: false }, cible = CAMERAS[reglages.camera].viser ? cinema.elements().find(s => s.cle === element) : undefined;
+    const demande = { ...reglages, cible, titre: titre.value.trim().toUpperCase() };
+    etape('filmer');
+    barre.style.width = 0;
+    let film = null, faute = null;
+    // Si le téléphone refuse la meilleure qualité, on essaie juste en dessous, sans rien demander
+    const essais = [[1080, 60], [1080, 30], [720, 30]].filter(([, ips]) => ips <= reglages.ips);
+    for (const [cote, ips] of essais) {
+      etat.textContent = faute ? 'Nouvel essai, réglé pour ce téléphone…' : 'Préparation…';
+      try {
+        film = await tourner({ ...demande, cote, ips }, toile, (fait, total, reste) => {
+          barre.style.width = `${fait / total * 100}%`;
+          etat.textContent = fait === total ? 'Assemblage du fichier…' : `${Math.floor(fait / total * 100)} % · encore ${reste > 90 ? `${Math.round(reste / 60)} min` : `${Math.max(1, Math.round(reste))} s`} environ · garde l’appli ouverte`;
+        }, arret);
+        if (film) Object.assign(film, { ips });
+        faute = null;
+        break;
+      } catch (e) {
+        console.warn('Vidéo', cote, ips, e);
+        faute = e;
+        if (arret.oui) break;
+      }
+    }
+    enCours = null;
+    if (!film) {
+      etape('regler');
+      if (faute && !arret.oui) bilan.textContent = `La vidéo n’a pas pu être créée (${faute.message}). Ferme les autres applis et réessaie, ou choisis une durée plus courte.`;
+      return;
+    }
+    const base = carte.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'carte';
+    resultat = { fichier: new File([film.fichier], `${base}-${reglages.camera}-${reglages.duree}s.mp4`, { type: 'video/mp4' }) };
+    resultat.url = URL.createObjectURL(resultat.fichier);
+    lecteur.src = resultat.url;
+    lecteur.play().catch(() => {});
+    partager.hidden = !navigator.canShare?.({ files: [resultat.fichier] });
+    $('infoVideo').textContent = `${film.largeur} × ${film.hauteur} · ${film.ips} images/s · ${(resultat.fichier.size / 1e6).toFixed(1).replace('.', ',')} Mo`;
+    etape('finir');
+  }
+  async function enregistrer() {
+    if (window.claude?.use) {        // test dans la page Claude
+      const dl = await window.claude.use('downloads');
+      try { await dl.save({ filename: resultat.fichier.name, data: resultat.fichier }); resultat.garde = true; } catch (e) {}
+      return;
+    }
+    const a = faire('a', { href: resultat.url, download: resultat.fichier.name });
+    a.click();
+    resultat.garde = true;
+    $('infoVideo').textContent = `Enregistrée : ${resultat.fichier.name}`;
+  }
+  async function envoyer() {
+    try {
+      await navigator.share({ files: [resultat.fichier], title: carte.nom });
+      resultat.garde = true;
+    } catch (e) {
+      if (e.name !== 'AbortError') $('infoVideo').textContent = 'Partage impossible ici : enregistre la vidéo, puis envoie-la depuis ta galerie.';
+    }
+  }
+
+  CALQUES.unshift(['panneauVideo', '#fermerVideo'], ['choixExport', '#fermerExport']);
+  for (const n of [panneau, choix]) new MutationObserver(synchroRetour).observe(n, { attributes: true, attributeFilter: ['class'] });
+  return { choisirExport };
 })();
 /* ---------- Refonte des boutons : nouvelles places ---------- */
 function installerInterface() {
