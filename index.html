@@ -153,6 +153,9 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #ambiances3d i{width:14px;height:14px;border-radius:50%}
 #partout3d{height:36px;font:12px system-ui,sans-serif}
 #fiche3d.peint>.rang3d:nth-child(2),#fiche3d.peint>#rangEtages3d,#fiche3d.peint>#nouveau3d,#fiche3d.peint>#lieu3d{display:none!important}
+#decale3d[hidden],#fiche3d.peint>#decale3d{display:none}
+#fiche3d #decale3d button{color:var(--orange);border-color:#ffb54777;font-weight:700}
+#fiche3d #decale3d button:disabled{opacity:.3}
 #titreVisite,#basVisite{display:none}
 .visite #fermer3d,.visite #mode3d,.visite #annuler3d,.visite #retablir3d,.visite #photo3d,.visite #dessus3d,.visite #choixLeg3d,.visite #listeLeg3d,.visite #lien3d,.visite #fiche3d,.visite [id^="mastercode"]{display:none!important}
 .visite #titreVisite{display:block;position:absolute;left:12px;right:80px;top:calc(14px + env(safe-area-inset-top));font-weight:700;color:var(--neon);text-shadow:0 0 10px #000,0 0 6px #00e5ff66;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
@@ -3500,7 +3503,7 @@ function construireBati() {          // volumes, liserés lumineux, devantures
       bati.add(m);
     }
     // Un lieu enregistré à cet endroit remplace la porte du bâtiment par la sienne
-    const prise = entree && lieux.some(l => !l.niveau && l.cases.includes(entree.cle) && (l.face ?? entree.tour) === entree.tour);
+    const prise = entree && lieux.some(l => !l.niveau && (l.cases.includes(entree.cle) || decalageLieu(l).voisin === entree.cle) && (l.face ?? entree.tour) === entree.tour);
     if (entree && !prise && cles.includes(entree.cle)) construirePorte(entree, type, teinte.n);
   }
   for (const [cle, tas] of Object.entries(liseres)) {
@@ -3535,6 +3538,63 @@ function centre3d(cles) {            // centre du carreau le plus au milieu
   const c = pts.reduce((a, b) => Math.hypot(b[0] - mx, b[1] - my) < Math.hypot(a[0] - mx, a[1] - my) ? b : a);
   return [c[0] + .5, c[1] + .5];
 }
+/* ---------- Lieux : un demi-carreau à gauche ou à droite, pour tomber au milieu d'un mur pair ---------- */
+// Vu de face : la direction de la droite, les côtés libres, et si un demi-carreau peut centrer le lieu
+function margesLieu(lieu) {
+  const face = pansDe(lieu)[0]?.face, rien = { droite: [0, 0], sur: [], bouts: {}, libre: () => false, utile: false };
+  if (!face) return rien;
+  const droite = [face[1], -face[0]], rang = cle => xy(cle)[0] * droite[0] + xy(cle)[1] * droite[1];
+  const surMur = cle => (monde.facades.get(cle) || []).some(s => s.face.join() === face.join());
+  const sur = lieu.cases.filter(surMur).sort((a, b) => rang(a) - rang(b));
+  const ligne = cle => xy(cle)[0] * face[0] + xy(cle)[1] * face[1];
+  if (rang(sur.at(-1)) - rang(sur[0]) !== sur.length - 1 || sur.some(k => ligne(k) !== ligne(sur[0]))) return rien;     // mur en L
+  const suivant = (cle, sens) => {   // le carreau d'à côté sur le même mur, s'il existe
+    const [x, y] = xy(cle), v = `${x + sens * droite[0]},${y + sens * droite[1]}`;
+    return cases.get(v) === cases.get(cle) && etagesDe(v) > lieu.niveau && surMur(v)
+      && !murs.has(bordDe(x, y, [sens * droite[0], sens * droite[1]])) ? v : null;
+  };
+  const bouts = { [-1]: suivant(sur[0], -1), 1: suivant(sur.at(-1), 1) };
+  const libre = sens => {
+    const autre = bouts[sens] && lieuDe(bouts[sens], lieu.niveau);
+    return !!bouts[sens] && !(autre && pansDe(autre)[0]?.face.join() === face.join());
+  };
+  let reste = 0;
+  for (const sens of [-1, 1]) for (let k = bouts[sens]; k; k = suivant(k, sens)) reste++;
+  return { droite, sur, bouts, libre, utile: reste % 2 === 1 };
+}
+function decalageLieu(lieu) {        // le décalage vraiment appliqué : 0 si la place n'est plus libre
+  const sens = Math.sign(lieu.decale || 0);
+  if (!sens) return { d: 0, dx: 0, dz: 0 };
+  const { droite, sur, bouts, libre } = margesLieu(lieu), d = libre(sens) ? sens * .5 : 0;
+  return { d, dx: droite[0] * d, dz: droite[1] * d, sur, voisin: d ? bouts[sens] : null };
+}
+function decalerLieu(sens) {         // boutons « ◀ ½ » et « ½ ▶ » de la fiche
+  const { choix } = monde, { lieu } = choix, decale = Math.max(-.5, Math.min(.5, choix.decale + sens * .5));
+  if (lieu && !choix.saisie) return changer3d(() => { lieux = lieux.map(l => l === lieu ? { ...l, decale } : l); });
+  choix.decale = decale;             // pas encore enregistré : seul le repère bouge
+  remplirFiche3d();
+  montrerChoix3d();
+}
+function remplirDecalage() {         // le réglage n'apparaît que s'il sert
+  const { choix } = monde;
+  if (!choix.saisie) choix.decale = choix.lieu?.decale || 0;       // suit aussi Annuler et Rétablir
+  const { utile, libre } = margesLieu(choix), d = choix.decale;
+  const montrer = (choix.lieu || choix.saisie) && !estTerrain(cases.get(choix.cle));
+  $('decale3d').hidden = !montrer || !(d || utile && (libre(-1) || libre(1)));
+  $('decaleTexte').textContent = d ? `½ à ${d < 0 ? 'gauche' : 'droite'}` : 'Sur le carreau';
+  $('decaleG').disabled = d < 0 || !d && !libre(-1);
+  $('decaleD').disabled = d > 0 || !d && !libre(1);
+}
+function installerDecalage() {
+  const rang = document.createElement('div');
+  rang.id = 'decale3d';
+  rang.className = 'rang3d';
+  rang.hidden = true;
+  rang.innerHTML = '<span>Position</span><button id="decaleG" aria-label="Un demi-carreau à gauche">◀ ½</button><output id="decaleTexte"></output><button id="decaleD" aria-label="Un demi-carreau à droite">½ ▶</button>';
+  $('nouveau3d').before(rang);
+  $('decaleG').onclick = () => decalerLieu(-1);
+  $('decaleD').onclick = () => decalerLieu(1);
+}
 // Un lieu enregistré : une petite entrée au milieu de sa face, avec son nom écrit dessus
 function construireEntree(lieu) {
   const { T, bati } = monde, couleur = CATEGORIES[lieu.type][1];
@@ -3548,7 +3608,12 @@ function construireEntree(lieu) {
   const proche = liste.reduce((a, b) => ecart(b) < ecart(a) ? b : a);
   // Sur le même mur que le pan le plus proche : au centre ; sinon (forme en L) sur ce pan
   const aligne = Math.abs((proche.a[0] - centre[0]) * nx + (proche.a[1] - centre[1]) * ny) < .01;
-  const [x, z] = aligne ? centre : [(proche.a[0] + proche.b[0]) / 2, (proche.a[1] + proche.b[1]) / 2];
+  let [x, z] = aligne ? centre : [(proche.a[0] + proche.b[0]) / 2, (proche.a[1] + proche.b[1]) / 2];
+  const { d, dx: versX, dz: versZ, sur } = decalageLieu(lieu);
+  if (d) {                           // un demi-carreau de côté, compté depuis le milieu des carreaux (les angles sont arrondis)
+    const milieu = i => sur.reduce((t, k) => t + xy(k)[i] + .5, 0) / sur.length;
+    if (nx) z = milieu(1) + versZ; else x = milieu(0) + versX;
+  }
   const bas = lieu.niveau * NIVEAU;
   const panneau = (large, y1, y2, saillie, matiere) => {
     const tas = new Tas3d(), dx = -ny * large / 2, dz = nx * large / 2;
@@ -3567,7 +3632,7 @@ function construireEntree(lieu) {
       g.fillStyle = '#0a1220'; g.fillRect(l / 2 - 3, 20, 6, h - 26); g.fillRect(l / 2 + 12, 112, 6, 30);
     })
   })));
-  const large = Math.min(.92, Math.max(.6, total));
+  const large = d ? .92 : Math.min(.92, Math.max(.6, total));
   const enseigne = panneau(large, .55, .76, .034, new T.MeshBasicMaterial({
     toneMapped: false, map: image3d(T, Math.round(large * 640), 134, (g, l, h) => {
       g.fillStyle = '#060b16'; g.fillRect(0, 0, l, h);
@@ -4132,7 +4197,7 @@ function choisir3d(cle, niveau, face) {      // face : 0 nord, 1 est, 2 sud, 3 o
   const lieu = lieuDe(cle, niveau);
   const portee = monde.choix && cible3d().includes(cle) ? monde.choix.portee : 'tout';
   face ??= lieu?.face ?? (monde.choix?.cle === cle ? monde.choix.face : faceVers(cle));
-  monde.choix = { cle, niveau, face, portee, lieu, cases: lieu ? [...lieu.cases] : [cle], etendre: false, saisie: false };
+  monde.choix = { cle, niveau, face, portee, lieu, decale: lieu?.decale || 0, cases: lieu ? [...lieu.cases] : [cle], etendre: false, saisie: false };
   $('fiche3d').classList.add('ouvert');
   remplirFiche3d();
   montrerChoix3d();
@@ -4168,6 +4233,7 @@ function remplirFiche3d() {
   $('lieu3d').hidden = !saisie;
   $('effacerLieu').style.display = lieu ? '' : 'none';
   $('etendre3d').classList.toggle('on', etendre);
+  remplirDecalage();
   remplirCouleurs();
 }
 function montrerChoix3d() {          // carreaux choisis en surbrillance, amenés au-dessus de la fiche
@@ -4178,15 +4244,16 @@ function montrerChoix3d() {          // carreaux choisis en surbrillance, amené
   vider3d(marque);
   if (monde.choix) {
     const { cases: pris, niveau, cle, face } = monde.choix, y1 = niveau * NIVEAU, y2 = y1 + NIVEAU;
-    const voile = new Tas3d();
-    for (const s of pansDe({ cases: pris, face })) voile.facade(s, y1, y2, .035);
+    const { dx, dz } = decalageLieu(monde.choix), voile = new Tas3d();
+    const pousser = ([a, b]) => [a + dx, b + dz];
+    for (const s of pansDe({ cases: pris, face })) voile.facade({ ...s, a: pousser(s.a), b: pousser(s.b) }, y1, y2, .035);
     if (voile.p.length) marque.add(volume3d(voile, new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .32, depthWrite: false }), false));
     for (const k of pris) {
       const [x, z] = xy(k);
       const boite = new T.BoxGeometry(1.02, NIVEAU, 1.02), aretes = new T.EdgesGeometry(boite);
       boite.dispose();
       const l = new T.LineSegments(aretes, new T.LineBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true, opacity: .9 }));
-      l.position.set(x + .5, y1 + NIVEAU / 2, z + .5);
+      l.position.set(x + .5 + dx, y1 + NIVEAU / 2, z + .5 + dz);
       l.renderOrder = 9;
       l.userData.jetable = true;
       marque.add(l);
@@ -4225,6 +4292,7 @@ function etendre3d(cle) {            // ajoute ou retire un carreau au lieu en c
   const autre = lieuDe(cle, choix.niveau);
   if (autre && autre !== choix.lieu) return;
   const i = choix.cases.indexOf(cle);
+  choix.decale = 0;
   if (i < 0) choix.cases.push(cle); else if (choix.cases.length > 1) choix.cases.splice(i, 1);
   if (!choix.cases.includes(choix.cle)) choix.cle = choix.cases[0];
   remplirFiche3d();
@@ -4238,6 +4306,7 @@ function fermerFiche3d() {
   montrerChoix3d();
 }
 function brancherFiche3d() {
+  installerDecalage();
   $('typeLieu').append(...Object.entries(CATEGORIES).filter(([id]) => (estBati(id) || id === 'stade') && id !== 'b').map(([id, [nom]]) => new Option(nom, id)));
   $('fermerFiche3d').onclick = fermerFiche3d;
   $('moins3d').onclick = () => hauteur3d(etagesDe(monde.choix.cle) - 1);
@@ -4271,7 +4340,7 @@ function brancherFiche3d() {
   $('garderLieu').onclick = () => {
     const nom = $('nomLieu').value.trim(), { choix } = monde;
     if (!nom) return $('nomLieu').focus();
-    const donnees = { nom, type: $('typeLieu').value, niveau: choix.niveau, face: choix.face, cases: [...choix.cases], annee: $('anneeLieu').value.trim(), note: $('noteLieu').value.trim() };
+    const donnees = { nom, type: $('typeLieu').value, niveau: choix.niveau, face: choix.face, decale: choix.decale, cases: [...choix.cases], annee: $('anneeLieu').value.trim(), note: $('noteLieu').value.trim() };
     document.activeElement?.blur();
     changer3d(() => { lieux = [...lieux.filter(l => l !== choix.lieu), donnees]; });
     choisir3d(choix.cle, choix.niveau);
@@ -6297,7 +6366,7 @@ async function lienVisite() {        // la structure, les noms et les légendes 
   const donnees = {
     t: titreCarte.texte || carte.nom,
     c: [...cases], m: ecrireMurs(), e: ecrireEtages(),
-    l: lieux.map(({ nom, type, niveau, face, cases: cles }) => ({ nom, type, niveau, face, cases: cles, annee: '', note: '' })),
+    l: lieux.map(({ nom, type, niveau, face, decale, cases: cles }) => ({ nom, type, niveau, face, decale, cases: cles, annee: '', note: '' })),
     z: zonesVivantes().filter(legendeEn3d).map(z => ({ nom: z.nom, cases: cellules(z), on: true })),
     o: { tex: options.tex, grille3d: options.grille3d !== false },
     li: libres
@@ -6341,7 +6410,8 @@ function etapes() {                  // les lieux, puis les légendes : où rega
     const pans = pansDe(lieu), milieu = i => pans.reduce((s, p) => s + (p.a[i] + p.b[i]) / 2, 0) / pans.length;
     const [x, z] = pans.length ? [milieu(0), milieu(1)] : centre3d(lieu.cases);
     const face = pans[0]?.face;      // la face vraiment occupée, même pour un lieu ancien
-    return { lieu, titre: lieu.nom, sous: nomEtage(lieu.niveau), x, z, d: 3.8, az: face ? Math.atan2(face[0], face[1]) : null };
+    const { dx, dz } = decalageLieu(lieu);
+    return { lieu, titre: lieu.nom, sous: nomEtage(lieu.niveau), x: x + dx, z: z + dz, d: 3.8, az: face ? Math.atan2(face[0], face[1]) : null };
   });
   for (const zone of zones) {
     const [x, z] = centre3d(cellules(zone));
@@ -6388,7 +6458,7 @@ async function ouvrirVisite() {
     $('vue3d').classList.add('ouvert');
     return aide3d('Ce lien est incomplet ou abîmé. Demande qu’on te le renvoie en entier.', true);
   }
-  if (estMapHL(donnees)) return location.replace(new URL('../GoldMap/', location.href).href + location.hash);     // un ancien lien de map
+  if (estMapHL(donnees)) return location.replace(new URL('../Goldmap/', location.href).href + location.hash);     // un ancien lien de map
   Object.assign(options, donnees.o, { leg3d: true });
   montrerGrille3d();
   charger(donnees);
