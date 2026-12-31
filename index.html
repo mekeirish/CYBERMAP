@@ -5403,10 +5403,10 @@ const reglagesCinema = (() => {
     bouton.classList.toggle('on', actif);
     bouton.classList.toggle('ouvert', actif);          // pour le bouton « retour » du téléphone
     bouton.textContent = cinema.enCours() ? '■ Stop' : viser ? 'Annuler' : 'Caméra';
-    pleinEcran(cinema.enCours() && !!monde.film.camera.plein);
+    pleinEcran(cinema.enCours());
   }
   const sortirPleinEcran = () => { if (document.fullscreenElement === vue) document.exitFullscreen().catch(() => {}); };
-  function pleinEcran(oui) {         // Cinéma et Spécial se jouent sans bouton, et sans les barres du téléphone
+  function pleinEcran(oui) {         // toutes les caméras se jouent sans bouton, et sans les barres du téléphone
     vue.classList.toggle('plein', oui);
     if (!oui) return sortirPleinEcran();
     vue.requestFullscreen?.({ navigationUI: 'hide' })
