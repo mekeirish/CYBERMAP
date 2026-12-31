@@ -6617,24 +6617,13 @@ const extrapoler = (() => {
     if (courant.length > 1) morceaux.push(courant);
     return morceaux;
   }
-  // Une longue voie est décidée par moitiés : droite là où elle suit la grille, lisse ailleurs
-  function partager(points) {
-    const droite = axer(points);
-    if (droite) return [{ droite }];
-    const longs = [0];
-    for (let k = 1; k < points.length; k++) longs.push(longs[k - 1] + Math.hypot(points[k][0] - points[k - 1][0], points[k][1] - points[k - 1][1]));
-    const total = longs.at(-1);
-    if (total < 50) return [{ lisse: points }];
-    const k = longs.findIndex(l => l >= total / 2), [a, b] = [points[k - 1], points[k]], t = (total / 2 - longs[k - 1]) / (longs[k] - longs[k - 1] || 1);
-    const milieu = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    return [...partager([...points.slice(0, k), milieu]), ...partager([milieu, ...points.slice(k)])];
-  }
   // Voie presque droite : on la met exactement sur un axe ; sinon null (elle reste lisse)
-  function axer(points) {
+  // « souple » : l'écart permis. Dans un quartier de biais, deux degrés au plus, sinon les rues feraient des marches
+  function axer(points, souple) {
     for (const axe of [1, 0]) {
       const v = points.map(p => p[axe]), long = points.map(p => p[1 - axe]);
       const ecart = Math.max(...v) - Math.min(...v), etendue = Math.max(...long) - Math.min(...long);
-      if (etendue > 0 && ecart <= Math.min(1.5, etendue * .2)) {
+      if (etendue > 0 && ecart <= Math.min(1.5, Math.max(.3, etendue * souple))) {
         const m = v.reduce((a, b) => a + b, 0) / v.length;
         return points.map(p => axe ? [p[0], m] : [m, p[1]]);
       }
@@ -6645,7 +6634,7 @@ const extrapoler = (() => {
   /* --- Conversion --- */
   // Chaque forme est toujours convertie en entier, de la même façon : deux zones voisines se raccordent donc au carreau près.
   // On ne rend que ce qui est dans le cadre, hors des zones déjà prises, là où « deja » ne trouve rien.
-  function convertir({ vers, pas, cadre, zones = [], defaut, batiments, voies, verts, deja = () => null }) {
+  function convertir({ vers, pas, cadre, zones = [], defaut, enGrille, batiments, voies, verts, deja = () => null }) {
     const dans = (i, j, z) => i >= z.x && j >= z.y && i < z.x + z.n && j < z.y + z.n;
     const lu = { x: cadre.x - MARGE, y: cadre.y - MARGE, n: cadre.n + 2 * MARGE }, dansLu = (i, j) => dans(i, j, lu);
     const ancien = k => { const [i, j] = xy(k); return zones.some(z => dans(i, j, z)); };
@@ -6687,24 +6676,35 @@ const extrapoler = (() => {
       if ((p.subtype && p.subtype !== 'road') || JSON.stringify(p).includes('is_tunnel')) continue;
       (LARGEURS[p.class] ? rues : chemins).push(f);
     }
+    // La plupart des rues suivent-elles la grille ? La première zone décide, les suivantes font pareil
+    if (enGrille === undefined) {
+      let droites = 0, toutes = 0;
+      for (const f of rues) for (const l of lignes(f.geometry)) for (const m of trier(l.map(vers), cadre, true))
+        for (let k = 1; k < m.length; k++) {
+          const dx = m[k][0] - m[k - 1][0], dy = m[k][1] - m[k - 1][1], long = Math.hypot(dx, dy);
+          toutes += long;
+          if (Math.abs(ecart90(Math.atan2(dy, dx) * 180 / Math.PI)) < 6) droites += long;
+        }
+      enGrille = droites >= toutes * .5;
+    }
     const fils = new Set();                // les rues droites, en carreaux
     const voie = (f, sorte, largeur) => {
-      for (const l of lignes(f.geometry))
-        for (const { droite, lisse } of partager(l.map(vers))) {
-          let utile = false;
-          if (droite) {
-            tracer(droite, largeur / 2 / pas, dansLu, k => {
-              utile ||= neuf(k);
-              if (sorte === 'r') fils.add(k); else if (!sol.has(k) || sol.get(k) === 'v') sol.set(k, 't');
-            });
-          } else {
-            let morceaux = trier(alleger(lisse, .15), cadre, true);
-            for (const z of zones) morceaux = morceaux.flatMap(m => trier(m, z, false));
-            for (const m of morceaux) formes.push({ k: sorte, w: huitieme(Math.max(.5, largeur / pas)), p: m.map(p => p.map(huitieme)) });
-            utile = morceaux.length > 0;
-          }
-          if (sorte === 'r' && utile) nbVoies++;
+      for (const l of lignes(f.geometry)) {
+        const lisse = l.map(vers), droite = axer(lisse, enGrille ? .2 : .035);
+        let utile = false;
+        if (droite) {
+          tracer(droite, largeur / 2 / pas, dansLu, k => {
+            utile ||= neuf(k);
+            if (sorte === 'r') fils.add(k); else if (!sol.has(k) || sol.get(k) === 'v') sol.set(k, 't');
+          });
+        } else {
+          let morceaux = trier(alleger(lisse, .15), cadre, true);
+          for (const z of zones) morceaux = morceaux.flatMap(m => trier(m, z, false));
+          for (const m of morceaux) formes.push({ k: sorte, w: huitieme(Math.max(.5, largeur / pas)), p: m.map(p => p.map(huitieme)) });
+          utile = morceaux.length > 0;
         }
+        if (sorte === 'r' && utile) nbVoies++;
+      }
     };
     for (const f of chemins) voie(f, 't', 2);
     for (const f of rues) voie(f, 'r', LARGEURS[f.properties.class]);
@@ -6771,7 +6771,7 @@ const extrapoler = (() => {
       separer(`${x},${y + 1}`, `${x},${y + 1},h`);
     }
     formes.forEach((f, i) => { f.id = i; });
-    return { c: [...sol].filter(([k]) => ajouter(k)), m, e, li: formes, verts: jardins.size, batiments: total, obliques, estimes, habituel, voies: nbVoies };
+    return { c: [...sol].filter(([k]) => ajouter(k)), m, e, li: formes, verts: jardins.size, batiments: total, obliques, estimes, habituel, enGrille, voies: nbVoies };
   }
 
   /* --- Alignement automatique --- */
@@ -6829,12 +6829,12 @@ const extrapoler = (() => {
       const verts = nature.filter(f => f.couche !== 'water' && (VERTS.test(f.properties.class) || VERTS.test(f.properties.subtype)));
       etape = 'conversion';
       const deja = ajout ? k => cases.has(k) ? { type: cases.get(k), n: etagesDe(k) } : null : undefined;
-      const r = convertir({ vers, pas, cadre, zones: neuve.zones, defaut, batiments, voies, verts, deja });
+      const r = convertir({ vers, pas, cadre, zones: neuve.zones, defaut, enGrille: neuve.grille, batiments, voies, verts, deja });
       if (!r.batiments && ignores) rates.push(`Aucun bâtiment sur la carte ici, mais ${ignores} vus par satellite : mets l’option sur « Oui ».`);
       else if (ignores) rates.push(`Ignorées : ${ignores} forme(s) vue(s) par satellite, absentes de la carte`);
       if (!r.c.length && !r.li.length && !ignores) throw new Error('aucun bâtiment ni rue à cet endroit');
       etape = 'enregistrement';
-      const complete = { ...neuve, etages: neuve.etages || r.habituel, ...(avecSatellite && { satellite: true }), zones: [...neuve.zones, cadre] };
+      const complete = { ...neuve, etages: neuve.etages || r.habituel, grille: r.enGrille, ...(avecSatellite && { satellite: true }), zones: [...neuve.zones, cadre] };
       if (ajout) {
         if (carte.id !== id) throw new Error('la carte ouverte a changé pendant la lecture');
         fusionner(r, complete);
