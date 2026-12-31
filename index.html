@@ -276,6 +276,18 @@ html.visite #btnExtra{display:none}
 #exPlan .maplibregl-ctrl-attrib{color:#333}
 #exCadre{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:3px solid #ffb547;pointer-events:none;z-index:2;box-shadow:0 0 0 1px #000a}
 #extra #exNord{min-width:64px}
+/* Compléter : zones déjà prises en vert, partie commune hachurée, nouveau cadre en orange */
+#exModes button:disabled{opacity:.4}
+#exPrises{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
+#exPrises div{position:absolute;box-sizing:border-box}
+#exPrises .prise{border:2px solid #0fae6c;background:#19d98a3d;display:grid;place-items:center;font:700 22px system-ui,sans-serif;color:#04301d;text-shadow:0 0 6px #fff,0 0 6px #fff}
+#exPrises .commune{background:repeating-linear-gradient(45deg,#ff8a0099 0 5px,#0000 5px 11px)}
+#extra:not(.completer) #exCadre{border-color:#4dffb0}
+#exCadre.alerte{border-style:dashed}
+#extra:not(.completer) :is(#exVoisines,#exBilan),#extra.completer :is(#exRecherche,#exTourner,#exRangEtages,#exRangSatellite){display:none}
+#exVoisines button{width:48px;color:var(--orange);border-color:#ffb54777}
+#exBilan{margin:0;white-space:pre-line;color:#cfe3f5;font-weight:600}
+#exBilan.alerte{color:var(--orange)}
 #barreLibres{position:absolute;left:10px;bottom:66px;display:flex;gap:6px}
 #barreLibres[hidden]{display:none}
 #barreLibres button{min-height:36px;padding:0 10px;font:12px system-ui,sans-serif;background:#0b111ee6;border:1.5px solid var(--cyan);color:var(--cyan)}
@@ -701,12 +713,15 @@ function nettoyerEtages() {          // suit le dessin : carreaux effacés, repe
   lieux = lieux.map(l => ({ ...l, cases: l.cases.filter(k => aHauteur(cases.get(k)) && etagesDe(k) > l.niveau) }))
     .filter(l => l.cases.length);
 }
+// Carte extrapolée : où elle se trouve vraiment, et les cadres déjà générés. null : carte dessinée à la main
+// { lat, lng, cap, pas, cx, cy, etages, satellite, zones:[{x, y, n}] } : le carreau (cx, cy) est au point (lat, lng), la carte est tournée de « cap »
+let origine = null;
 let focusExport = true;              // mise en avant des légendes dans le PNG
 
 // Caméras automatiques : secondes par élément (par scène, par vue), et ordre des éléments (null : automatique)
 const REGLES_CAMERA = { artiste: 8, cinema: 12, mono: 7, special: 8, ordre: null };
 let reglesCamera = { ...REGLES_CAMERA };
-const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: ecrireMurs(), e: ecrireEtages(), l: lieux, li: libres });
+const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: ecrireMurs(), e: ecrireEtages(), l: lieux, li: libres, ...(origine && { g: origine }) });
 const instantane = () => JSON.stringify(contenu());
 const projet = () => ({ ...contenu(), n: numero, vue, id: carte.id, nom: carte.nom, titre: titreCarte, cam: reglesCamera });
 const xy = cle => cle.split(',').map(Number);
@@ -723,6 +738,7 @@ function charger(p) {
   lireEtages(p.e);
   lieux = (p.l || []).map(l => ({ ...l, type: actuel(l.type) }));
   libres = (p.li || []).map((f, i) => ({ id: i, ...f }));
+  origine = p.g || null;
   zones = (p.z || [])                // retire les légendes fantômes
     .map(z => ({ ...z, cases: cellules(z) }))
     .filter(z => z.cases.length);
@@ -779,7 +795,8 @@ function memoriser(avant) {
   nettoyerEtages();
   if (avant === instantane()) return;
   historique.push(avant);
-  if (historique.length > 100) historique.shift();
+  // Sur une grande carte, chaque étape pèse lourd : on en garde un peu moins
+  while (historique.length > 100 || historique.length > 5 && historique.length * avant.length > 3e7) historique.shift();
   refaire = [];                      // nouvelle action : plus rien à rétablir
   sauver();
 }
@@ -1941,7 +1958,7 @@ const milieu = () => {
 };
 
 function zoomer(centre, facteur) {
-  const t = Math.min(120, Math.max(4, vue.t * facteur));
+  const t = Math.min(120, Math.max(1, vue.t * facteur));
   vue.x = centre.x - (centre.x - vue.x) * t / vue.t;
   vue.y = centre.y - (centre.y - vue.y) * t / vue.t;
   vue.t = t;
@@ -3041,7 +3058,7 @@ function voyager(de, vers) {         // Annuler et Rétablir : même trajet, dan
   vers.push(instantane());
   const s = JSON.parse(de.pop());
   cases = new Map(s.c); cadre = s.f; zones = s.z;
-  lireMurs(s.m); lireEtages(s.e); lieux = s.l || []; libres = s.li || [];
+  lireMurs(s.m); lireEtages(s.e); lieux = s.l || []; libres = s.li || []; origine = s.g || null;
   selection.clear();
   sauver(); afficher(); actualiser3D(true);
 }
@@ -3073,7 +3090,7 @@ $('fichier').onchange = async e => {
     return;
   }
   if (estMapHL(p)) return void ($('infoCartes').textContent = 'Cette image est une map Half-Life : ouvre-la dans Gold Map.');
-  await ouvrirCarte({ c: p.c, f: p.f, z: p.z, m: p.m, e: p.e, l: p.l, li: p.li, titre: p.titre, nom: p.nom || 'Carte importée' });
+  await ouvrirCarte({ c: p.c, f: p.f, z: p.z, m: p.m, e: p.e, l: p.l, li: p.li, g: p.g, titre: p.titre, nom: p.nom || 'Carte importée' });
 };
 $('apercu').querySelector('button').onclick = () => $('apercu').classList.remove('ouvert');
 async function remplirCartes() {
@@ -5381,7 +5398,7 @@ function centrer() {
   }
   const moyenne = (a, b) => (a + b) / 2;
   // 56 px en haut et en bas : la carte ne passe pas sous les boutons
-  const t = Math.min(56, Math.max(4, Math.min((large - 24) / (x2 - x1), (haut - 112) / (y2 - y1))));
+  const t = Math.min(56, Math.max(1, Math.min((large - 24) / (x2 - x1), (haut - 112) / (y2 - y1))));
   vue = { x: large / 2 - moyenne(x1, x2) * t, y: haut / 2 - moyenne(y1, y2) * t, t };
 }
 /* ---------- Bouton retour du téléphone : ferme la fenêtre ouverte, pas l'appli ---------- */
@@ -6116,6 +6133,7 @@ installerInterface();
 /* ---------- Extrapoler : convertit un vrai quartier (Overture Maps) en carte ---------- */
 const extrapoler = (() => {
   const PAS_M = 3.2;                       // un carreau, en mètres
+  const MARGE = 14;                        // carreaux lus autour du cadre
   const DROIT = 12;                        // degrés : en dessous, on redresse sur la grille
   const CATALOGUE = 'https://stac.overturemaps.org/catalog.json';
   const SECOURS = '2026-10-21.0';
@@ -6126,6 +6144,7 @@ const extrapoler = (() => {
   // Seuls les bâtiments d'OpenStreetMap sont dessinés sur la carte affichée ; les autres sont devinés par satellite
   const surLaCarte = f => JSON.stringify(f.properties).includes('OpenStreetMap');
   const archives = {};
+  let completer = false;                   // on agrandit la carte ouverte, au lieu d'en créer une
 
   /* --- Fenêtre --- */
   function installer() {
@@ -6136,12 +6155,15 @@ const extrapoler = (() => {
     fiche = document.createElement('div');
     fiche.id = 'extra';
     fiche.innerHTML = `
-      <div class="rang"><input id="exLieu" type="search" placeholder="Chercher un quartier, une ville"><button id="exChercher">OK</button><button id="exFermer" aria-label="Fermer">✕</button></div>
-      <div id="exZone"><div id="exPlan"></div><div id="exCadre"></div></div>
-      <div class="rang"><button id="exGauche" aria-label="Tourner la carte vers la gauche">⟲</button><button class="large" id="exAligner">Aligner automatiquement</button><button id="exDroite" aria-label="Tourner la carte vers la droite">⟳</button><button id="exNord">N 0°</button></div>
+      <div class="rang" id="exModes"><button class="large" id="exNouvelle">Nouvelle carte</button><button class="large" id="exCompleter">Compléter ma carte</button><button id="exFermer" aria-label="Fermer">✕</button></div>
+      <div class="rang" id="exRecherche"><input id="exLieu" type="search" placeholder="Chercher un quartier, une ville"><button id="exChercher">OK</button></div>
+      <div id="exZone"><div id="exPlan"></div><div id="exPrises"></div><div id="exCadre"></div></div>
+      <div class="rang" id="exVoisines"><span class="large">Zone voisine</span><button data-vers="-1,0" aria-label="À gauche">◀</button><button data-vers="0,-1" aria-label="Au-dessus">▲</button><button data-vers="0,1" aria-label="En dessous">▼</button><button data-vers="1,0" aria-label="À droite">▶</button></div>
+      <p id="exBilan"></p>
+      <div class="rang" id="exTourner"><button id="exGauche" aria-label="Tourner la carte vers la gauche">⟲</button><button class="large" id="exAligner">Aligner automatiquement</button><button id="exDroite" aria-label="Tourner la carte vers la droite">⟳</button><button id="exNord">N 0°</button></div>
       <div class="rang" id="exLibre"><input id="exTaille" type="range" min="50" max="500" step="10" value="200" aria-label="Taille du cadre"><output id="exMetres">200 m</output></div>
-      <div class="rang"><span class="large">Étages des bâtiments sans donnée</span><select id="exEtages"><option value="0">Auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
-      <div class="rang"><span class="large">Ajouter les formes vues par satellite, absentes de la carte</span><button id="exSatellite">Non</button></div>
+      <div class="rang" id="exRangEtages"><span class="large">Étages des bâtiments sans donnée</span><select id="exEtages"><option value="0">Auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+      <div class="rang" id="exRangSatellite"><span class="large">Ajouter les formes vues par satellite, absentes de la carte</span><button id="exSatellite">Non</button></div>
       <p id="exRapport"></p>
       <button id="exGenerer">Générer la carte</button>
       <button id="exVoir" class="on">Voir ma carte</button>`;
@@ -6163,6 +6185,9 @@ const extrapoler = (() => {
       regler();
     };
     $('exGenerer').onclick = generer;
+    $('exNouvelle').onclick = () => choisirMode(false);
+    $('exCompleter').onclick = () => choisirMode(true);
+    fiche.querySelectorAll('[data-vers]').forEach(b => b.onclick = () => allerVoisine(...b.dataset.vers.split(',').map(Number)));
     CALQUES.unshift(['extra', '#exFermer']);
     new MutationObserver(synchroRetour).observe(fiche, { attributes: true, attributeFilter: ['class'] });
   }
@@ -6181,10 +6206,9 @@ const extrapoler = (() => {
   }
   async function ouvrir() {
     fiche.classList.add('ouvert');
-    $('exVoir').hidden = true;
-    $('exGenerer').hidden = false;
+    majModes();
     regler();
-    if (plan) return void plan.resize();
+    if (plan) return choisirMode(!!origine);
     dire('Chargement de la carte du monde…');
     try {
       if (!window.maplibregl) await Promise.all([
@@ -6208,36 +6232,159 @@ const extrapoler = (() => {
     } catch (e) { return dire('La carte du monde ne s’affiche pas sur ce navigateur.'); }
     plan.on('move', placer);
     plan.on('moveend', () => {
+      if (completer) return void setTimeout(finDeplacement);         // une fois l'image de la carte terminée
       const c = plan.getCenter();
       try { localStorage.setItem('cybermap-extra', JSON.stringify([c.lat, c.lng, plan.getZoom() + 1, plan.getBearing()])); } catch (e) {}
     });
-    dire('Tourne la carte avec deux doigts, ou touche « Aligner ». Puis place le cadre et génère.');
-    regler();
+    choisirMode(!!origine);
   }
   function regler() {
-    $('exVoir').hidden = true;
+    $('exVoir').hidden = !completer;
     $('exGenerer').hidden = false;
     if (!plan) return;
+    if (completer) {
+      plan.resize();
+      placer();
+      ajuster();
+      return finDeplacement();
+    }
     dire('Tourne la carte avec deux doigts, ou touche « Aligner ». Puis place le cadre et génère.');
     plan.resize();
     placer();
     ajuster();
   }
   const cote = () => Number($('exTaille').value);
+
+  /* --- Compléter : les cadres déjà pris restent affichés, le nouveau se colle à eux --- */
+  const RECOUVRE = 2;                      // carreaux communs entre deux zones voisines
+  const TROP = 110000;                     // carreaux : au-delà, un téléphone peine
+  const carreaux = () => Math.max(1, Math.round(cote() / (completer ? origine.pas : PAS_M)));
+  function majModes() {
+    completer &&= !!origine;
+    fiche.classList.toggle('completer', completer);
+    $('exNouvelle').classList.toggle('on', !completer);
+    $('exCompleter').classList.toggle('on', completer);
+    $('exCompleter').disabled = !origine;
+    $('exGenerer').textContent = completer ? 'Ajouter cette zone' : 'Générer la carte';
+    $('exGenerer').disabled = false;
+  }
+  function choisirMode(oui) {
+    if (occupe) return;
+    completer = oui && !!origine;
+    majModes();
+    if (!plan) return;
+    plan.resize();
+    plan.dragRotate[completer ? 'disable' : 'enable']();
+    plan.touchZoomRotate[completer ? 'disableRotation' : 'enableRotation']();      // toutes les zones gardent la même orientation
+    if (completer) {
+      const z = origine.zones.at(-1);
+      $('exTaille').value = Math.round(z.n * origine.pas / 10) * 10;
+      $('exMetres').textContent = `${cote()} m`;
+      plan.jumpTo({ center: surTerre(z.x + z.n / 2, z.y + z.n / 2), bearing: origine.cap });
+      dire('Touche une flèche, ou glisse la carte : le cadre orange se colle aux zones déjà prises.');
+    }
+    regler();
+  }
+  // Du carreau au terrain, et retour, dans le repère de la carte ouverte
+  function axes({ lat, lng, cap, pas, cx, cy }) {
+    const b = cap * Math.PI / 180;
+    return { lat, lng, pas, cx, cy, parLat: 111320, parLng: 111320 * Math.cos(lat * Math.PI / 180), co: Math.cos(b), si: Math.sin(b) };
+  }
+  function surTerre(x, y, o = origine) {
+    const { lat, lng, pas, cx, cy, parLat, parLng, co, si } = axes(o), d = (x - cx) * pas, h = (cy - y) * pas;
+    return [lng + (d * co + h * si) / parLng, lat + (h * co - d * si) / parLat];
+  }
+  function surGrilleDe([lo, la], o = origine) {
+    const { lat, lng, pas, cx, cy, parLat, parLng, co, si } = axes(o), e = (lo - lng) * parLng, n = (la - lat) * parLat;
+    return [(e * co - n * si) / pas + cx, cy - (e * si + n * co) / pas];
+  }
+  function cadreVise() {                   // le cadre orange, en carreaux
+    const c = plan.getCenter(), [x, y] = surGrilleDe([c.lng, c.lat]), n = carreaux();
+    return { x: Math.round(x - n / 2), y: Math.round(y - n / 2), n };
+  }
+  const commun = (a, b) => {               // la partie commune à deux cadres
+    const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y), l = Math.min(a.x + a.n, b.x + b.n) - x, h = Math.min(a.y + a.n, b.y + b.n) - y;
+    return l > 0 && h > 0 ? { x, y, l, h } : null;
+  };
+  function surface(cadres) {               // carreaux couverts, les parties communes comptées une seule fois
+    const xs = [...new Set(cadres.flatMap(z => [z.x, z.x + z.n]))].sort((a, b) => a - b), ys = [...new Set(cadres.flatMap(z => [z.y, z.y + z.n]))].sort((a, b) => a - b);
+    let total = 0;
+    for (let i = 1; i < xs.length; i++) for (let j = 1; j < ys.length; j++)
+      if (cadres.some(z => xs[i - 1] >= z.x && xs[i] <= z.x + z.n && ys[j - 1] >= z.y && ys[j] <= z.y + z.n)) total += (xs[i] - xs[i - 1]) * (ys[j] - ys[j - 1]);
+    return total;
+  }
+  function trou(z) {                       // carreaux qui séparent ce cadre de la zone la plus proche
+    return Math.min(...origine.zones.map(q => Math.max(0, q.x - z.x - z.n, z.x - q.x - q.n, q.y - z.y - z.n, z.y - q.y - q.n)));
+  }
+  function aimanter(z) {                   // tout près d'une zone : on se colle à son bord, et on s'aligne avec elle
+    const portee = Math.max(4, z.n * .12), pres = (v, choix) => {
+      const m = choix.reduce((a, c) => Math.abs(c - v) < Math.abs(a - v) ? c : a, Infinity);
+      return Math.abs(m - v) <= portee ? m : v;
+    };
+    const voisines = origine.zones.filter(q => q.x - portee <= z.x + z.n && z.x <= q.x + q.n + portee && q.y - portee <= z.y + z.n && z.y <= q.y + q.n + portee);
+    const bords = (a, n) => voisines.flatMap(q => [q[a] - z.n + RECOUVRE, q[a] + q.n - RECOUVRE, q[a], q[a] + q.n - z.n]);
+    return { ...z, x: pres(z.x, bords('x')), y: pres(z.y, bords('y')) };
+  }
+  const viser = (z, duree = 350) => plan.easeTo({ center: surTerre(z.x + z.n / 2, z.y + z.n / 2), bearing: origine.cap, duration: duree });
+  function finDeplacement() {
+    if (!completer || occupe || plan.isMoving()) return;
+    const z = cadreVise(), a = aimanter(z);
+    if (a.x !== z.x || a.y !== z.y) return viser(a, 180);
+    dessinerZones();
+    bilan(z);
+  }
+  function allerVoisine(dx, dy) {          // la place libre la plus proche de ce côté de la dernière zone
+    if (occupe || !completer || !plan) return;
+    const q = origine.zones.at(-1), n = carreaux(), avant = surface(origine.zones);
+    const z = { x: q.x, y: q.y, n }, pas = n - RECOUVRE;
+    z.x += dx > 0 ? q.n - RECOUVRE : dx < 0 ? -pas : 0;
+    z.y += dy > 0 ? q.n - RECOUVRE : dy < 0 ? -pas : 0;
+    for (let i = 0; i < 40 && surface([...origine.zones, z]) - avant < n * n * .2; i++) { z.x += dx * pas; z.y += dy * pas; }
+    viser(z);
+  }
+  function dessinerZones() {               // la carte n'est pas inclinée : les cadres sont de simples rectangles
+    const boite = $('exPrises');
+    if (!completer || !plan) return void boite.replaceChildren();
+    const poser = (classe, { x, y, l, h }, texte = '') => {
+      const a = plan.project(surTerre(x, y)), b = plan.project(surTerre(x + l, y + h)), el = document.createElement('div');
+      el.className = classe;
+      el.textContent = texte;
+      Object.assign(el.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${b.x - a.x}px`, height: `${b.y - a.y}px` });
+      return el;
+    };
+    const vise = cadreVise();
+    boite.replaceChildren(
+      ...origine.zones.map((z, i) => poser('prise', { ...z, l: z.n, h: z.n }, i + 1)),
+      ...origine.zones.map(z => commun(z, vise)).filter(Boolean).map(q => poser('commune', q)));
+  }
+  function bilan(z) {
+    const avant = surface(origine.zones), total = surface([...origine.zones, z]), neuf = total - avant, vide = trou(z), tous = neuf ? [...origine.zones, z] : origine.zones;
+    const metres = a => Math.round((Math.max(...tous.map(q => q[a] + q.n)) - Math.min(...tous.map(q => q[a]))) * origine.pas / 10) * 10;
+    const lignes = neuf ? [`+ ${Math.max(1, Math.round(neuf / avant * 100))} % de surface · carte totale ${metres('x')} × ${metres('y')} m`]
+      : [`Déjà pris · carte actuelle ${metres('x')} × ${metres('y')} m`];
+    if (neuf && vide) lignes.push(`Attention : il reste un trou de ${Math.round(vide * origine.pas)} m avec la zone la plus proche.`);
+    if (neuf && total > TROP) lignes.push('Attention : à cette taille, la 3D risque de ramer sur ce téléphone.');
+    $('exBilan').textContent = lignes.join('\n');
+    $('exBilan').classList.toggle('alerte', lignes.length > 1);
+    $('exCadre').classList.toggle('alerte', neuf > 0 && vide > 0);
+    $('exGenerer').disabled = !neuf;
+    $('exGenerer').textContent = !neuf ? 'Zone déjà prise' : vide ? 'Ajouter quand même' : 'Ajouter cette zone';
+  }
   // Mètres représentés par un pixel à l'écran
   const parPixel = () => 40075016.686 * Math.cos(plan.getCenter().lat * Math.PI / 180) / (512 * 2 ** plan.getZoom());
   function placer() {                      // le cadre reste droit : c'est la carte qui tourne dessous
     if (!plan) return;
     const px = cote() / parPixel();
-    Object.assign($('exCadre').style, { width: `${px}px`, height: `${px}px`, borderColor: '#4dffb0' });
+    Object.assign($('exCadre').style, { width: `${px}px`, height: `${px}px` });
+    dessinerZones();
     const cap = Math.round(plan.getBearing());
     $('exNord').textContent = `N ${cap}°`;
   }
   function ajuster() {                     // le cadre entier doit rester visible
     if (!plan) return;
     const zone = $('exZone'), libre = Math.min(zone.clientWidth, zone.clientHeight) - 16;
-    const px = cote() / parPixel();
-    if (px > libre) plan.setZoom(plan.getZoom() - Math.log2(px / libre));
+    const px = cote() / parPixel(), place = completer ? libre * .5 : libre;      // en complétant, on voit aussi les zones autour
+    if (px > place || completer && px < place * .6) plan.setZoom(plan.getZoom() - Math.log2(px / place));
     placer();
   }
   async function chercher() {
@@ -6271,6 +6418,11 @@ const extrapoler = (() => {
         getSouth: () => Math.min(...lats), getNorth: () => Math.max(...lats)
       }
     };
+  }
+  function autour(z, o) {                     // le terrain à lire pour un cadre, avec une marge : les bâtiments du bord sont lus en entier
+    const m = MARGE, coins = [[z.x - m, z.y - m], [z.x + z.n + m, z.y - m], [z.x + z.n + m, z.y + z.n + m], [z.x - m, z.y + z.n + m]].map(p => surTerre(...p, o));
+    const lngs = coins.map(p => p[0]), lats = coins.map(p => p[1]);
+    return { getWest: () => Math.min(...lngs), getEast: () => Math.max(...lngs), getSouth: () => Math.min(...lats), getNorth: () => Math.max(...lats) };
   }
 
   /* --- Lecture des données --- */
@@ -6350,23 +6502,6 @@ const extrapoler = (() => {
     }
     return { angle: ecart90(pic + (poids ? somme / poids : 0)), part: poids / total };
   }
-  function couper(anneau, n) {             // garde ce qui est dans le cadre
-    let pts = anneau;
-    for (const [axe, limite, sens] of [[0, 0, 1], [0, n, -1], [1, 0, 1], [1, n, -1]]) {
-      const garde = p => (p[axe] - limite) * sens >= 0, sortie = [];
-      pts.forEach((p, i) => {
-        const q = pts[(i + 1) % pts.length];
-        if (garde(p)) sortie.push(p);
-        if (garde(p) !== garde(q)) {
-          const k = (limite - p[axe]) / (q[axe] - p[axe]);
-          sortie.push([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]);
-        }
-      });
-      pts = sortie;
-      if (!pts.length) break;
-    }
-    return pts;
-  }
   // Enlève les détails plus petits que la tolérance (Douglas-Peucker)
   function alleger(pts, tol) {
     if (pts.length < 3) return pts;
@@ -6425,15 +6560,14 @@ const extrapoler = (() => {
       return s.h ? [b, a] : [a, b];
     });
   }
-  function remplir(anneaux, n, poser) {    // tous les carreaux dont le centre est dans la forme
+  function remplir(anneaux, poser) {       // tous les carreaux dont le centre est dans la forme
     const xs = anneaux[0].map(p => p[0]), ys = anneaux[0].map(p => p[1]);
-    for (let i = Math.max(0, Math.floor(Math.min(...xs))); i < Math.min(n, Math.ceil(Math.max(...xs))); i++)
-      for (let j = Math.max(0, Math.floor(Math.min(...ys))); j < Math.min(n, Math.ceil(Math.max(...ys))); j++)
+    for (let i = Math.floor(Math.min(...xs)); i < Math.ceil(Math.max(...xs)); i++)
+      for (let j = Math.floor(Math.min(...ys)); j < Math.ceil(Math.max(...ys)); j++)
         if (dansAnneaux(i + .5, j + .5, anneaux)) poser(`${i},${j}`);
   }
   // Une voie droite : un fil continu (carreaux voisins par un côté) puis sa largeur
-  function tracer(points, demi, n, poser) {
-    const dans = (i, j) => i >= 0 && j >= 0 && i < n && j < n;
+  function tracer(points, demi, dans, poser) {
     let avant = null;
     for (let k = 1; k < points.length; k++) {
       const [ax, ay] = points[k - 1], [bx, by] = points[k], dx = bx - ax, dy = by - ay;
@@ -6453,28 +6587,47 @@ const extrapoler = (() => {
         }
     }
   }
-  // Les morceaux d'une ligne qui passent dans le cadre
-  function couperLigne(points, n) {
+  // Les morceaux d'une ligne qui passent dans un cadre (dedans), ou à côté
+  function trier(points, z, dedans) {
     const morceaux = [];
     let courant = [];
-    for (let k = 1; k < points.length; k++) {
-      const [ax, ay] = points[k - 1], [bx, by] = points[k], dx = bx - ax, dy = by - ay;
-      let t0 = 0, t1 = 1, vu = true;
-      for (const [p, q] of [[-dx, ax], [dx, n - ax], [-dy, ay], [dy, n - ay]]) {
-        if (!p) { if (q < 0) vu = false; continue; }
-        if (p < 0) t0 = Math.max(t0, q / p); else t1 = Math.min(t1, q / p);
-      }
-      if (!vu || t0 >= t1) continue;
-      const a = [ax + dx * t0, ay + dy * t0], b = [ax + dx * t1, ay + dy * t1];
+    const ajouter = (a, b) => {
       const d = courant[courant.length - 1];
       if (!d || Math.hypot(d[0] - a[0], d[1] - a[1]) > .01) {
         if (courant.length > 1) morceaux.push(courant);
         courant = [a];
       }
       courant.push(b);
+    };
+    for (let k = 1; k < points.length; k++) {
+      const [ax, ay] = points[k - 1], [bx, by] = points[k], dx = bx - ax, dy = by - ay, en = t => [ax + dx * t, ay + dy * t];
+      let t0 = 0, t1 = 1, vu = true;
+      for (const [p, q] of [[-dx, ax - z.x], [dx, z.x + z.n - ax], [-dy, ay - z.y], [dy, z.y + z.n - ay]]) {
+        if (!p) { if (q < 0) vu = false; continue; }
+        if (p < 0) t0 = Math.max(t0, q / p); else t1 = Math.min(t1, q / p);
+      }
+      vu &&= t0 < t1;
+      if (dedans) { if (vu) ajouter(en(t0), en(t1)); }
+      else if (!vu) ajouter(en(0), en(1));
+      else {
+        if (t0 > 0) ajouter(en(0), en(t0));
+        if (t1 < 1) ajouter(en(t1), en(1));
+      }
     }
     if (courant.length > 1) morceaux.push(courant);
     return morceaux;
+  }
+  // Une longue voie est décidée par moitiés : droite là où elle suit la grille, lisse ailleurs
+  function partager(points) {
+    const droite = axer(points);
+    if (droite) return [{ droite }];
+    const longs = [0];
+    for (let k = 1; k < points.length; k++) longs.push(longs[k - 1] + Math.hypot(points[k][0] - points[k - 1][0], points[k][1] - points[k - 1][1]));
+    const total = longs.at(-1);
+    if (total < 50) return [{ lisse: points }];
+    const k = longs.findIndex(l => l >= total / 2), [a, b] = [points[k - 1], points[k]], t = (total / 2 - longs[k - 1]) / (longs[k] - longs[k - 1] || 1);
+    const milieu = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    return [...partager([...points.slice(0, k), milieu]), ...partager([milieu, ...points.slice(k)])];
   }
   // Voie presque droite : on la met exactement sur un axe ; sinon null (elle reste lisse)
   function axer(points) {
@@ -6490,12 +6643,17 @@ const extrapoler = (() => {
   }
 
   /* --- Conversion --- */
-  function convertir({ ecran, n, metres, defaut, batiments, voies, verts }) {
-    const pas = metres / n;
-    const vers = p => { const [d, h] = ecran(p); return [(d + metres / 2) / pas, (metres / 2 - h) / pas]; };
+  // Chaque forme est toujours convertie en entier, de la même façon : deux zones voisines se raccordent donc au carreau près.
+  // On ne rend que ce qui est dans le cadre, hors des zones déjà prises, là où « deja » ne trouve rien.
+  function convertir({ vers, pas, cadre, zones = [], defaut, batiments, voies, verts, deja = () => null }) {
+    const dans = (i, j, z) => i >= z.x && j >= z.y && i < z.x + z.n && j < z.y + z.n;
+    const lu = { x: cadre.x - MARGE, y: cadre.y - MARGE, n: cadre.n + 2 * MARGE }, dansLu = (i, j) => dans(i, j, lu);
+    const ancien = k => { const [i, j] = xy(k); return zones.some(z => dans(i, j, z)); };
+    const neuf = k => dans(...xy(k), cadre) && !ancien(k);
+    const carreauxDe = anneaux => { const l = []; remplir(anneaux, k => l.push(k)); return l; };
     const sol = new Map(), formes = [];
     let nbVoies = 0;
-    const vert = 'v', jardins = new Set();
+    const jardins = new Set();
     // Un contour presque droit passe sur la grille ; sinon null, il reste oblique
     const surGrille = anneaux => {
       const { angle, part } = dominante(anneaux);
@@ -6505,18 +6663,21 @@ const extrapoler = (() => {
       const a = -angle * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
       return anneaux.map(r => redresser(r.map(([x, y]) => [cx + (x - cx) * co - (y - cy) * si, cy + (x - cx) * si + (y - cy) * co])));
     };
+    const entierDans = (anneau, z) => anneau.every(([x, y]) => x >= z.x && y >= z.y && x <= z.x + z.n && y <= z.y + z.n);
     verts.forEach((f, i) => {
       for (const poly of polygones(f.geometry)) {
-        const anneaux = poly.map(a => couper(a.slice(0, -1).map(vers), n)).filter(a => a.length > 2);
+        const anneaux = poly.map(a => a.slice(0, -1).map(vers)).filter(a => a.length > 2);
         if (!anneaux.length || Math.abs(aire(anneaux[0])) < 1) continue;
-        const droits = surGrille(anneaux);
-        if (droits) remplir(droits, n, k => sol.set(k, vert));
-        else {
-          const lisses = anneaux.map(lisser).filter(a => a.length > 2);
-          if (!lisses.length) continue;
-          formes.push({ k: vert, p: lisses });
+        const poser = k => { if (!dansLu(...xy(k))) return; sol.set(k, 'v'); if (neuf(k)) jardins.add(f.properties.id || i); };
+        const droits = surGrille(anneaux), lisses = droits || anneaux.map(lisser).filter(a => a.length > 2);
+        if (!lisses.length) continue;
+        // Un jardin lisse qui dépasse du cadre est posé en carreaux : la zone d'à côté le continuera sans couture
+        if (droits || !entierDans(lisses[0], cadre)) remplir(lisses, poser);
+        else if (!zones.some(z => entierDans(lisses[0], z))) {
+          const cles = carreauxDe(lisses);
+          if (cles.some(ancien)) cles.forEach(poser);
+          else { formes.push({ k: 'v', p: lisses }); jardins.add(f.properties.id || i); }
         }
-        jardins.add(f.properties.id || i);
       }
     });
 
@@ -6529,15 +6690,20 @@ const extrapoler = (() => {
     const fils = new Set();                // les rues droites, en carreaux
     const voie = (f, sorte, largeur) => {
       for (const l of lignes(f.geometry))
-        for (const morceau of couperLigne(l.map(vers), n)) {
-          const droite = axer(morceau);
-          if (sorte === 'r') nbVoies++;
+        for (const { droite, lisse } of partager(l.map(vers))) {
+          let utile = false;
           if (droite) {
-            const demi = largeur / 2 / pas;
-            tracer(droite, demi, n, k => { if (sorte === 'r') fils.add(k); else if (!sol.has(k) || sol.get(k) === 'v') sol.set(k, 't'); });
+            tracer(droite, largeur / 2 / pas, dansLu, k => {
+              utile ||= neuf(k);
+              if (sorte === 'r') fils.add(k); else if (!sol.has(k) || sol.get(k) === 'v') sol.set(k, 't');
+            });
           } else {
-            formes.push({ k: sorte, w: huitieme(Math.max(.5, largeur / pas)), p: alleger(morceau, .15).map(p => p.map(huitieme)) });
+            let morceaux = trier(alleger(lisse, .15), cadre, true);
+            for (const z of zones) morceaux = morceaux.flatMap(m => trier(m, z, false));
+            for (const m of morceaux) formes.push({ k: sorte, w: huitieme(Math.max(.5, largeur / pas)), p: m.map(p => p.map(huitieme)) });
+            utile = morceaux.length > 0;
           }
+          if (sorte === 'r' && utile) nbVoies++;
         }
     };
     for (const f of chemins) voie(f, 't', 2);
@@ -6547,32 +6713,39 @@ const extrapoler = (() => {
     const groupes = new Map();
     batiments.forEach((f, i) => {
       const id = f.properties.id || `sans-${i}`;
-      if (!groupes.has(id)) groupes.set(id, { infos: f.properties, formes: [] });
+      if (!groupes.has(id)) groupes.set(id, { id, infos: f.properties, formes: [] });
       groupes.get(id).formes.push(...polygones(f.geometry).map(p => p.map(a => a.slice(0, -1).map(vers))));
     });
-    const connus = [...groupes.values()].map(b => Number(b.infos.num_floors) || Number(b.infos.height) / 3)
+    const tous = [...groupes.values()].filter(b => b.formes.some(p => p[0].some(([x, y]) => dansLu(x, y)))).sort((a, b) => a.id < b.id ? -1 : 1);
+    const connus = tous.map(b => Number(b.infos.num_floors) || Number(b.infos.height) / 3)
       .filter(v => v > 0).sort((a, b) => a - b);
     const habituel = defaut || Math.max(1, Math.round(connus[Math.floor(connus.length / 2)] || 2));
-    const proprio = new Map(), type = 'b', liste = [];
+    const proprio = new Map(), liste = [];
+    const courant = valeurs => { const n = new Map(); valeurs.forEach(v => n.set(v, (n.get(v) || 0) + 1)); return [...n].reduce((a, b) => b[1] > a[1] ? b : a)[0]; };
     let estimes = 0, total = 0, obliques = 0;
-    for (const { infos, formes: polys } of groupes.values()) {
+    for (const { infos, formes: polys } of tous) {
       const et = Number(infos.num_floors) || Number(infos.height) / 3;
       const h = et > 0 ? Math.max(1, Math.min(40, Math.round(et))) : habituel;
       let place = false;
-      for (const poly of polys) {
-        const anneaux = poly.map(a => couper(a, n)).filter(a => a.length > 2);
+      for (const anneaux0 of polys) {
+        const anneaux = anneaux0.filter(a => a.length > 2);
         if (!anneaux.length) continue;
         const droits = surGrille(anneaux);
         if (droits) {
-          const no = liste.length, cles = [];
-          remplir(droits, n, k => { if (!proprio.has(k)) { proprio.set(k, no); cles.push(k); } });
-          if (!cles.length) continue;
-          liste.push({ cles, h });
-          place = true;
+          const b = { type: 'b', h, cles: [] }, no = liste.length, libres = carreauxDe(droits).filter(k => !proprio.has(k));
+          // Déjà commencé dans une autre zone : il se termine tel qu'il est maintenant, avec la hauteur et la catégorie choisies
+          const vus = libres.filter(k => ancien(k) && !fils.has(k)).map(deja), restes = vus.filter(v => v && estBati(v.type));
+          if (vus.length && !restes.length && vus.some(v => v?.type !== 'r')) continue;       // effacé : il ne revient pas
+          if (restes.length) Object.assign(b, { type: courant(restes.map(v => v.type)), h: courant(restes.map(v => v.n)) });
+          for (const k of libres) { proprio.set(k, no); b.cles.push(k); }
+          liste.push(b);
+          place ||= b.cles.some(k => neuf(k) && !fils.has(k));
         } else {
           const lisses = anneaux.map(lisser).filter(a => a.length > 2);
           if (!lisses.length || Math.abs(aire(lisses[0])) < .5) continue;
-          formes.push({ k: type, h, p: lisses });
+          const cles = carreauxDe(lisses);
+          if (!cles.some(neuf) || cles.some(ancien)) continue;       // entier dès la première zone qu'il touche
+          formes.push({ k: 'b', h, p: lisses });
           obliques++;
           place = true;
         }
@@ -6581,22 +6754,24 @@ const extrapoler = (() => {
       total++;
       if (!(et > 0)) estimes++;
     }
-    for (const k of proprio.keys()) sol.set(k, type);
+    for (const [k, no] of proprio) sol.set(k, liste[no].type);
     for (const k of fils) { sol.set(k, 'r'); proprio.delete(k); }
 
-    const e = [], m = [];
+    const e = [], m = [], ajouter = k => neuf(k) && !deja(k);
     liste.forEach((b, no) => {
-      if (b.h > 1) for (const k of b.cles) if (proprio.get(k) === no) e.push([k, b.h]);
+      if (b.h > 1) for (const k of b.cles) if (proprio.get(k) === no && ajouter(k)) e.push([k, b.h]);
     });
     // Un mur entre deux bâtiments voisins, pour qu'ils restent distincts
     for (const [k, no] of proprio) {
-      const [x, y] = k.split(',').map(Number);
-      const droite = proprio.get(`${x + 1},${y}`), bas = proprio.get(`${x},${y + 1}`);
-      if (droite !== undefined && droite !== no) m.push(`${x + 1},${y},v`);
-      if (bas !== undefined && bas !== no) m.push(`${x},${y + 1},h`);
+      const [x, y] = xy(k), separer = (voisin, mur) => {
+        const autre = proprio.get(voisin);
+        if (autre !== undefined && autre !== no && (ajouter(k) || ajouter(voisin))) m.push(mur);
+      };
+      separer(`${x + 1},${y}`, `${x + 1},${y},v`);
+      separer(`${x},${y + 1}`, `${x},${y + 1},h`);
     }
     formes.forEach((f, i) => { f.id = i; });
-    return { c: [...sol], m, e, li: formes, verts: jardins.size, batiments: total, obliques, estimes, habituel, voies: nbVoies };
+    return { c: [...sol].filter(([k]) => ajouter(k)), m, e, li: formes, verts: jardins.size, batiments: total, obliques, estimes, habituel, voies: nbVoies };
   }
 
   /* --- Alignement automatique --- */
@@ -6627,9 +6802,13 @@ const extrapoler = (() => {
   async function generer() {
     if (occupe || !plan) return;
     occupe = true;
-    const bouton = $('exGenerer'), metres = cote(), r0 = repere(metres);
-    const n = Math.round(metres / PAS_M);
-    const defaut = Number($('exEtages').value), depart = Date.now(), avant = recu;
+    const bouton = $('exGenerer'), ajout = completer, n = carreaux();
+    // Une nouvelle carte fixe le repère ; les zones suivantes le gardent
+    const c = plan.getCenter(), neuve = ajout ? origine : { lat: c.lat, lng: c.lng, cap: plan.getBearing(), pas: cote() / n, cx: n / 2, cy: n / 2, etages: 0, zones: [] };
+    const cadre = ajout ? cadreVise() : { x: 0, y: 0, n }, zone = autour(cadre, neuve), id = carte.id;
+    const { pas } = neuve, metres = n * pas, vers = p => surGrilleDe(p, neuve);
+    // Les zones ajoutées suivent les choix de la première : étages par défaut et formes vues par satellite
+    const defaut = ajout ? neuve.etages : Number($('exEtages').value), avecSatellite = ajout ? !!neuve.satellite : satellite, depart = Date.now(), avant = recu;
     bouton.disabled = true;
     bouton.textContent = 'Génération en cours…';
     let etape = 'chargement des outils';
@@ -6638,40 +6817,62 @@ const extrapoler = (() => {
       dire('Lecture des bâtiments…');
       await preparer();
       etape = 'lecture des bâtiments';
-      const tous = await lire('buildings', ['building'], r0.zone);
-      const batiments = tous.filter(f => satellite || surLaCarte(f));
-      const ignores = new Set(tous.filter(f => !satellite && !surLaCarte(f) && polygones(f.geometry).some(p => {
-        return p[0].map(r0.ecran).some(([x, y]) => Math.abs(x) < metres / 2 && Math.abs(y) < metres / 2);
+      const tous = await lire('buildings', ['building'], zone);
+      const batiments = tous.filter(f => avecSatellite || surLaCarte(f));
+      const ignores = new Set(tous.filter(f => !avecSatellite && !surLaCarte(f) && polygones(f.geometry).some(p => {
+        return p[0].map(vers).some(([x, y]) => x >= cadre.x && y >= cadre.y && x < cadre.x + n && y < cadre.y + n);
       })).map(f => f.properties.id)).size;
       dire('Lecture des rues et des jardins…');
       // Des rues ou de l'eau illisibles ne doivent pas faire perdre les bâtiments
-      const voies = await lire('transportation', ['segment'], r0.zone).catch(e => (rates.push(`Rues non lues (${e.message})`), []));
-      const nature = await lire('base', ['water', 'land', 'land_use'], r0.zone).catch(e => (rates.push(`Jardins et eau non lus (${e.message})`), []));
+      const voies = await lire('transportation', ['segment'], zone).catch(e => (rates.push(`Rues non lues (${e.message})`), []));
+      const nature = await lire('base', ['water', 'land', 'land_use'], zone).catch(e => (rates.push(`Jardins et eau non lus (${e.message})`), []));
       const verts = nature.filter(f => f.couche !== 'water' && (VERTS.test(f.properties.class) || VERTS.test(f.properties.subtype)));
       etape = 'conversion';
-      const r = convertir({ ecran: r0.ecran, n, metres, defaut, batiments, voies, verts });
+      const deja = ajout ? k => cases.has(k) ? { type: cases.get(k), n: etagesDe(k) } : null : undefined;
+      const r = convertir({ vers, pas, cadre, zones: neuve.zones, defaut, batiments, voies, verts, deja });
       if (!r.batiments && ignores) rates.push(`Aucun bâtiment sur la carte ici, mais ${ignores} vus par satellite : mets l’option sur « Oui ».`);
       else if (ignores) rates.push(`Ignorées : ${ignores} forme(s) vue(s) par satellite, absentes de la carte`);
-      if (!r.batiments && !r.voies && !ignores) throw new Error('aucun bâtiment ni rue à cet endroit');
+      if (!r.c.length && !r.li.length && !ignores) throw new Error('aucun bâtiment ni rue à cet endroit');
       etape = 'enregistrement';
-      const nom = $('exLieu').value.trim() || `${r0.centre.lat.toFixed(4)}, ${r0.centre.lng.toFixed(4)}`;
-      await ouvrirCarte({ c: r.c, m: r.m, e: r.e, li: r.li, nom: `${nom} (${Math.round(metres)} m)` });
+      const complete = { ...neuve, etages: neuve.etages || r.habituel, ...(avecSatellite && { satellite: true }), zones: [...neuve.zones, cadre] };
+      if (ajout) {
+        if (carte.id !== id) throw new Error('la carte ouverte a changé pendant la lecture');
+        fusionner(r, complete);
+      } else {
+        const nom = $('exLieu').value.trim() || `${neuve.lat.toFixed(4)}, ${neuve.lng.toFixed(4)}`;
+        await ouvrirCarte({ c: r.c, m: r.m, e: r.e, li: r.li, g: complete, nom: `${nom} (${Math.round(metres)} m)` });
+      }
       dire([
-        'Carte créée. Tes anciennes cartes sont intactes.',
+        ajout ? `Zone ${origine.zones.length} ajoutée. Annuler la retire d’un coup.` : 'Carte créée. Tes anciennes cartes sont intactes.',
         `Bâtiments : ${r.batiments} (${r.obliques} en oblique), dont ${r.estimes} à hauteur estimée (${r.habituel} étage(s))`,
         `Rues : ${r.voies} tronçon(s)${''} · espaces verts : ${r.verts}`,
-        `Cadre : ${Math.round(metres)} m · ${n} × ${n} carreaux de ${(metres / n).toFixed(1)} m · carte tournée de ${Math.round(plan.getBearing())}°`,
+        `Cadre : ${Math.round(metres)} m · ${n} × ${n} carreaux de ${pas.toFixed(1)} m · carte tournée de ${Math.round(neuve.cap)}°`,
         `Téléchargé : ${((recu - avant) / 1048576).toFixed(2)} Mo en ${((Date.now() - depart) / 1000).toFixed(1)} s · version ${version}`,
         ...rates
       ].join('\n'));
-      bouton.hidden = true;
+      bouton.hidden = !ajout;
       $('exVoir').hidden = false;
     } catch (e) {
       dire(`Échec pendant : ${etape}\n${e.message}`);
     }
-    bouton.disabled = false;
-    bouton.textContent = 'Générer la carte';
     occupe = false;
+    majModes();
+    if (ajout) finDeplacement();
+  }
+  function fusionner(r, complete) {        // ajoute la zone à la carte ouverte, en une seule étape annulable
+    const avant = instantane();
+    for (const [k, type] of r.c) cases.set(k, type);
+    for (const [k, h] of r.e) etages.set(k, h);
+    for (const mur of r.m) murs.add(mur);
+    const id = libres.reduce((m, f) => Math.max(m, f.id), -1) + 1;
+    libres = [...libres, ...r.li.map((f, i) => ({ ...f, id: id + i }))];
+    origine = complete;
+    const { zones: toutes, pas } = complete, taille = a => Math.round((Math.max(...toutes.map(z => z[a] + z.n)) - Math.min(...toutes.map(z => z[a]))) * pas / 10) * 10;
+    carte.nom = carte.nom.replace(/ \(\d+( × \d+)? m\)$/, ` (${taille('x')} × ${taille('y')} m)`);
+    memoriser(avant);
+    centrer();
+    sauver();
+    afficher();
   }
 
   installer();
@@ -6731,6 +6932,7 @@ const fichierDe = p => JSON.stringify({
   id: p.id, nom: p.nom, c: p.c, m: p.m || [], z: p.z || [], f: p.f || null, n: p.n || 1, titre: p.titre,
   ...(p.e?.length && { e: p.e }), ...(p.l?.length && { l: p.l }),      // seulement si la carte en a
   ...(p.pr === 'hl' && { pr: p.pr }), ...Object.fromEntries(['ou', 'rv', 'li', 'pl', 'cl', 'pn', 'gc'].filter(k => p[k]?.length).map(k => [k, p[k]])),
+  ...(p.g && { g: p.g }),
   ...(p.cam && Object.keys(REGLES_CAMERA).some(k => p.cam[k] !== REGLES_CAMERA[k]) && { cam: p.cam })
 });
 async function empreinte(texte) {    // la même que celle calculée par GitHub
