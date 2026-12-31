@@ -299,6 +299,10 @@ html.visite #barreLibres{display:none}
 #extra #exGenerer{height:46px;font-size:15px;font-weight:700;background:var(--vert);border-color:var(--vert);color:#03140c}
 #exGenerer:disabled{opacity:.45}
 @media (max-width:420px){#btnExtra{font-size:0!important;width:40px;justify-content:center}}
+#extra:not(.completer) #exIlots{display:none}
+#extra #ilRemplir{height:42px;font-size:14px;font-weight:700;color:var(--cyan);border-color:var(--cyan)}
+#extra #ilRemplir:disabled{opacity:.45}
+#extra #ilRetirer{height:42px;color:var(--rouge);border-color:#ff5d7399}
 /* ----- Caméras automatiques (mode Normal) ----- */
 #camera3d{--k:var(--vert);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
 #camera3d.on{--k:var(--rouge);font-weight:700}
@@ -1585,21 +1589,20 @@ function construireLibres3d(groupe, etage) {   // volumes extrudés ; renvoie la
   const { T } = monde;
   const teintes = ['#24487c', '#2b5490', '#1f3f6e', '#33609e'];
   let haut = 0, rang = 0;
-  const vitres = [];
+  const vitres = [], liseres = [];
+  const tas = teintes.map(() => ({ position: [], normal: [] }));      // un seul volume par teinte, même avec des centaines d'immeubles
   for (const f of libres) {
     if (!estBatiLibre(f)) continue;
     const h = f.h * etage;
     haut = Math.max(haut, h);
-    const vers = a => a.map(([x, y]) => new T.Vector2(x, -y)), teinte = teintes[rang++ % teintes.length];
+    const vers = a => a.map(([x, y]) => new T.Vector2(x, -y)), { position, normal } = tas[rang++ % teintes.length];
     const forme = new T.Shape(vers(f.p[0]));
     forme.holes = f.p.slice(1).map(a => new T.Path(vers(a)));
     const geo = new T.ExtrudeGeometry(forme, { depth: h, bevelEnabled: false });
     geo.rotateX(-Math.PI / 2);
-    const mur = new T.Mesh(geo, new T.MeshLambertMaterial({ color: teinte }));
-    mur.castShadow = mur.receiveShadow = true;
-    Object.assign(mur.userData, { jetable: true, forme: f });
-    groupe.add(mur);
-    const liseres = [];
+    for (const v of geo.attributes.position.array) position.push(v);
+    for (const v of geo.attributes.normal.array) normal.push(v);
+    geo.dispose();
     f.p.forEach((a, n) => {
       const dehors = (aire(a) > 0 ? 1 : -1) * (n ? -1 : 1);
       a.forEach(([x1, y1], i) => {
@@ -1617,6 +1620,18 @@ function construireLibres3d(groupe, etage) {   // volumes extrudés ; renvoie la
           }
       });
     });
+  }
+  tas.forEach(({ position, normal }, i) => {
+    if (!position.length) return;
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+    geo.setAttribute('normal', new T.Float32BufferAttribute(normal, 3));
+    const mur = new T.Mesh(geo, new T.MeshLambertMaterial({ color: teintes[i] }));
+    mur.castShadow = mur.receiveShadow = true;
+    Object.assign(mur.userData, { jetable: true, forme: true });
+    groupe.add(mur);
+  });
+  if (liseres.length) {
     const trait = new T.BufferGeometry();
     trait.setAttribute('position', new T.Float32BufferAttribute(liseres, 3));
     const bord = new T.LineSegments(trait, new T.LineBasicMaterial({ color: '#6db8ff' }));
@@ -6881,6 +6896,310 @@ const extrapoler = (() => {
 
   installer();
   return { convertir, dominante, redresser };
+})();
+/* ---------- Remplir les îlots : des immeubles inventés, alignés sur les rues, là où les données sont vides ---------- */
+// Un immeuble inventé est une forme libre avec i: 1 ; origine.ilots compte les zones déjà remplies
+const ilots = (() => {
+  const FIN = 4;                           // points de mesure par carreau
+  const TROTTOIR = .4;                     // carreaux entre la rue et la façade
+  const PARCELLE = 34;                     // surface visée d'un immeuble, en carreaux
+  const TROP_GRAND = 3000;                 // au-delà, ce n'est pas un îlot : une gare, un port, un terrain
+  const LIBRE = 0, RUE = 1, DEHORS = 2;
+  const arrondi = v => Math.round(v * 8) / 8;
+  const long = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const cotes = p => p.map((a, i) => [a, p[(i + 1) % p.length]]);
+  const surface = p => Math.abs(aire(p));
+  const boite = p => {
+    const xs = p.map(q => q[0]), ys = p.map(q => q[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  const centre = p => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
+
+  /* --- Le terrain : libre, rue, ou hors des zones à remplir --- */
+  function lireTerrain(faites) {
+    const neuves = origine.zones.slice(faites), anciennes = origine.zones.slice(0, faites);
+    const x0 = Math.min(...neuves.map(z => z.x)), y0 = Math.min(...neuves.map(z => z.y));
+    const l = (Math.max(...neuves.map(z => z.x + z.n)) - x0) * FIN, h = (Math.max(...neuves.map(z => z.y + z.n)) - y0) * FIN;
+    const etat = new Uint8Array(l * h).fill(DEHORS);
+    const peindre = (x1, y1, x2, y2, v) => {
+      const a = Math.max(0, Math.round((x1 - x0) * FIN)), b = Math.min(l, Math.round((x2 - x0) * FIN));
+      for (let j = Math.max(0, Math.round((y1 - y0) * FIN)); j < Math.min(h, Math.round((y2 - y0) * FIN)); j++) if (b > a) etat.fill(v, j * l + a, j * l + b);
+    };
+    neuves.forEach(z => peindre(z.x, z.y, z.x + z.n, z.y + z.n, LIBRE));
+    anciennes.forEach(z => peindre(z.x, z.y, z.x + z.n, z.y + z.n, DEHORS));
+    for (const [k, type] of cases) if (type === 'r' || type === 't') {
+      const [x, y] = xy(k), marge = type === 'r' ? .25 : 0;
+      peindre(x - marge, y - marge, x + 1 + marge, y + 1 + marge, RUE);
+    }
+    for (const f of libres) if (estVoie(f)) {
+      const rayon = f.w / 2 + (f.k === 'r' ? TROTTOIR : .1);
+      for (let i = 1; i < f.p.length; i++) {
+        const [ax, ay] = f.p[i - 1], [bx, by] = f.p[i], dx = bx - ax, dy = by - ay, carre = dx * dx + dy * dy || 1;
+        const i1 = Math.max(0, Math.floor((Math.min(ax, bx) - rayon - x0) * FIN)), i2 = Math.min(l - 1, Math.ceil((Math.max(ax, bx) + rayon - x0) * FIN));
+        const j1 = Math.max(0, Math.floor((Math.min(ay, by) - rayon - y0) * FIN)), j2 = Math.min(h - 1, Math.ceil((Math.max(ay, by) + rayon - y0) * FIN));
+        for (let j = j1; j <= j2; j++) for (let q = i1; q <= i2; q++) {
+          const x = x0 + (q + .5) / FIN, y = y0 + (j + .5) / FIN, s = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / carre));
+          if (Math.hypot(x - ax - s * dx, y - ay - s * dy) <= rayon) etat[j * l + q] = RUE;
+        }
+      }
+    }
+    const lire = (x, y) => {
+      const i = Math.floor((x - x0) * FIN), j = Math.floor((y - y0) * FIN);
+      return i < 0 || j < 0 || i >= l || j >= h ? DEHORS : etat[j * l + i];
+    };
+    return { etat, l, h, x0, y0, lire };
+  }
+
+  /* --- Contours --- */
+  // Les bords d'un ensemble de petits carrés, en boucles : le dehors, et les trous
+  function contours(plein, points) {
+    const suites = new Map(), ajouter = (a, b) => { const k = `${a}`; if (!suites.has(k)) suites.set(k, []); suites.get(k).push({ a, b }); };
+    for (const [x, y] of points) {
+      if (!plein(x, y - 1)) ajouter([x, y], [x + 1, y]);
+      if (!plein(x + 1, y)) ajouter([x + 1, y], [x + 1, y + 1]);
+      if (!plein(x, y + 1)) ajouter([x + 1, y + 1], [x, y + 1]);
+      if (!plein(x - 1, y)) ajouter([x, y + 1], [x, y]);
+    }
+    const boucles = [];
+    for (const liste of suites.values()) while (liste.length) {
+      const boucle = [];
+      let bord = liste.pop();
+      while (bord) {
+        boucle.push(bord.a);
+        const choix = suites.get(`${bord.b}`) || [], dx = bord.b[0] - bord.a[0], dy = bord.b[1] - bord.a[1];
+        // Deux carrés qui se touchent par un coin : on tourne à droite, pour garder deux contours séparés
+        const n = choix.length > 1 ? choix.findIndex(({ a, b }) => dx * (b[1] - a[1]) - dy * (b[0] - a[0]) > 0) : choix.length - 1;
+        bord = n < 0 ? choix.pop() : choix.splice(n, 1)[0];
+      }
+      if (boucle.length > 3) boucles.push(boucle);
+    }
+    return boucles;
+  }
+  function simplifier(p, tolerance) {      // retire les marches d'escalier d'une boucle
+    const garder = (a, b) => {
+      let pire = 0, ou = -1;
+      const [ax, ay] = p[a], [bx, by] = p[b % p.length], d = Math.hypot(bx - ax, by - ay);
+      for (let i = a + 1; i < b; i++) {
+        const e = d ? Math.abs((p[i][0] - ax) * (by - ay) - (p[i][1] - ay) * (bx - ax)) / d : long(p[i], p[a]);
+        if (e > pire) { pire = e; ou = i; }
+      }
+      return pire > tolerance ? [...garder(a, ou), ...garder(ou, b)] : [p[a]];
+    };
+    // On part de deux vrais coins : le point le plus loin du milieu, puis le plus loin de celui-là
+    const loin = q => p.reduce((m, v, i) => long(v, q) > long(p[m], q) ? i : m, 0), debut = loin(centre(p));
+    p = [...p.slice(debut), ...p.slice(0, debut)];
+    const autre = loin(p[0]);
+    return autre ? [...garder(0, autre), ...garder(autre, p.length)] : p;
+  }
+  function trouver({ etat, l, h, x0, y0 }) {        // chaque surface libre fermée par des rues
+    const vu = new Int32Array(l * h), liste = [];
+    for (let d = 0; d < etat.length; d++) {
+      if (etat[d] !== LIBRE || vu[d]) continue;
+      const no = liste.length + 1, pile = [d], points = [];
+      vu[d] = no;
+      while (pile.length) {
+        const k = pile.pop(), i = k % l, j = (k - i) / l;
+        points.push([i, j]);
+        for (const [q, bon] of [[k - 1, i > 0], [k + 1, i < l - 1], [k - l, j > 0], [k + l, j < h - 1]])
+          if (bon && !vu[q] && etat[q] === LIBRE) { vu[q] = no; pile.push(q); }
+      }
+      const plein = (i, j) => i >= 0 && j >= 0 && i < l && j < h && vu[j * l + i] === no;
+      liste.push({ points, taille: points.length / FIN / FIN, plein });
+    }
+    for (const ilot of liste) {
+      if (ilot.taille < 8 || ilot.taille > TROP_GRAND) continue;
+      // Par le milieu des bords, un escalier devient presque une ligne droite
+      const lignes = contours(ilot.plein, ilot.points)
+        .map(b => simplifier(cotes(b).map(([a, c]) => [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]), 1.1).map(([x, y]) => [x0 + x / FIN, y0 + y / FIN]))
+        .filter(b => b.length > 2).sort((a, b) => surface(b) - surface(a));
+      ilot.contour = lignes[0];
+      ilot.trous = lignes.slice(1).map(b => [b]);
+    }
+    return liste;
+  }
+
+  /* --- Découpe --- */
+  function couper(p, [px, py], [nx, ny]) {          // coupe un polygone par une droite ; renvoie les morceaux
+    const d = p.map(([x, y]) => { const v = (x - px) * nx + (y - py) * ny; return Math.abs(v) < 1e-6 ? 1e-6 : v; });
+    const tour = [], croix = [];
+    p.forEach((a, i) => {
+      const j = (i + 1) % p.length, b = p[j];
+      tour.push({ q: a });
+      if (d[i] > 0 === d[j] > 0) return;
+      const s = d[i] / (d[i] - d[j]), q = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+      const c = { q, croix: true, le: q[0] * -ny + q[1] * nx };
+      tour.push(c);
+      croix.push(c);
+    });
+    if (!croix.length) return [p];
+    croix.sort((a, b) => a.le - b.le).forEach((c, i) => { c.pair = croix[i ^ 1]; });
+    tour.forEach((n, i) => { n.rang = i; });
+    const morceaux = [];
+    for (const depart of tour) {
+      if (depart.croix || depart.vu) continue;
+      const m = [];
+      let n = depart;
+      do {
+        if (n.croix) { m.push(n.q); n = n.pair; }
+        else n.vu = true;
+        m.push(n.q);
+        n = tour[(n.rang + 1) % tour.length];
+      } while (n !== depart && m.length < 400);
+      const net = nettoyer(m);
+      if (net.length > 2 && surface(net) > .05) morceaux.push(net);
+    }
+    return morceaux;
+  }
+  function nettoyer(p) {                   // sans points doubles ni points alignés
+    p = p.filter((a, i) => long(a, p[(i + 1) % p.length]) > .02);
+    return p.filter((b, i) => {
+      const a = p.at(i - 1), c = p[(i + 1) % p.length];
+      return Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) > .02 * (long(a, c) || 1);
+    });
+  }
+  function rectangle(p) {                  // le plus petit rectangle qui contient la forme, dans la direction d'un de ses côtés
+    let mieux = null;
+    for (const [a, b] of cotes(p)) {
+      const n = long(a, b);
+      if (n < .5) continue;
+      const u = [(b[0] - a[0]) / n, (b[1] - a[1]) / n], s = p.map(q => q[0] * u[0] + q[1] * u[1]), t = p.map(q => q[1] * u[0] - q[0] * u[1]);
+      const s1 = Math.min(...s), t1 = Math.min(...t), ds = Math.max(...s) - s1, dt = Math.max(...t) - t1;
+      if (!mieux || ds * dt < mieux.aire) mieux = { aire: ds * dt, u, s1, t1, ds, dt };
+    }
+    return mieux;
+  }
+  function lotir(p) {                      // partage l'îlot en parcelles, toujours en travers de sa longueur
+    const r = rectangle(p), [cx, cy] = centre(p), taille = surface(p);
+    if (!r || taille < 5) return [];
+    const { u, s1, t1, ds, dt } = r, grand = Math.max(ds, dt), petit = Math.min(ds, dt);
+    if (taille < PARCELLE * (.75 + hasard(cx, cy, 1) * .7) && grand < petit * 2.6 && taille > r.aire * .55 || grand < 4.5) return [p];
+    const part = .43 + hasard(cx, cy, 2) * .14, v = [-u[1], u[0]];
+    const [axe, ou] = ds >= dt ? [u, s1 + ds * part] : [v, t1 + dt * part];
+    const morceaux = couper(p, [axe[0] * ou, axe[1] * ou], axe);
+    return morceaux.length > 1 ? morceaux.flatMap(lotir) : [p];
+  }
+  function enlever(p, obstacles) {         // ce qui reste d'une parcelle une fois les vrais bâtiments retirés
+    const [x1, y1, x2, y2] = boite(p);
+    const proches = obstacles.filter(o => o.boite[0] < x2 && o.boite[2] > x1 && o.boite[1] < y2 && o.boite[3] > y1);
+    if (!proches.length) return [p];
+    const dedans = ([x, y], q) => dansAnneaux(x, y, [q]) && cotes(q).every(([a, b]) => {
+      const n = long(a, b) || 1;
+      return Math.abs((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0])) / n > .06;
+    });
+    const murs = proches.flatMap(o => o.p.flatMap(cotes)).sort((a, b) => long(...b) - long(...a));
+    const suite = (q, reste) => {
+      for (let i = 0; i < reste.length; i++) {
+        const [a, b] = reste[i], n = long(a, b), pas = Math.ceil(n * 5);
+        let touche = false;
+        for (let k = 0; k <= pas && !touche; k++) touche = dedans([a[0] + (b[0] - a[0]) * k / pas, a[1] + (b[1] - a[1]) * k / pas], q);
+        if (touche) return couper(q, a, [(b[1] - a[1]) / n, (a[0] - b[0]) / n]).flatMap(m => suite(m, reste.slice(i + 1)));
+      }
+      // Plus aucun mur ne traverse ce morceau : il est tout entier dans un bâtiment, ou tout entier dehors
+      const [ax, ay, bx, by] = boite(q);
+      for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) {
+        const c = [ax + (bx - ax) * i / 12, ay + (by - ay) * j / 12];
+        if (dansAnneaux(...c, [q])) { if (proches.some(o => dansAnneaux(...c, o.p))) return []; i = 12; j = 12; }
+      }
+      return [q];
+    };
+    return suite(p, murs);
+  }
+  function facade(p, lire) {               // longueur de façade sur rue
+    const sens = aire(p) > 0 ? 1 : -1;
+    let total = 0;
+    for (const [a, b] of cotes(p)) {
+      const n = long(a, b), nx = (b[1] - a[1]) / n * sens * .5, ny = (a[0] - b[0]) / n * sens * .5, pas = Math.ceil(n * 3);
+      for (let k = 0; k < pas; k++) {
+        const s = (k + .5) / pas;
+        if (lire(a[0] + (b[0] - a[0]) * s + nx, a[1] + (b[1] - a[1]) * s + ny) === RUE) total += n / pas;
+      }
+    }
+    return total;
+  }
+
+  /* --- Tout l'ensemble --- */
+  function calculer() {
+    const terrain = lireTerrain(origine.ilots || 0), nouveaux = [];
+    // Tout ce qui existe déjà reste intact : bâtiments, jardins, stades, dessins faits à la main
+    const occupes = new Set([...cases].filter(([, type]) => type !== 'r' && type !== 't').map(([k]) => k));
+    const obstacles = contours((x, y) => occupes.has(`${x},${y}`), [...occupes].map(xy)).map(b => ({ p: [nettoyer(b)] }));
+    // Une cour au milieu d'un bâtiment en carreaux reste une cour : seul le contour extérieur compte
+    for (const f of libres) if (!estVoie(f)) { obstacles.push({ p: [f.p[0]] }); f.p.length && carreauxDe(f).forEach(k => occupes.add(k)); }
+    obstacles.forEach(o => { o.boite = boite(o.p[0]); });
+    let remplis = 0, grands = 0;
+    for (const ilot of trouver(terrain)) {
+      if (ilot.taille > TROP_GRAND) grands++;
+      if (!ilot.contour) continue;
+      const pris = ilot.points.filter(([i, j]) => occupes.has(`${Math.floor(terrain.x0 + i / FIN)},${Math.floor(terrain.y0 + j / FIN)}`)).length / ilot.points.length;
+      if (pris > .65) continue;            // déjà bien rempli
+      const avant = nouveaux.length;
+      for (const parcelle of lotir(ilot.contour)) for (const brut of enlever(parcelle, [...obstacles, ...ilot.trous.map(p => ({ p, boite: boite(p[0]) }))])) {
+        const p = nettoyer(brut.map(q => q.map(arrondi))), r = p.length > 2 && rectangle(p);
+        if (!r || surface(p) < 5 || Math.min(r.ds, r.dt) < 1.4 || surface(p) < r.aire * .45) continue;
+        if (facade(p, terrain.lire) < 1.5) continue;           // sans façade sur rue : c'est la cour
+        const [cx, cy] = centre(p), base = origine.etages || 2;
+        const h = Math.max(1, base + [0, 0, 1, 1, 0, -1, 2][Math.floor(hasard(cx, cy, 3) * 7)]);
+        nouveaux.push({ k: 'b', h, i: 1, p: [p] });
+      }
+      if (nouveaux.length > avant) remplis++;
+    }
+    return { nouveaux, remplis, grands };
+  }
+
+  /* --- Boutons, dans « Compléter ma carte » --- */
+  const dire = texte => { $('exRapport').textContent = texte; };
+  function changer(suite, faites) {        // une seule étape annulable
+    const avant = instantane();
+    libres = suite;
+    origine = { ...origine, ilots: faites };
+    memoriser(avant);
+    sauver();
+    afficher();
+    $('exVoir').hidden = false;
+  }
+  function remplir() {
+    $('ilRemplir').disabled = true;
+    dire('Remplissage des îlots…');
+    setTimeout(() => {
+      try {
+        const { nouveaux, remplis, grands } = calculer(), id = libres.reduce((m, f) => Math.max(m, f.id), -1) + 1;
+        changer([...libres, ...nouveaux.map((f, i) => ({ ...f, id: id + i }))], origine.zones.length);
+        dire([
+          nouveaux.length ? `${nouveaux.length} immeubles inventés dans ${remplis} îlots. Annuler les retire d’un coup.` : 'Aucun îlot à remplir ici.',
+          'Les vrais bâtiments, les jardins et tes dessins n’ont pas bougé.',
+          ...(grands ? [`${grands} très grand(s) terrain(s) laissé(s) vide(s).`] : [])
+        ].join('\n'));
+      } catch (e) { dire(`Le remplissage a échoué : ${e.message}`); }
+      maj();
+    }, 60);
+  }
+  function retirer() {
+    const reste = libres.filter(f => !f.i), n = libres.length - reste.length;
+    changer(reste, 0);
+    dire(`${n} immeubles inventés retirés.`);
+    maj();
+  }
+  function maj() {
+    const reste = !!origine && (origine.ilots || 0) < origine.zones.length;
+    $('ilRemplir').disabled = !reste;
+    $('ilRemplir').textContent = reste ? 'Remplir les îlots vides' : 'Îlots déjà remplis';
+    $('ilRetirer').hidden = !libres.some(f => f.i);
+  }
+  function installer() {
+    const rang = document.createElement('div');
+    rang.id = 'exIlots';
+    rang.className = 'rang';
+    rang.innerHTML = '<button class="large" id="ilRemplir"></button><button id="ilRetirer" hidden>Retirer les inventés</button>';
+    $('exVoir').before(rang);
+    $('ilRemplir').onclick = remplir;
+    $('ilRetirer').onclick = retirer;
+    const suivre = new MutationObserver(maj);
+    suivre.observe($('extra'), { attributes: true, attributeFilter: ['class'] });
+    suivre.observe($('exRapport'), { childList: true });
+    maj();
+  }
+  installer();
+  return { calculer };
 })();
 /* ---------- Sauvegarde GitHub : un fichier par carte, dans le dossier « cartes » ---------- */
 const DOSSIER = 'cartes';
