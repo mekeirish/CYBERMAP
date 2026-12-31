@@ -718,7 +718,7 @@ function nettoyerEtages() {          // suit le dessin : carreaux effacés, repe
   for (const [cle, teinte] of [...teintes])      // un carreau ajouté prend aussi ses couleurs
     for (const k of groupe3d(cle, false))
       if (!teintes.has(k)) teintes.set(k, teinte);
-  lieux = lieux.map(l => ({ ...l, cases: l.cases.filter(k => aHauteur(cases.get(k)) && etagesDe(k) > l.niveau) }))
+  lieux = lieux.map(l => ({ ...l, cases: l.cases.filter(k => aHauteur(typeDe(k)) && niveauxDe(k) > l.niveau) }))
     .filter(l => l.cases.length);
 }
 // Carte extrapolée : où elle se trouve vraiment, et les cadres déjà générés. null : carte dessinée à la main
@@ -1578,7 +1578,7 @@ function peindreBatisLibres(g, ox, oy, t) {
   };
   for (const f of libres) {
     if (!estBatiLibre(f) || !visible(f.p)) continue;
-    const [, couleur] = CATEGORIES[f.k];
+    const [, couleur] = CATEGORIES[categorieDe(f)];
     cheminAnneaux(g, f.p, ox, oy, t);
     g.fillStyle = `${couleur}40`;
     g.fill('evenodd');
@@ -1612,25 +1612,35 @@ function voisinage() {                // hauteur du bâtiment qui occupe un poin
 }
 function construireLibres3d(groupe, etage) {   // volumes extrudés ; renvoie la hauteur la plus grande
   const { T } = monde;
-  const teintes = ['#24487c', '#2b5490', '#1f3f6e', '#33609e'];
+  const teintes = ['#24487c', '#2b5490', '#1f3f6e', '#33609e'], fonce = new T.Color('#0a1424');
+  const teinteDe = f => f.c ? `#${new T.Color(CATEGORIES[f.c][1]).lerp(fonce, .42).getHexString()}` : teintes[rang++ % teintes.length];
   let haut = 0, rang = 0;
-  const vitres = [], liseres = [], voisin = voisinage();
-  const tas = teintes.map(() => ({ position: [], normal: [] }));      // un seul volume par teinte, même avec des centaines d'immeubles
+  const vitrages = {}, bords = {}, voisin = voisinage();
+  const tas = {};                      // un seul volume par teinte, même avec des centaines d'immeubles
   for (const f of libres) {
     if (!estBatiLibre(f)) continue;
     const h = f.h * etage;
     haut = Math.max(haut, h);
-    const vers = a => a.map(([x, y]) => new T.Vector2(x, -y)), { position, normal } = tas[rang++ % teintes.length];
+    const vers = a => a.map(([x, y]) => new T.Vector2(x, -y)), base = teinteDe(f);
+    const { f: murs = base, t: toit = base, n: neon = f.c ? CATEGORIES[f.c][1] : '#6db8ff', w: verre = '#7fc4e8' } = f.t || {};      // couleurs choisies dans la 3D
+    const liseres = bords[neon] ||= [], vitres = vitrages[verre] ||= [];
     const forme = new T.Shape(vers(f.p[0]));
     forme.holes = f.p.slice(1).map(a => new T.Path(vers(a)));
     const geo = new T.ExtrudeGeometry(forme, { depth: h, bevelEnabled: false });
     geo.rotateX(-Math.PI / 2);
-    for (const v of geo.attributes.position.array) position.push(v);
-    for (const v of geo.attributes.normal.array) normal.push(v);
+    const P = geo.attributes.position.array, N = geo.attributes.normal.array;
+    for (let i = 0; i < P.length; i += 9) {         // triangle par triangle : le toit peut avoir sa couleur
+      const { position, normal } = tas[Math.abs(N[i + 1]) > .5 ? toit : murs] ||= { position: [], normal: [] };
+      for (let j = i; j < i + 9; j++) { position.push(P[j]); normal.push(N[j]); }
+    }
     geo.dispose();
+    const siens = lieux.filter(l => l.cases[0] === `l${f.id}`);
+    let mur = -1;                      // même numérotation que mursDe
     f.p.forEach((a, n) => {
       const dehors = (aire(a) > 0 ? 1 : -1) * (n ? -1 : 1);
       a.forEach(([x1, y1], i) => {
+        const ici = siens.filter(l => l.face === mur + 1);
+        mur++;
         const [x2, y2] = a[(i + 1) % a.length];
         liseres.push(x1, h + .02, y1, x2, h + .02, y2);
         const long = Math.hypot(x2 - x1, y2 - y1);
@@ -1641,6 +1651,7 @@ function construireLibres3d(groupe, etage) {   // volumes extrudés ; renvoie la
           // Mur mitoyen : les fenêtres commencent au-dessus du toit du voisin
           const m = marge + k * .8 + .4, cache = voisin(x1 + dx * m + ex * 15, y1 + dy * m + ey * 15, f);
           for (let e = cache; e < f.h; e++) {
+            if (ici.some(l => l.niveau === e && Math.abs(surMurLisse(f, l.face, l.place).place * long - m) < .68)) continue;      // la porte d'un lieu
             const d = marge + k * .8 + .2, u = d + .4, bas = e * etage + etage * .3, sommet = e * etage + etage * .75;
             const ax = x1 + dx * d + ex, az = y1 + dy * d + ey, bx = x1 + dx * u + ex, bz = y1 + dy * u + ey;
             vitres.push(ax, bas, az, bx, bas, bz, bx, sommet, bz, ax, bas, az, bx, sommet, bz, ax, sommet, az);
@@ -1649,28 +1660,28 @@ function construireLibres3d(groupe, etage) {   // volumes extrudés ; renvoie la
       });
     });
   }
-  tas.forEach(({ position, normal }, i) => {
-    if (!position.length) return;
+  for (const [teinte, { position, normal }] of Object.entries(tas)) {
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(position, 3));
     geo.setAttribute('normal', new T.Float32BufferAttribute(normal, 3));
-    const mur = new T.Mesh(geo, new T.MeshLambertMaterial({ color: teintes[i] }));
+    const mur = new T.Mesh(geo, new T.MeshLambertMaterial({ color: teinte }));
     mur.castShadow = mur.receiveShadow = true;
     Object.assign(mur.userData, { jetable: true, forme: true });
     groupe.add(mur);
-  });
-  if (liseres.length) {
+  }
+  for (const [couleur, liseres] of Object.entries(bords)) {
     const trait = new T.BufferGeometry();
     trait.setAttribute('position', new T.Float32BufferAttribute(liseres, 3));
-    const bord = new T.LineSegments(trait, new T.LineBasicMaterial({ color: '#6db8ff' }));
+    const bord = new T.LineSegments(trait, new T.LineBasicMaterial({ color: couleur }));
     bord.userData.jetable = true;
     bord.raycast = () => {};
     groupe.add(bord);
   }
-  if (vitres.length) {
+  for (const [verre, vitres] of Object.entries(vitrages)) {
+    if (!vitres.length) continue;
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(vitres, 3));
-    const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color: '#7fc4e8', side: T.DoubleSide }));
+    const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color: verre, side: T.DoubleSide }));
     m.userData.jetable = true;
     m.raycast = () => {};
     groupe.add(m);
@@ -1695,17 +1706,26 @@ function mettreEnCarreaux(f) {        // renvoie les carreaux du bâtiment ou de
     cles = carreauxDe(f);
     const miens = new Set(cles);
     for (const k of cles) {
-      cases.set(k, f.k);
+      cases.set(k, categorieDe(f));
       if (f.h > 1) etages.set(k, f.h); else etages.delete(k);
     }
     for (const k of cles) {          // un mur le sépare du bâtiment voisin
       const [x, y] = xy(k);
       [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy], i) => {
         const v = `${x + dx},${y + dy}`;
-        if (!miens.has(v) && cases.get(v) === f.k) murs.add([`${x + 1},${y},v`, `${x},${y},v`, `${x},${y + 1},h`, `${x},${y},h`][i]);
+        if (!miens.has(v) && cases.get(v) === categorieDe(f)) murs.add([`${x + 1},${y},v`, `${x},${y},v`, `${x},${y + 1},h`, `${x},${y},h`][i]);
       });
     }
   }
+  if (f.t) for (const k of cles) teintes.set(k, { ...f.t });
+  const numero = `l${f.id}`;            // la légende et les lieux suivent le bâtiment
+  lieux = lieux.map(l => {
+    if (l.cases[0] !== numero || !cles.length) return l;
+    const { place, ...lieu } = l, { x, z, nx, ny } = surMurLisse(f, l.face, place), loin = k => { const [i, j] = xy(k); return Math.hypot(i + .5 - x, j + .5 - z); };
+    const face = COTES.reduce((mieux, [i, j], n) => i * nx + j * ny > COTES[mieux][0] * nx + COTES[mieux][1] * ny ? n : mieux, 0);
+    return { ...lieu, face, cases: [cles.reduce((a, b) => loin(b) < loin(a) ? b : a)] };
+  });
+  for (const z of zones) if (z.cases.includes(numero)) z.cases = z.cases.flatMap(k => k === numero ? cles : [k]);
   libres = libres.filter(x => x !== f);
   return cles;
 }
@@ -3617,7 +3637,9 @@ function construireBati() {          // volumes, liserés lumineux, devantures
   monde.sommet = sommet;
 }
 // Un lieu n'occupe qu'une face : celle qu'on a touchée. Sans choix connu, la plus proche de la rue.
-function pansDe({ cases: cles, face }) {
+function pansDe({ cases: cles, face, place }) {
+  const lisse = libreDe(cles[0]);
+  if (lisse) return [panLisse(lisse, { cases: cles, face, place })];
   const pans = cles.flatMap(k => monde.facades.get(k) || []);
   const surFace = i => pans.filter(s => s.face.join() === COTES[i].join());
   if (face !== undefined && surFace(face).length) return surFace(face);
@@ -3629,15 +3651,79 @@ function pansDe({ cases: cles, face }) {
   return surFace([0, 1, 2, 3].reduce((a, b) => valeur(b) > valeur(a) ? b : a));
 }
 function centre3d(cles) {            // centre du carreau le plus au milieu
-  const pts = cles.map(xy);
+  const pts = cles.flatMap(pointsDe);
   const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length, my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
   const c = pts.reduce((a, b) => Math.hypot(b[0] - mx, b[1] - my) < Math.hypot(a[0] - mx, a[1] - my) ? b : a);
   return [c[0] + .5, c[1] + .5];
 }
+/* ---------- Vue 3D : bâtiments lisses, à toucher et à annoter comme les autres ---------- */
+// Un lieu sur un bâtiment lisse : cases: ['l34'], face : le numéro du mur, place : où sur ce mur, de 0 à 1
+const mursMemorises = new WeakMap();
+function mursDe(f) {                 // chaque mur, avec sa direction vers le dehors
+  if (!mursMemorises.has(f)) mursMemorises.set(f, f.p.flatMap((anneau, n) => {
+    const dehors = (aire(anneau) > 0 ? 1 : -1) * (n ? -1 : 1);
+    return anneau.map((a, i) => {
+      const b = anneau[(i + 1) % anneau.length], long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6;
+      return { a, b, long, nx: (b[1] - a[1]) / long * dehors, ny: (a[0] - b[0]) / long * dehors };
+    });
+  }));
+  return mursMemorises.get(f);
+}
+function surMurLisse(f, face, place = .5) {     // un point du mur, jamais à cheval sur un angle
+  const m = mursDe(f)[face] || mursDe(f).reduce((a, b) => b.long > a.long ? b : a), demi = Math.min(.5, m.long / 2);
+  const d = Math.max(demi, Math.min(m.long - demi, place * m.long)) / m.long;
+  return { ...m, demi, place: d, x: m.a[0] + (m.b[0] - m.a[0]) * d, z: m.a[1] + (m.b[1] - m.a[1]) * d };
+}
+function panLisse(f, { cases: [cle], face, place }) {      // le morceau de mur qu'occupe un lieu
+  const { x, z, nx, ny, demi } = surMurLisse(f, face, place);
+  return { a: [x + ny * demi, z - nx * demi], b: [x - ny * demi, z + nx * demi], u1: 0, u2: 1, cle, nx, ny, face: [nx, ny] };
+}
+function lieuLisse(cle, niveau, face, place) {  // le lieu déjà enregistré à cet endroit du mur
+  const f = libreDe(cle), ici = surMurLisse(f, face, place);
+  return lieux.find(l => l.niveau === niveau && l.cases[0] === cle && l.face === face
+    && Math.abs(surMurLisse(f, face, l.place).place - ici.place) * ici.long < .75);
+}
+function murVers(f, vers) {          // sans mur touché : un grand mur tourné vers nous et bien visible
+  const { camera } = monde, voisin = voisinage(), murs = mursDe(f);
+  const note = m => {
+    const x = (m.a[0] + m.b[0]) / 2, z = (m.a[1] + m.b[1]) / 2, [vx, vz] = vers || [camera.position.x - x, camera.position.z - z];
+    const accord = (m.nx * vx + m.ny * vz) / (Math.hypot(vx, vz) || 1);
+    return (accord + 1) * Math.min(4, m.long) * (voisin(x + m.nx * .3, z + m.ny * .3, f) ? .1 : 1);
+  };
+  return murs.reduce((mieux, m, i) => note(m) > note(murs[mieux]) ? i : mieux, 0);
+}
+function toucheLisse(rayon) {        // quel bâtiment lisse, quel mur, quel étage sous le doigt ?
+  const vu = rayon.intersectObjects(monde.bati.children.filter(o => o.userData.forme), false)[0];
+  if (!vu) return null;
+  const { point: q, face: { normal: n } } = vu, x = q.x - n.x * .04, z = q.z - n.z * .04, dessus = n.y > .5;
+  const f = libres.filter(g => estBatiLibre(g) && dansAnneaux(x, z, g.p) && g.h * NIVEAU > q.y - .05)
+    .sort((a, b) => dessus ? Math.abs(a.h * NIVEAU - q.y) - Math.abs(b.h * NIVEAU - q.y) : b.h - a.h)[0];
+  if (!f) return null;
+  const touche = { f, cle: `l${f.id}`, distance: vu.distance, point: q, niveau: dessus ? f.h - 1 : Math.max(0, Math.min(f.h - 1, Math.floor(q.y / NIVEAU))) };
+  if (dessus) return touche;
+  const ecart = m => Math.abs((q.x - m.a[0]) * m.nx + (q.z - m.a[1]) * m.ny) + (m.nx * n.x + m.ny * n.z < .9 ? 9 : 0)
+    + Math.max(0, Math.abs((q.x - (m.a[0] + m.b[0]) / 2) * m.ny - (q.z - (m.a[1] + m.b[1]) / 2) * m.nx) - m.long / 2);
+  const murs = mursDe(f), face = murs.reduce((mieux, m, i) => ecart(m) < ecart(murs[mieux]) ? i : mieux, 0), m = murs[face];
+  const place = ((q.x - m.a[0]) * (m.b[0] - m.a[0]) + (q.z - m.a[1]) * (m.b[1] - m.a[1])) / m.long ** 2;
+  return { ...touche, face, place: surMurLisse(f, face, place).place };
+}
+function decalerLisse(sens) {        // un demi-carreau à gauche ou à droite, aussi loin que va le mur
+  const { choix } = monde, f = libreDe(choix.cle), ici = surMurLisse(f, choix.face, choix.place);
+  const versDroite = Math.sign((ici.b[0] - ici.a[0]) * ici.ny - (ici.b[1] - ici.a[1]) * ici.nx);
+  const place = surMurLisse(f, choix.face, ici.place + sens * versDroite * .5 / ici.long).place, { lieu } = choix;
+  choix.place = place;
+  if (lieu && !choix.saisie) return changer3d(() => { lieux = lieux.map(l => l === lieu ? { ...l, place } : l); });
+  remplirFiche3d();
+  montrerChoix3d();
+}
+function contourLisse(f, y1, y2) {   // les arêtes d'un étage, pour la surbrillance
+  return f.p.flatMap(anneau => cotesFermes(anneau).flatMap(([[x1, z1], [x2, z2]]) => [x1, y1, z1, x2, y1, z2, x1, y2, z1, x2, y2, z2, x1, y1, z1, x1, y2, z1]));
+}
+const cotesFermes = anneau => anneau.map((a, i) => [a, anneau[(i + 1) % anneau.length]]);
 /* ---------- Lieux : un demi-carreau à gauche ou à droite, pour tomber au milieu d'un mur pair ---------- */
 // Vu de face : la direction de la droite, les côtés libres, et si un demi-carreau peut centrer le lieu
 function margesLieu(lieu) {
-  const face = pansDe(lieu)[0]?.face, rien = { droite: [0, 0], sur: [], bouts: {}, libre: () => false, utile: false };
+  const face = !estCleLibre(lieu.cases[0]) && pansDe(lieu)[0]?.face, rien = { droite: [0, 0], sur: [], bouts: {}, libre: () => false, utile: false };
   if (!face) return rien;
   const droite = [face[1], -face[0]], rang = cle => xy(cle)[0] * droite[0] + xy(cle)[1] * droite[1];
   const surMur = cle => (monde.facades.get(cle) || []).some(s => s.face.join() === face.join());
@@ -3665,6 +3751,7 @@ function decalageLieu(lieu) {        // le décalage vraiment appliqué : 0 si l
   return { d, dx: droite[0] * d, dz: droite[1] * d, sur, voisin: d ? bouts[sens] : null };
 }
 function decalerLieu(sens) {         // boutons « ◀ ½ » et « ½ ▶ » de la fiche
+  if (libreDe(monde.choix.cle)) return decalerLisse(sens);
   const { choix } = monde, { lieu } = choix, decale = Math.max(-.5, Math.min(.5, choix.decale + sens * .5));
   if (lieu && !choix.saisie) return changer3d(() => { lieux = lieux.map(l => l === lieu ? { ...l, decale } : l); });
   choix.decale = decale;             // pas encore enregistré : seul le repère bouge
@@ -3672,7 +3759,17 @@ function decalerLieu(sens) {         // boutons « ◀ ½ » et « ½ ▶ » de 
   montrerChoix3d();
 }
 function remplirDecalage() {         // le réglage n'apparaît que s'il sert
-  const { choix } = monde;
+  const { choix } = monde, lisse = libreDe(choix.cle);
+  if (lisse) {
+    const { place, long, demi, a, b, nx, ny } = surMurLisse(lisse, choix.face, choix.place);
+    const auBout = v => Math.abs(v * long - demi) < .02, debut = auBout(place), fin = auBout(1 - place);
+    const versDroite = (b[0] - a[0]) * ny - (b[1] - a[1]) * nx > 0;
+    $('decale3d').hidden = !(choix.lieu || choix.saisie) || long < 1.2;
+    $('decaleTexte').textContent = 'Sur le mur';
+    $('decaleG').disabled = versDroite ? debut : fin;
+    $('decaleD').disabled = versDroite ? fin : debut;
+    return;
+  }
   if (!choix.saisie) choix.decale = choix.lieu?.decale || 0;       // suit aussi Annuler et Rétablir
   const { utile, libre } = margesLieu(choix), d = choix.decale;
   const montrer = (choix.lieu || choix.saisie) && !estTerrain(cases.get(choix.cle));
@@ -4259,15 +4356,16 @@ function toucher3d(p, double) {      // quel nom, quel bâtiment, quel carreau, 
   rayon.setFromCamera(new T.Vector2(p.x / zone.clientWidth * 2 - 1, 1 - p.y / zone.clientHeight * 2), camera);
   const nom = rayon.intersectObjects(etiquettes.filter(s => s.visible), false)[0]?.object.userData;
   const choix = monde.choix;
-  if (nom?.lieu && !choix?.etendre) return choisir3d(nom.lieu.cases[0], nom.lieu.niveau);
-  const vu = rayon.intersectObjects(volumes, false)[0];
+  if (nom?.lieu && !choix?.etendre) return choisir3d(nom.lieu.cases[0], nom.lieu.niveau, ...(estCleLibre(nom.lieu.cases[0]) ? [nom.lieu.face, nom.lieu.place] : []));
+  const carre = rayon.intersectObjects(volumes, false)[0], lisse = toucheLisse(rayon);
+  const devant = lisse && (!carre || lisse.distance < carre.distance), vu = devant ? lisse : carre;
   if (double && monde.mode === 'survol') {           // deux touchers : on s'approche de l'endroit
     const sol = vu?.point || rayon.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), new T.Vector3());
     if (sol) Object.assign(but, { x: sol.x, z: sol.z, d: Math.max(3, but.d * .5) });
     return animer3d();
   }
-  if (!vu && rayon.intersectObjects(monde.bati.children, false)[0]?.object.userData.forme) aide3d('Bâtiment oblique : touche « En carreaux » sur le plan pour le modifier.');
   if (!vu) return fermerFiche3d();
+  if (devant) return choix?.etendre ? undefined : choisir3d(lisse.cle, lisse.niveau, lisse.face, lisse.place);
   const { cles, n } = vu.object.userData.bloc, { point, face: { normal } } = vu;
   let cle = `${Math.floor(point.x - normal.x * .03)},${Math.floor(point.z - normal.z * .03)}`;
   if (!cles.has(cle)) cle = [...cles].reduce((a, b) => {
@@ -4288,10 +4386,21 @@ function faceVers(cle, vers) {
   const accord = i => COTES[i][0] * vx + COTES[i][1] * vz;
   return faces.length ? faces.reduce((a, b) => accord(b) > accord(a) ? b : a) : undefined;
 }
-function choisir3d(cle, niveau, face) {      // face : 0 nord, 1 est, 2 sud, 3 ouest
+function choisir3d(cle, niveau, face, place) {      // face : 0 nord, 1 est, 2 sud, 3 ouest ; pour un bâtiment lisse, le numéro du mur
+  const lisse = libreDe(cle);
+  if (lisse) {
+    const meme = monde.choix?.cle === cle && face === undefined;       // un autre étage : on reste sur le même mur
+    face ??= meme ? monde.choix.face : murVers(lisse);
+    place = surMurLisse(lisse, face, place ?? (meme ? monde.choix.place : .5)).place;
+    const lieu = lieuLisse(cle, niveau, face, place);
+    monde.choix = { cle, niveau, face, place: lieu?.place ?? place, portee: 'tout', lieu, decale: 0, cases: [cle], etendre: false, saisie: false };
+    $('fiche3d').classList.add('ouvert');
+    remplirFiche3d();
+    return montrerChoix3d();
+  }
   if (estTerrain(cases.get(cle))) niveau = 0;        // un terrain n'a pas d'étage
   const lieu = lieuDe(cle, niveau);
-  const portee = monde.choix && cible3d().includes(cle) ? monde.choix.portee : 'tout';
+  const portee = monde.choix && !libreDe(monde.choix.cle) && cible3d().includes(cle) ? monde.choix.portee : 'tout';
   face ??= lieu?.face ?? (monde.choix?.cle === cle ? monde.choix.face : faceVers(cle));
   monde.choix = { cle, niveau, face, portee, lieu, decale: lieu?.decale || 0, cases: lieu ? [...lieu.cases] : [cle], etendre: false, saisie: false };
   $('fiche3d').classList.add('ouvert');
@@ -4300,11 +4409,11 @@ function choisir3d(cle, niveau, face) {      // face : 0 nord, 1 est, 2 sud, 3 o
 }
 function cible3d() {                 // les carreaux dont on règle la hauteur
   const { cle, portee } = monde.choix;
-  return groupe3d(cle, portee === 'tout');
+  return libreDe(cle) ? [cle] : groupe3d(cle, portee === 'tout');
 }
 function remplirFiche3d() {
   const { cle, niveau, portee, lieu, saisie, cases: pris, etendre } = monde.choix;
-  const type = cases.get(cle), n = etagesDe(cle);
+  const type = typeDe(cle), n = niveauxDe(cle), lisse = !!libreDe(cle);
   const zone = zonesVivantes().find(z => z.cases.includes(cle));
   const titre = $('titre3d'), detail = document.createElement('small');
   const stade = estTerrain(type);
@@ -4313,13 +4422,15 @@ function remplirFiche3d() {
   $('hauteur3d').textContent = stade ? (n > 1 ? `Mur ×${n}` : 'Grillage') : `${n} niveau${n > 1 ? 'x' : ''}`;
   $('rangEtages3d').style.display = stade ? 'none' : '';
   $('moins3d').disabled = n < 2;
-  $('portee3d').style.display = groupe3d(cle, true).length > groupe3d(cle, false).length ? '' : 'none';
+  $('portee3d').style.display = !lisse && groupe3d(cle, true).length > groupe3d(cle, false).length ? '' : 'none';
+  $('pivoter3d').style.display = $('etendre3d').style.display = lisse ? 'none' : '';
   document.querySelectorAll('#portee3d button').forEach(b => b.classList.toggle('on', b.dataset.p === portee));
   $('etages3d').replaceChildren(...Array.from({ length: n }, (_, i) => {
     const b = document.createElement('button');
     b.textContent = i ? i : 'RDC';
     b.classList.toggle('on', i === niveau);
-    if (lieuDe(cle, i)) b.style.color = CATEGORIES[lieuDe(cle, i).type][1];
+    const occupant = lieuDe(cle, i);
+    if (occupant) b.style.color = CATEGORIES[occupant.type][1];
     b.onclick = () => choisir3d(cle, i);
     return b;
   }));
@@ -4339,12 +4450,20 @@ function montrerChoix3d() {          // carreaux choisis en surbrillance, amené
   monde.scene.add(marque);
   vider3d(marque);
   if (monde.choix) {
-    const { cases: pris, niveau, cle, face } = monde.choix, y1 = niveau * NIVEAU, y2 = y1 + NIVEAU;
+    const { cases: pris, niveau, cle, face, place } = monde.choix, lisse = libreDe(cle), y1 = niveau * NIVEAU, y2 = y1 + NIVEAU;
     const { dx, dz } = decalageLieu(monde.choix), voile = new Tas3d();
     const pousser = ([a, b]) => [a + dx, b + dz];
-    for (const s of pansDe({ cases: pris, face })) voile.facade({ ...s, a: pousser(s.a), b: pousser(s.b) }, y1, y2, .035);
+    const pans = pansDe({ cases: pris, face, place });
+    for (const s of pans) voile.facade({ ...s, a: pousser(s.a), b: pousser(s.b) }, y1, y2, .035);
     if (voile.p.length) marque.add(volume3d(voile, new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .32, depthWrite: false }), false));
-    for (const k of pris) {
+    if (lisse) {
+      const trait = new T.BufferGeometry();
+      trait.setAttribute('position', new T.Float32BufferAttribute(contourLisse(lisse, y1 + .01, y2 + .01), 3));
+      const l = new T.LineSegments(trait, new T.LineBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true, opacity: .9 }));
+      l.renderOrder = 9;
+      l.userData.jetable = true;
+      marque.add(l);
+    } else for (const k of pris) {
       const [x, z] = xy(k);
       const boite = new T.BoxGeometry(1.02, NIVEAU, 1.02), aretes = new T.EdgesGeometry(boite);
       boite.dispose();
@@ -4354,7 +4473,7 @@ function montrerChoix3d() {          // carreaux choisis en surbrillance, amené
       l.userData.jetable = true;
       marque.add(l);
     }
-    const [x, z] = xy(cle), p = new T.Vector3(x + .5, y1, z + .5).project(monde.camera);
+    const [x, z] = lisse ? [0, 1].map(i => (pans[0].a[i] + pans[0].b[i]) / 2 - .5) : xy(cle), p = new T.Vector3(x + .5, y1, z + .5).project(monde.camera);
     const libre = 1 - 2 * ($('c3d').clientHeight - $('fiche3d').offsetHeight - 30) / $('c3d').clientHeight;
     if (monde.mode === 'survol' && (p.y < libre || p.y > .8 || Math.abs(p.x) > .85)) {
       const recul = monde.but.d * .22 / Math.max(.5, Math.sin(monde.but.inc));       // la fiche couvre le bas
@@ -4378,13 +4497,15 @@ function hauteur3d(n) {
     n = occupe;
     const { nom, niveau } = lieux.find(l => l.niveau === occupe - 1 && l.cases.some(k => cles.includes(k)));
     $('hauteur3d').textContent = `« ${nom} » est là`;
-    if (etagesDe(monde.choix.cle) === n) return aide3d(`${nom} : ${nomEtage(niveau)}`);
+    if (niveauxDe(monde.choix.cle) === n) return aide3d(`${nom} : ${nomEtage(niveau)}`);
   }
+  const lisse = libreDe(monde.choix.cle);
+  if (lisse) return changer3d(() => { libres = libres.map(f => f === lisse ? { ...f, h: n } : f); });
   changer3d(() => cles.forEach(k => etages.set(k, n)), estTerrain(cases.get(monde.choix.cle)));
 }
 function etendre3d(cle) {            // ajoute ou retire un carreau au lieu en cours de saisie
   const { choix } = monde;
-  if (cases.get(cle) !== cases.get(choix.cle) || etagesDe(cle) <= choix.niveau) return;
+  if (libreDe(choix.cle) || cases.get(cle) !== cases.get(choix.cle) || etagesDe(cle) <= choix.niveau) return;
   const autre = lieuDe(cle, choix.niveau);
   if (autre && autre !== choix.lieu) return;
   const i = choix.cases.indexOf(cle);
@@ -4405,9 +4526,9 @@ function brancherFiche3d() {
   installerDecalage();
   $('typeLieu').append(...Object.entries(CATEGORIES).filter(([id]) => (estBati(id) || id === 'stade') && id !== 'b').map(([id, [nom]]) => new Option(nom, id)));
   $('fermerFiche3d').onclick = fermerFiche3d;
-  $('moins3d').onclick = () => hauteur3d(etagesDe(monde.choix.cle) - 1);
-  $('plus3d').onclick = () => hauteur3d(etagesDe(monde.choix.cle) + 1);
-  document.querySelectorAll('#fiche3d [data-h]').forEach(b => b.onclick = () => hauteur3d(etagesDe(monde.choix.cle) * b.dataset.h));
+  $('moins3d').onclick = () => hauteur3d(niveauxDe(monde.choix.cle) - 1);
+  $('plus3d').onclick = () => hauteur3d(niveauxDe(monde.choix.cle) + 1);
+  document.querySelectorAll('#fiche3d [data-h]').forEach(b => b.onclick = () => hauteur3d(niveauxDe(monde.choix.cle) * b.dataset.h));
   document.querySelectorAll('#portee3d button').forEach(b => b.onclick = () => { monde.choix.portee = b.dataset.p; remplirFiche3d(); });
   $('pivoter3d').onclick = () => {
     const { choix } = monde, avant = instantane(), tour = pivoter(cible3d());
@@ -4422,7 +4543,7 @@ function brancherFiche3d() {
     const { choix } = monde, { lieu } = choix;
     choix.saisie = true;
     $('nomLieu').value = lieu?.nom || '';
-    $('typeLieu').value = lieu?.type || (cases.get(choix.cle) === 'b' ? 'shop' : cases.get(choix.cle));
+    $('typeLieu').value = lieu?.type || (typeDe(choix.cle) === 'b' ? 'shop' : typeDe(choix.cle));
     $('anneeLieu').value = lieu?.annee || '';
     $('noteLieu').value = lieu?.note || '';
     remplirFiche3d();
@@ -4436,10 +4557,10 @@ function brancherFiche3d() {
   $('garderLieu').onclick = () => {
     const nom = $('nomLieu').value.trim(), { choix } = monde;
     if (!nom) return $('nomLieu').focus();
-    const donnees = { nom, type: $('typeLieu').value, niveau: choix.niveau, face: choix.face, decale: choix.decale, cases: [...choix.cases], annee: $('anneeLieu').value.trim(), note: $('noteLieu').value.trim() };
+    const donnees = { nom, type: $('typeLieu').value, niveau: choix.niveau, face: choix.face, decale: choix.decale, ...(libreDe(choix.cle) && { place: choix.place }), cases: [...choix.cases], annee: $('anneeLieu').value.trim(), note: $('noteLieu').value.trim() };
     document.activeElement?.blur();
     changer3d(() => { lieux = [...lieux.filter(l => l !== choix.lieu), donnees]; });
-    choisir3d(choix.cle, choix.niveau);
+    choisir3d(choix.cle, choix.niveau, ...(libreDe(choix.cle) ? [choix.face, choix.place] : []));
   };
   $('nomLieu').onkeydown = e => { if (e.key === 'Enter') $('garderLieu').click(); };
   $('effacerLieu').onclick = () => {
@@ -4463,8 +4584,13 @@ const AMBIANCES = [                  // nom, façade, toit, néon, fenêtres
 const melange = (a, b, part) => '#' + [1, 3, 5].map(i =>
   Math.round(parseInt(a.substr(i, 2), 16) * (1 - part) + parseInt(b.substr(i, 2), 16) * part).toString(16).padStart(2, '0')).join('');
 // Les parties colorables, avec leur couleur d'origine
+const teinteChoisie = cle => libreDe(cle)?.t || teintes.get(cle);
 function parties3d(cle) {
-  const type = cases.get(cle), c = CATEGORIES[type][1];
+  const type = typeDe(cle), c = CATEGORIES[type][1], lisse = libreDe(cle);
+  if (lisse) {
+    const mur = lisse.c ? melange(c, '#0a1424', .42) : '#24487c';
+    return [['f', 'Façade', mur], ['t', 'Toit', mur], ['n', 'Néon', lisse.c ? c : '#6db8ff'], ['w', 'Fenêtres', '#7fc4e8']];
+  }
   if (estTerrain(type)) {
     const mur = etagesDe(cle) > 1;
     return [['f', mur ? 'Mur' : 'Clôture', mur ? '#3f8f74' : '#9fd9c2'], ['t', 'Sol', melange(c, '#0a101d', .8)], ['n', 'Liseré', c]];
@@ -4474,6 +4600,13 @@ function parties3d(cle) {
   return liste;
 }
 function teinter(cles, changement) {      // null : retour aux couleurs d'origine
+  const lisse = libreDe(cles[0]);
+  if (lisse) return changer3d(() => {
+    const { t, ...simple } = lisse, teinte = changement ? { ...t, ...changement } : {};
+    for (const p in teinte) if (!teinte[p]) delete teinte[p];
+    const peint = Object.keys(teinte).length ? { ...simple, t: teinte } : simple;
+    libres = libres.map(f => f === lisse ? peint : f);
+  });
   changer3d(() => cles.forEach(k => {
     const teinte = changement ? { ...teintes.get(k), ...changement } : {};
     for (const p in teinte) if (!teinte[p]) delete teinte[p];
@@ -4486,7 +4619,7 @@ function pastille(couleur) {
   return i;
 }
 function remplirCouleurs() {
-  const { choix } = monde, { cle } = choix, parties = parties3d(cle), actuelle = teintes.get(cle) || {};
+  const { choix } = monde, { cle } = choix, parties = parties3d(cle), actuelle = teinteChoisie(cle) || {};
   if (choix.saisie || !parties.some(p => p[0] === choix.partie)) choix.partie = null;
   $('couleurs3d').style.display = choix.saisie ? 'none' : '';      // le formulaire a besoin de la place
   const partie = parties.find(p => p[0] === choix.partie);
@@ -4539,11 +4672,16 @@ function remplirCouleurs() {
   $('ambiances3d').replaceChildren(ambiance('Origine', parties[2][2], () => teinter(cible3d(), null)),
     ...AMBIANCES.map(([nom, f, t, n, w]) => ambiance(nom, `linear-gradient(135deg,${f} 50%,${n} 50%)`, () => teinter(cible3d(), { f, t, n, w }))));
   $('ambiances3d').scrollLeft = defileA;
-  $('partout3d').textContent = `Ces couleurs sur tous les « ${CATEGORIES[cases.get(cle)][0]} »`;
+  $('partout3d').textContent = `Ces couleurs sur tous les « ${CATEGORIES[typeDe(cle)][0]} »`;
 }
 $('partout3d').onclick = () => {
-  const { cle } = monde.choix, type = cases.get(cle), modele = teintes.get(cle);
+  const { cle } = monde.choix, type = typeDe(cle), modele = teinteChoisie(cle);
   changer3d(() => {
+    libres = libres.map(f => {
+      if (!estBatiLibre(f) || categorieDe(f) !== type) return f;
+      const { t, ...simple } = f;
+      return modele ? { ...simple, t: { ...modele } } : simple;
+    });
     for (const [k, autre] of cases)
       if (autre === type) modele ? teintes.set(k, { ...modele }) : teintes.delete(k);
   });
@@ -4613,10 +4751,11 @@ function actualiser3D(tout) {        // après une modification ; « tout » : l
   $('retablir3d').disabled = !refaire.length;
   const { choix } = monde;
   if (choix) {                       // la fiche suit : le bâtiment a pu changer
-    if (!aHauteur(cases.get(choix.cle))) return fermerFiche3d();
-    choix.niveau = Math.min(choix.niveau, etagesDe(choix.cle) - 1);
+    if (!aHauteur(typeDe(choix.cle))) return fermerFiche3d();
+    choix.niveau = Math.min(choix.niveau, niveauxDe(choix.cle) - 1);
     if (!choix.saisie) {
-      choix.lieu = lieuDe(choix.cle, choix.niveau);
+      choix.lieu = libreDe(choix.cle) ? lieuLisse(choix.cle, choix.niveau, choix.face, choix.place) : lieuDe(choix.cle, choix.niveau);
+      if (choix.lieu?.place !== undefined) choix.place = choix.lieu.place;
       choix.cases = choix.lieu ? [...choix.lieu.cases] : [choix.cle];
     }
     remplirFiche3d();
@@ -4750,7 +4889,7 @@ const cinema = (() => {
     for (const f of libres) if (estBatiLibre(f)) {
       const cle = `l${f.id}`;
       vus.add(cle);
-      ajouter(cle, f.p[0], f.h * NIVEAU, [cle], [0, 0, 0, 0], zones.find(z => z.cases.includes(cle))?.nom || '', `${CATEGORIES[categorieDe(f)][0]} · ${niveaux(f.h)}`);
+      ajouter(cle, f.p[0], f.h * NIVEAU, [cle], [0, 0, 0, 0], zones.find(z => z.cases.includes(cle))?.nom || lieux.find(l => l.cases.includes(cle))?.nom || '', `${CATEGORIES[categorieDe(f)][0]} · ${niveaux(f.h)}`);
     }
     for (const zone of zones) {      // jardins, places et rues qui ont une légende
       const cles = cellules(zone).filter(k => !vus.has(k));
@@ -7340,7 +7479,7 @@ const ilots = (() => {
     maj();
   }
   function retirer() {
-    const gardes = new Set(zones.flatMap(z => z.cases));      // un immeuble recoloré ou nommé reste
+    const gardes = new Set([...zones, ...lieux].flatMap(z => z.cases));      // un immeuble recoloré, nommé ou avec un lieu reste
     const reste = libres.filter(f => !f.i || f.c || gardes.has(`l${f.id}`)), n = libres.length - reste.length;
     changer(reste, 0);
     dire(`${n} immeubles inventés retirés.`);
@@ -7447,7 +7586,7 @@ const maisons = (() => {
       return true;
     };
     for (const f of libres) {
-      if (!estBatiLibre(f) || f.i || f.d || f.c || surface(f.p[0]) < GRAND || zones.some(z => z.cases.includes(`l${f.id}`))) continue;
+      if (!estBatiLibre(f) || f.i || f.d || f.c || surface(f.p[0]) < GRAND || [...zones, ...lieux].some(z => z.cases.includes(`l${f.id}`))) continue;
       const { id, ...forme } = f;
       if (traiter(f.p, f.h, { f: forme })) partis.add(id);
     }
@@ -7769,7 +7908,7 @@ async function lienVisite() {        // la structure, les noms et les légendes 
   const donnees = {
     t: titreCarte.texte || carte.nom,
     c: [...cases], m: ecrireMurs(), e: ecrireEtages(),
-    l: lieux.map(({ nom, type, niveau, face, decale, cases: cles }) => ({ nom, type, niveau, face, decale, cases: cles, annee: '', note: '' })),
+    l: lieux.map(({ nom, type, niveau, face, decale, place, cases: cles }) => ({ nom, type, niveau, face, decale, place, cases: cles, annee: '', note: '' })),
     z: zonesVivantes().filter(legendeEn3d).map(z => ({ nom: z.nom, cases: cellules(z), on: true })),
     o: { tex: options.tex, grille3d: options.grille3d !== false },
     li: libres
@@ -7836,19 +7975,21 @@ function toucherVisite(p, double) {  // toucher un nom ou un lieu : sa petite fi
   const { T, camera, rayon, etiquettes, volumes, but } = monde, zone = $('c3d');
   rayon.setFromCamera(new T.Vector2(p.x / zone.clientWidth * 2 - 1, 1 - p.y / zone.clientHeight * 2), camera);
   const nom = rayon.intersectObjects(etiquettes.filter(s => s.visible), false)[0]?.object.userData;
-  const vu = rayon.intersectObjects(volumes, false)[0];
+  const carre = rayon.intersectObjects(volumes, false)[0], lisse = toucheLisse(rayon);
+  const devant = lisse && (!carre || lisse.distance < carre.distance), vu = devant ? lisse : carre;
   if (double && vu) {
     Object.assign(but, { x: vu.point.x, z: vu.point.z, d: Math.max(3, but.d * .5) });
     return animer3d();
   }
   let lieu = nom?.lieu;
-  if (!nom && vu) {
+  if (!nom && devant) lieu = lisse.face === undefined ? null : lieuLisse(lisse.cle, lisse.niveau, lisse.face, lisse.place);
+  else if (!nom && vu) {
     const { point, face: { normal } } = vu;
     const cle = `${Math.floor(point.x - normal.x * .03)},${Math.floor(point.z - normal.z * .03)}`;
     lieu = lieuDe(cle, Math.floor(point.y / NIVEAU));
   }
   if (lieu) carteVisite(lieu.nom, nomEtage(lieu.niveau));
-  else carteVisite(nom?.zone?.nom);
+  else carteVisite(nom?.zone?.nom || (devant ? zones.find(z => z.cases.includes(lisse.cle))?.nom : ''));
 }
 async function ouvrirVisite() {
   CALQUES.splice(CALQUES.findIndex(c => c[0] === 'vue3d'), 1);      // « retour » quitte la page
