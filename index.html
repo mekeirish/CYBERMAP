@@ -6618,12 +6618,11 @@ const extrapoler = (() => {
     return morceaux;
   }
   // Voie presque droite : on la met exactement sur un axe ; sinon null (elle reste lisse)
-  // « souple » : l'écart permis. Dans un quartier de biais, deux degrés au plus, sinon les rues feraient des marches
-  function axer(points, souple) {
+  function axer(points) {
     for (const axe of [1, 0]) {
       const v = points.map(p => p[axe]), long = points.map(p => p[1 - axe]);
       const ecart = Math.max(...v) - Math.min(...v), etendue = Math.max(...long) - Math.min(...long);
-      if (etendue > 0 && ecart <= Math.min(1.5, Math.max(.3, etendue * souple))) {
+      if (etendue > 0 && ecart <= Math.min(1.5, Math.max(.3, etendue * .2))) {
         const m = v.reduce((a, b) => a + b, 0) / v.length;
         return points.map(p => axe ? [p[0], m] : [m, p[1]]);
       }
@@ -6690,7 +6689,7 @@ const extrapoler = (() => {
     const fils = new Set();                // les rues droites, en carreaux
     const voie = (f, sorte, largeur) => {
       for (const l of lignes(f.geometry)) {
-        const lisse = l.map(vers), droite = axer(lisse, enGrille ? .2 : .035);
+        const lisse = l.map(vers), droite = enGrille ? axer(lisse) : null;      // quartier de biais : toutes les rues restent lisses
         let utile = false;
         if (droite) {
           tracer(droite, largeur / 2 / pas, dansLu, k => {
@@ -6787,12 +6786,16 @@ const extrapoler = (() => {
       const d = cote() / 2;
       const anneaux = batiments.flatMap(f => polygones(f.geometry)).map(p => p[0].slice(0, -1).map(r.ecran))
         .filter(a => a.some(([x, y]) => Math.abs(x) < d && Math.abs(y) < d));
+      // Les rues aussi, en aller-retour : là où peu de bâtiments sont connus, ce sont elles qui donnent la direction
+      const voies = await lire('transportation', ['segment'], r.zone).catch(() => []);
+      for (const f of voies) if (f.properties.subtype === 'road' && LARGEURS[f.properties.class])
+        for (const l of lignes(f.geometry)) for (const m of trier(l.map(r.ecran), { x: -d, y: -d, n: 2 * d }, true)) anneaux.push([...m, ...m.slice(1, -1).reverse()]);
       const { angle, part } = dominante(anneaux);
-      if (!anneaux.length) dire('Aucun bâtiment dans le cadre : tourne la carte à la main.');
+      if (!anneaux.length) dire('Aucun bâtiment ni rue dans le cadre : tourne la carte à la main.');
       else {
         // à l'écran, un angle positif monte vers la droite : la carte tourne d'autant pour l'annuler
         plan.easeTo({ bearing: plan.getBearing() - angle, duration: 500 });
-        dire(`Carte alignée : ${Math.round(part * 100)} % des murs suivent maintenant la grille.`);
+        dire(`Carte alignée : ${Math.round(part * 100)} % des murs et des rues suivent maintenant la grille.`);
       }
     } catch (e) { dire(`Alignement impossible : ${e.message}. Tourne la carte à la main.`); }
     $('exAligner').textContent = 'Aligner automatiquement';
