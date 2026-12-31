@@ -6675,16 +6675,17 @@ const extrapoler = (() => {
       if ((p.subtype && p.subtype !== 'road') || JSON.stringify(p).includes('is_tunnel')) continue;
       (LARGEURS[p.class] ? rues : chemins).push(f);
     }
-    // La plupart des rues suivent-elles la grille ? La première zone décide, les suivantes font pareil
+    // Presque toutes les rues suivent-elles la grille ? Sinon toutes restent lisses : mélanger les deux casse les carrefours.
+    // La première zone décide, les suivantes font pareil
     if (enGrille === undefined) {
       let droites = 0, toutes = 0;
       for (const f of rues) for (const l of lignes(f.geometry)) for (const m of trier(l.map(vers), cadre, true))
         for (let k = 1; k < m.length; k++) {
           const dx = m[k][0] - m[k - 1][0], dy = m[k][1] - m[k - 1][1], long = Math.hypot(dx, dy);
           toutes += long;
-          if (Math.abs(ecart90(Math.atan2(dy, dx) * 180 / Math.PI)) < 6) droites += long;
+          if (Math.abs(ecart90(Math.atan2(dy, dx) * 180 / Math.PI)) < 4) droites += long;
         }
-      enGrille = droites >= toutes * .5;
+      enGrille = droites >= toutes * .75;
     }
     const fils = new Set();                // les rues droites, en carreaux
     const voie = (f, sorte, largeur) => {
