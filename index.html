@@ -3193,14 +3193,15 @@ class Tas3d {
     this.quad([bx + ex, y1, bz + ez], [ax + ex, y1, az + ez], [ax + ex, y2, az + ez], [bx + ex, y2, bz + ez],
       [s.nx, 0, s.ny], [s.u2 + du, v1, s.u1 + du, v1, s.u1 + du, v2, s.u2 + du, v2]);
   }
-  ruban(points, ferme, large, y1, y2) {                    // muret ou liseré le long d'une ligne
-    const n = points.length, d = large / 2;
+  // Muret ou liseré le long d'une ligne ; « dehors » : la part de sa largeur qui dépasse de la ligne (0 : tout reste à l'intérieur)
+  ruban(points, ferme, large, y1, y2, dehors = .5) {
+    const n = points.length, d = large * dehors, e = large - d;
     const cotes = points.map((q, i) => {
       const avant = points[ferme ? (i + n - 1) % n : Math.max(0, i - 1)], apres = points[ferme ? (i + 1) % n : Math.min(n - 1, i + 1)];
       const dir = (p, r) => { const x = r[0] - p[0], y = r[1] - p[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
       const u = i || ferme ? dir(avant, q) : dir(q, apres), v = i < n - 1 || ferme ? dir(q, apres) : u;
       const mx = u[1] + v[1], my = -u[0] - v[0], l = Math.max(.7, Math.hypot(mx, my) ** 2 / 2);
-      return [[q[0] + mx * d / l, q[1] + my * d / l], [q[0] - mx * d / l, q[1] - my * d / l]];
+      return [[q[0] + mx * d / l, q[1] + my * d / l], [q[0] - mx * e / l, q[1] - my * e / l]];
     });
     for (let i = 0; i < (ferme ? n : n - 1); i++) {
       const [a, b] = cotes[i], [c, e] = cotes[(i + 1) % n];
@@ -3488,7 +3489,8 @@ function construireBati() {          // volumes, liserés lumineux, devantures
       monde.facades.has(s.cle) ? monde.facades.get(s.cle).push(s) : monde.facades.set(s.cle, [s]);
     }
     toit.toit(T, boucles, h);
-    for (const q of boucles) lisere.ruban(q.map(s => s.a), true, .06, h - .02, h + .05);
+    // Le liseré reste entier sur son propre toit : deux bâtiments collés ont chacun le leur, côte à côte, sans se recouvrir
+    for (const q of boucles) lisere.ruban(q.map(s => s.a), true, .06, h, h + .05, 0);
     for (const [tas, sorte] of [[fenetres, 'facade'], [aveugle, 'aveugle'], [toit, 'toit']]) {
       if (!tas.p.length) continue;
       const m = volume3d(tas, sorte === 'aveugle' ? matiereAveugle(type, teinte.f)
@@ -3643,14 +3645,14 @@ function construireStade(boucles, n, cles, lisere) {       // la pelouse reste a
     for (const points of chaines) {
       const ferme = debut < 0;
       if (ferme) points.pop();
-      if (n > 1) enceinte.ruban(points, ferme, .16, 0, h);
+      if (n > 1) enceinte.ruban(points, ferme, .16, 0, h, 0);
       else lisere.ruban(points, ferme, .035, h, h + .03);
     }
-    if (n > 1) lisere.ruban(boucle.map(s => s.a), true, .07, h, h + .05);
+    if (n > 1) lisere.ruban(boucle.map(s => s.a), true, .07, h, h + .05, 0);
   }
   if (n > 1)                         // au-dessus d'un portail, le mur continue
     for (const s of boucles.flat())
-      if (portails.has(s.bord)) enceinte.ruban([s.a, s.b], false, .16, NIVEAU, h);
+      if (portails.has(s.bord)) enceinte.ruban([s.a, s.b], false, .16, NIVEAU, h, 0);
   if (cloture.p.length) bati.add(volume3d(cloture, treillis(teinte.f), false));
   if (montants.p.length) bati.add(volume3d(montants, matiereFixe(`montant ${teinte.f || ''}`, T => new T.MeshLambertMaterial({ color: teinte.f || '#9fd9c2' }))));
   if (enceinte.p.length) bati.add(volume3d(enceinte, matiereFixe(`enceinte ${teinte.f || ''}`, T => new T.MeshLambertMaterial({ color: teinte.f || '#3f8f74' }))));
