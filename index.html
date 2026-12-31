@@ -1509,8 +1509,8 @@ function passages(x, y) {
 // libres : { k:'b', h, p:[anneaux] } pour un bâtiment, { k:'r'|'t', w, p:[points] } pour une voie
 const estVoie = f => f.k === 'r' || f.k === 't';
 const estBatiLibre = f => f.k === 'b';
-function carreauxVerts() {           // les carreaux couverts par un espace vert lisse, pour y semer les arbres
-  return libres.filter(f => f.k === 'v').flatMap(f => carreauxDe(f).map(k => [k, 'v']));
+function carreauxVerts() {           // les carreaux couverts par un espace vert lisse, pour y semer les arbres (s : 1, une pelouse sans arbres)
+  return libres.filter(f => f.k === 'v' && !f.s).flatMap(f => carreauxDe(f).map(k => [k, 'v']));
 }
 function carreauxDe(f) {             // les carreaux dont le centre est dans la forme
   const xs = f.p[0].map(p => p[0]), ys = f.p[0].map(p => p[1]), cles = [];
@@ -1525,7 +1525,7 @@ function peindreVerts(g, ox, oy, t) {
   for (const f of libres) {
     if (f.k !== 'v') continue;
     cheminAnneaux(g, f.p, ox, oy, t);
-    g.fillStyle = '#12402a';
+    g.fillStyle = f.s ? '#185236' : '#12402a';
     g.fill('evenodd');
     g.strokeStyle = '#2ee66b';
     g.stroke();
@@ -6156,6 +6156,9 @@ const extrapoler = (() => {
   const LARGEURS = { motorway: 14, trunk: 12, primary: 11, secondary: 9, tertiary: 8, residential: 6, unclassified: 6, living_street: 5, service: 4, pedestrian: 4, track: 3, unknown: 4 };
   let fiche, plan, outils, version = '', recu = 0, occupe = false, satellite = false;
   const VERTS = /^(park|garden|grass|grassland|meadow|village_green|recreation_ground|dog_park|flowerbed|forest|wood|orchard|shrub|scrub|allotments|plant_nursery)$/;
+  const PELOUSES = /^(pitch|stadium|track|sports_centre|cemetery|grave_yard|golf_course)$/;      // de l'herbe, mais sans arbres
+  // Ce que « Remplir les îlots » ne doit jamais couvrir
+  const RESERVES = /^(agriculture|aquaculture|campground|cemetery|education|entertainment|golf|grass|horticulture|landfill|managed|medical|military|park|pedestrian|recreation|religious|resource_extraction|transportation)$/;
   // Seuls les bâtiments d'OpenStreetMap sont dessinés sur la carte affichée ; les autres sont devinés par satellite
   const surLaCarte = f => JSON.stringify(f.properties).includes('OpenStreetMap');
   const archives = {};
@@ -6530,8 +6533,13 @@ const extrapoler = (() => {
     return [...alleger(pts.slice(0, rang + 1), tol).slice(0, -1), ...alleger(pts.slice(rang), tol)];
   }
   const huitieme = v => Math.round(v * 8) / 8;     // au huitième de carreau
-  function lisser(anneau) {                // contour oblique : allégé, sommets calés sur la grille fine
-    const pts = alleger([...anneau, anneau[0]], .35).slice(0, -1).map(p => p.map(huitieme));
+  function lisser(anneau, devine) {        // contour oblique : allégé, sommets calés sur la grille fine
+    let net = alleger([...anneau, anneau[0]], .35).slice(0, -1);
+    if (devine && net.length > 12) {       // le satellite dessine parfois une façade de biais en dents de scie
+      const franc = alleger([...anneau, anneau[0]], 1.1).slice(0, -1), plein = Math.abs(aire(anneau));
+      if (franc.length > 3 && franc.length < net.length * .6 && Math.abs(Math.abs(aire(franc)) - plein) < plein * .15) net = franc;
+    }
+    const pts = net.map(p => p.map(huitieme));
     return pts.filter((p, i) => { const q = pts[(i + 1) % pts.length]; return p[0] !== q[0] || p[1] !== q[1]; });
   }
   // Contour presque droit : uniquement des murs horizontaux et verticaux, sur les lignes de la grille
@@ -6672,7 +6680,13 @@ const extrapoler = (() => {
         const anneaux = poly.map(a => a.slice(0, -1).map(vers)).filter(a => a.length > 2);
         if (!anneaux.length || Math.abs(aire(anneaux[0])) < 1) continue;
         const poser = k => { if (!dansLu(...xy(k))) return; sol.set(k, 'v'); if (neuf(k)) jardins.add(f.properties.id || i); };
-        const droits = surGrille(anneaux), lisses = droits || anneaux.map(lisser).filter(a => a.length > 2);
+        // Un stade ou un cimetière reste entier, dès la première zone qu'il touche
+        if (PELOUSES.test(f.properties.class) || PELOUSES.test(f.properties.subtype)) {
+          const p = anneaux.map(a => lisser(a)).filter(a => a.length > 2), cles = p.length ? carreauxDe(p) : [];
+          if (cles.some(neuf) && !cles.some(ancien)) formes.push({ k: 'v', s: 1, p });
+          continue;
+        }
+        const droits = surGrille(anneaux), lisses = droits || anneaux.map(a => lisser(a)).filter(a => a.length > 2);
         if (!lisses.length) continue;
         // Un jardin lisse qui dépasse du cadre est posé en carreaux : la zone d'à côté le continuera sans couture
         if (droits || !entierDans(lisses[0], cadre)) remplir(lisses, poser);
@@ -6738,15 +6752,35 @@ const extrapoler = (() => {
     const proprio = new Map(), liste = [];
     const courant = valeurs => { const n = new Map(); valeurs.forEach(v => n.set(v, (n.get(v) || 0) + 1)); return [...n].reduce((a, b) => b[1] > a[1] ? b : a)[0]; };
     let estimes = 0, total = 0, obliques = 0;
+    // Quartier de biais : tous les bâtiments gardent leur vraie forme, comme les rues.
+    // Quartier aligné : en carreaux, sauf ceux qui en touchent un autre ; en carreaux, il faudrait un mur pour les distinguer.
+    const poses = new Map(), colles = new Set();
+    if (enGrille) {
+      const places = [];
+      for (const { formes: polys } of tous) for (const anneaux of polys) {
+        const droits = anneaux[0].length > 2 && surGrille(anneaux.filter(a => a.length > 2));
+        if (!droits) continue;
+        poses.set(anneaux, droits);
+        for (const k of carreauxDe(droits)) places.push([k, anneaux]);
+      }
+      const chez = new Map();
+      for (const [k, b] of places) { if (chez.has(k) && chez.get(k) !== b) colles.add(b).add(chez.get(k)); chez.set(k, b); }
+      for (const [k, b] of chez) {
+        const [x, y] = xy(k);
+        for (const v of [`${x + 1},${y}`, `${x},${y + 1}`]) if (chez.has(v) && chez.get(v) !== b) colles.add(b).add(chez.get(v));
+      }
+    }
     for (const { infos, formes: polys } of tous) {
+      const devine = !surLaCarte({ properties: infos });
       const et = Number(infos.num_floors) || Number(infos.height) / 3;
       const h = et > 0 ? Math.max(1, Math.min(40, Math.round(et))) : habituel;
       let place = false;
       for (const anneaux0 of polys) {
         const anneaux = anneaux0.filter(a => a.length > 2);
         if (!anneaux.length) continue;
-        const droits = surGrille(anneaux);
-        if (droits) {
+        const droits = poses.get(anneaux0);
+        // Un bâtiment déjà commencé en carreaux dans une autre zone se termine en carreaux
+        if (droits && (!colles.has(anneaux0) || carreauxDe(droits).some(k => ancien(k) && !fils.has(k) && estBati(deja(k)?.type)))) {
           const b = { type: 'b', h, cles: [] }, no = liste.length, libres = carreauxDe(droits).filter(k => !proprio.has(k));
           // Déjà commencé dans une autre zone : il se termine tel qu'il est maintenant, avec la hauteur et la catégorie choisies
           const vus = libres.filter(k => ancien(k) && !fils.has(k)).map(deja), restes = vus.filter(v => v && estBati(v.type));
@@ -6756,7 +6790,7 @@ const extrapoler = (() => {
           liste.push(b);
           place ||= b.cles.some(k => neuf(k) && !fils.has(k));
         } else {
-          const lisses = anneaux.map(lisser).filter(a => a.length > 2);
+          const lisses = anneaux.map(a => lisser(a, devine)).filter(a => a.length > 2);
           if (!lisses.length || Math.abs(aire(lisses[0])) < .5) continue;
           const cles = carreauxDe(lisses);
           if (!cles.some(neuf) || cles.some(ancien)) continue;       // entier dès la première zone qu'il touche
@@ -6772,21 +6806,12 @@ const extrapoler = (() => {
     for (const [k, no] of proprio) sol.set(k, liste[no].type);
     for (const k of fils) { sol.set(k, 'r'); proprio.delete(k); }
 
-    const e = [], m = [], ajouter = k => neuf(k) && !deja(k);
+    const e = [], ajouter = k => neuf(k) && !deja(k);
     liste.forEach((b, no) => {
       if (b.h > 1) for (const k of b.cles) if (proprio.get(k) === no && ajouter(k)) e.push([k, b.h]);
     });
-    // Un mur entre deux bâtiments voisins, pour qu'ils restent distincts
-    for (const [k, no] of proprio) {
-      const [x, y] = xy(k), separer = (voisin, mur) => {
-        const autre = proprio.get(voisin);
-        if (autre !== undefined && autre !== no && (ajouter(k) || ajouter(voisin))) m.push(mur);
-      };
-      separer(`${x + 1},${y}`, `${x + 1},${y},v`);
-      separer(`${x},${y + 1}`, `${x},${y + 1},h`);
-    }
     formes.forEach((f, i) => { f.id = i; });
-    return { c: [...sol].filter(([k]) => ajouter(k)), m, e, li: formes, verts: jardins.size, batiments: total, obliques, estimes, habituel, enGrille, voies: nbVoies };
+    return { c: [...sol].filter(([k]) => ajouter(k)), m: [], e, li: formes, verts: jardins.size, batiments: total, obliques, estimes, habituel, enGrille, voies: nbVoies };
   }
 
   /* --- Alignement automatique --- */
@@ -6845,7 +6870,7 @@ const extrapoler = (() => {
       // Des rues ou de l'eau illisibles ne doivent pas faire perdre les bâtiments
       const voies = await lire('transportation', ['segment'], zone).catch(e => (rates.push(`Rues non lues (${e.message})`), []));
       const nature = await lire('base', ['water', 'land', 'land_use'], zone).catch(e => (rates.push(`Jardins et eau non lus (${e.message})`), []));
-      const verts = nature.filter(f => f.couche !== 'water' && (VERTS.test(f.properties.class) || VERTS.test(f.properties.subtype)));
+      const verts = nature.filter(f => f.couche !== 'water' && [VERTS, PELOUSES].some(liste => liste.test(f.properties.class) || liste.test(f.properties.subtype)));
       etape = 'conversion';
       const deja = ajout ? k => cases.has(k) ? { type: cases.get(k), n: etagesDe(k) } : null : undefined;
       const r = convertir({ vers, pas, cadre, zones: neuve.zones, defaut, enGrille: neuve.grille, batiments, voies, verts, deja });
@@ -6894,8 +6919,17 @@ const extrapoler = (() => {
     afficher();
   }
 
+  async function reserves() {              // stades, cimetières, écoles, parcs… de toute la carte, en carreaux
+    await preparer();
+    const vus = new Map();
+    for (const z of origine.zones) for (const f of await lire('base', ['land_use', 'water'], autour(z, origine)))
+      if (f.couche === 'water' || RESERVES.test(f.properties.subtype) || PELOUSES.test(f.properties.class))
+        for (const p of polygones(f.geometry)) vus.set(`${f.properties.id}|${p[0][0]}|${p[0].length}`, p.map(a => a.map(q => surGrilleDe(q))));
+    return [...vus.values()];
+  }
+
   installer();
-  return { convertir, dominante, redresser };
+  return { convertir, dominante, redresser, reserves };
 })();
 /* ---------- Remplir les îlots : des immeubles inventés, alignés sur les rues, là où les données sont vides ---------- */
 // Un immeuble inventé est une forme libre avec i: 1 ; origine.ilots compte les zones déjà remplies
@@ -6916,7 +6950,7 @@ const ilots = (() => {
   const centre = p => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
 
   /* --- Le terrain : libre, rue, ou hors des zones à remplir --- */
-  function lireTerrain(faites) {
+  function lireTerrain(faites, reserves) {
     const neuves = origine.zones.slice(faites), anciennes = origine.zones.slice(0, faites);
     const x0 = Math.min(...neuves.map(z => z.x)), y0 = Math.min(...neuves.map(z => z.y));
     const l = (Math.max(...neuves.map(z => z.x + z.n)) - x0) * FIN, h = (Math.max(...neuves.map(z => z.y + z.n)) - y0) * FIN;
@@ -6927,6 +6961,12 @@ const ilots = (() => {
     };
     neuves.forEach(z => peindre(z.x, z.y, z.x + z.n, z.y + z.n, LIBRE));
     anciennes.forEach(z => peindre(z.x, z.y, z.x + z.n, z.y + z.n, DEHORS));
+    for (const anneaux of reserves) for (let j = 0; j < h; j++) {        // stade, cimetière, école : ligne par ligne
+      const y = y0 + (j + .5) / FIN, bords = [];
+      for (const a of anneaux) for (const [p, q] of cotes(a)) if (p[1] > y !== q[1] > y) bords.push(p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]));
+      bords.sort((a, b) => a - b);
+      for (let i = 1; i < bords.length; i += 2) peindre(bords[i - 1], y - .5 / FIN, bords[i], y + .5 / FIN, DEHORS);
+    }
     for (const [k, type] of cases) if (type === 'r' || type === 't') {
       const [x, y] = xy(k), marge = type === 'r' ? .25 : 0;
       peindre(x - marge, y - marge, x + 1 + marge, y + 1 + marge, RUE);
@@ -7125,8 +7165,8 @@ const ilots = (() => {
   }
 
   /* --- Tout l'ensemble --- */
-  function calculer() {
-    const terrain = lireTerrain(origine.ilots || 0), nouveaux = [];
+  function calculer(reserves = []) {
+    const terrain = lireTerrain(origine.ilots || 0, reserves), nouveaux = [];
     // Tout ce qui existe déjà reste intact : bâtiments, jardins, stades, dessins faits à la main
     const occupes = new Set([...cases].filter(([, type]) => type !== 'r' && type !== 't').map(([k]) => k));
     const obstacles = contours((x, y) => occupes.has(`${x},${y}`), [...occupes].map(xy)).map(b => ({ p: [nettoyer(b)] }));
@@ -7165,22 +7205,28 @@ const ilots = (() => {
     afficher();
     $('exVoir').hidden = false;
   }
-  function remplir() {
-    $('ilRemplir').disabled = true;
-    dire('Remplissage des îlots…');
-    setTimeout(() => {
-      try {
-        const { nouveaux, remplis, grands, places } = calculer(), id = libres.reduce((m, f) => Math.max(m, f.id), -1) + 1;
-        changer([...libres, ...nouveaux.map((f, i) => ({ ...f, id: id + i }))], origine.zones.length);
-        dire([
-          nouveaux.length ? `${nouveaux.length} immeubles inventés dans ${remplis} îlots. Annuler les retire d’un coup.` : 'Aucun îlot à remplir ici.',
-          'Les vrais bâtiments, les jardins et tes dessins n’ont pas bougé.',
-          ...(places ? [`${places} esplanade(s) ou rond(s)-point(s) laissé(s) vide(s).`] : []),
-          ...(grands ? [`${grands} très grand(s) terrain(s) laissé(s) vide(s).`] : [])
-        ].join('\n'));
-      } catch (e) { dire(`Le remplissage a échoué : ${e.message}`); }
-      maj();
-    }, 60);
+  async function remplir() {
+    const id = carte.id, zonesLues = origine.zones.length;
+    $('ilRemplir').disabled = $('exGenerer').disabled = true;
+    let reserves = null, bilan;
+    try {
+      dire('Lecture des stades, des écoles et des cimetières…');
+      reserves = await extrapoler.reserves().catch(() => null);
+      dire('Remplissage des îlots…');
+      await new Promise(ok => setTimeout(ok, 60));
+      if (carte.id !== id || origine?.zones.length !== zonesLues) throw new Error('la carte a changé pendant la lecture');
+      const { nouveaux, remplis, grands, places } = calculer(reserves || []), no = libres.reduce((m, f) => Math.max(m, f.id), -1) + 1;
+      changer([...libres, ...nouveaux.map((f, i) => ({ ...f, id: no + i }))], origine.zones.length);
+      bilan = [
+        nouveaux.length ? `${nouveaux.length} immeubles inventés dans ${remplis} îlots. Annuler les retire d’un coup.` : 'Aucun îlot à remplir ici.',
+        reserves ? 'Stades, écoles, cimetières et vrais bâtiments n’ont pas été touchés.' : 'Sans connexion : vérifie que les stades, écoles et cimetières n’ont pas été remplis.',
+        ...(places ? [`${places} esplanade(s) ou rond(s)-point(s) laissé(s) vide(s).`] : []),
+        ...(grands ? [`${grands} très grand(s) terrain(s) laissé(s) vide(s).`] : [])
+      ].join('\n');
+    } catch (e) { bilan = `Le remplissage a échoué : ${e.message}`; }
+    $('exGenerer').disabled = $('exGenerer').textContent === 'Zone déjà prise';
+    dire(bilan);
+    maj();
   }
   function retirer() {
     const reste = libres.filter(f => !f.i), n = libres.length - reste.length;
