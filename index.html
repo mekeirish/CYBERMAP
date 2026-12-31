@@ -409,7 +409,7 @@ html.hl #camera3d,.visite #camera3d,#menuCam[hidden]{display:none}
 /* pendant la prise, il ne reste que le bouton d'arrêt */
 #vue3d:is(.cine,.viser) :is(#haut3d,#vueEtages),#vue3d:is(.cine,.viser) #cote3d>:not(#camera3d),#vue3d.reglcam :is(#haut3d,#cote3d,#info3d){display:none!important}
 #vue3d.cine #camera3d{opacity:.75}
-/* Cinéma : l'image seule, en plein écran ; toucher l'écran arrête */
+/* Cinéma et Spécial : l'image seule, en plein écran ; toucher l'écran arrête */
 #vue3d.plein :is(#haut3d,#cote3d,#info3d),html:has(#vue3d.plein) [id^="mastercode"]{display:none!important}
 #voileCam{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s;background:radial-gradient(ellipse at center,#0000 55%,#000a 100%)}
 #vue3d.cine #voileCam{opacity:1}
@@ -438,7 +438,7 @@ html.hl #camera3d,.visite #camera3d,#menuCam[hidden]{display:none}
 #ordreCam span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ordreCam button{flex:none;width:36px;height:34px;padding:0}
 #ordreCam button:disabled{opacity:.25}
-#piedCam button{flex:1;height:42px;color:var(--vert);border-color:var(--vert);font-weight:700}
+#piedCam button{flex:1;padding:0;height:42px;color:var(--vert);border-color:var(--vert);font-weight:700}
 @media (max-height:420px){
   html:not(.visite):not(.hl) #vue3d:not(.marche) #cote3d{gap:4px}
   html:not(.visite):not(.hl) #cote3d>button,html:not(.visite):not(.hl) #rangLeg3d button{height:33px}
@@ -862,8 +862,8 @@ function nettoyerEtages() {          // suit le dessin : carreaux effacés, repe
 }
 let focusExport = true;              // mise en avant des légendes dans le PNG
 
-// Caméras automatiques : secondes par élément (ou par scène), et ordre des éléments (null : automatique)
-const REGLES_CAMERA = { artiste: 8, cinema: 12, mono: 7, ordre: null };
+// Caméras automatiques : secondes par élément (par scène, par vue), et ordre des éléments (null : automatique)
+const REGLES_CAMERA = { artiste: 8, cinema: 12, mono: 7, special: 8, ordre: null };
 let reglesCamera = { ...REGLES_CAMERA };
 const contenu = () => ({ c: [...cases], f: cadre, z: zones, m: ecrireMurs(), e: ecrireEtages(), l: lieux, pr: profil, ou: ouvertures, rv: [...reliefs], li: libres, pl: planchers, cl: [...cloisons], pn: [...plans], gc: [...gardes] });
 const instantane = () => JSON.stringify(contenu());
@@ -4149,7 +4149,8 @@ function poserCamera(dt = 0) {
   camera.updateProjectionMatrix();
   // Le ciel suit l'horizon : il rejoint le sol dans la même couleur, sans trait visible
   const v = camera.getWorldDirection(new T.Vector3()), horizon = -v.y / Math.max(.05, Math.hypot(v.x, v.z)) / Math.tan(camera.fov * Math.PI / 360);
-  monde.scene.background.offset.y = .4 - (1 + horizon) / 2;
+  const ciel = monde.scene.background.offset, voulu = .4 - (1 + horizon) / 2;
+  ciel.y += (voulu - ciel.y) * (monde.film?.fond ? 1 - Math.exp(-dt * 7) : 1);      // Spécial : entre deux vues, le ciel vide glisse au lieu de sauter
 }
 function envoler3d() {
   const { camera } = monde;
@@ -4961,7 +4962,7 @@ const cinema = (() => {
     const temps = [0];
     lentes.forEach(d => temps.push(temps.at(-1) + d));
     return {
-      pts, ds,
+      pts, ds, duree: temps[N],
       lire: t => {
         const T = temps[N], tours = floor(t / T), u = t - tours * T;
         let a = 0, b = N;
@@ -5123,7 +5124,7 @@ const cinema = (() => {
       }
     },
     cinema: {
-      nom: 'Cinéma', detail: 'Plusieurs plans par élément',
+      nom: 'Cinéma', detail: 'Plusieurs plans par élément', plein: true,
       pose: t => {
         const D = reglesCamera.cinema, nb = max(1, round(D / 6)), n = floor(t / (D / nb));
         return jouerPlans(t, D / nb, n, floor(n / nb), n % nb, nb);
@@ -5175,18 +5176,22 @@ const cinema = (() => {
         return { p: [x, y, z], c: [x + sin(cap) * 4, y + .3, z + cos(cap) * 4], r: sin(t * 3.2) * .006, f: angleNormal() + 8 };
       }
     },
-    course: {
-      nom: 'Course', detail: 'File entre les immeubles',
-      marge: .12,
-      preparer: () => { film.route = trajet(promenade().rue, { vitesse: 4.6, rotation: 1.25, flou: .9, regard: versLePlein(interets(), .6, .5) }); },
-      pose: (t, { route }) => {
-        const haut = u => {          // au ras de la rue, puis un bond au-dessus des toits
-          const v = (u % 16) / 16, bond = v > .62 ? sin(PI * (v - .62) / .38) ** 2 : 0;
-          return .75 + .28 * sin(u * .9) + bond * (monde.sommet * .8 + 1.2);
-        };
-        const { x, z, cap, virage, allure } = route.lire(t), y = haut(t), pente = (haut(t + .35) - y) / .35;
-        return { p: [x, y, z], c: [x + sin(cap) * 4, y + borner(pente * .5, -2.6, 1.4) - .15 - (y - .75) * .35, z + cos(cap) * 4], r: borner(-virage * .42, -.5, .5), f: angleNormal() + 16 + allure * 1.2 };
-      }
+    special: {
+      nom: 'Spécial', detail: 'Cocktail de vues, en fondu', plein: true,
+      preparer: () => { Object.assign(film, { fond: creerFond(), vues: new Map(), plans: 0, rang: -1 }); },
+      pose: t => {
+        const D = reglesCamera.special, n = floor(t / D), u = t - n * D, tout = film;
+        if (n !== tout.rang) {       // l'écran est vide : c'est le moment de changer de vue
+          quitterVue();
+          Object.assign(tout, { rang: n, vue: preparerVue(n, D), leve: 0 });
+          monde.vol &&= n ? null : monde.vol;
+        }
+        // Tout disparaît dans le fond en fin de vue, un court instant de vide, puis la vue suivante apparaît
+        const FONDU = min(1.1, D * .22), VIDE = .25, bord = min(n ? u : D, D - u);
+        tout.fond.poser(1 - doux((bord - VIDE) / FONDU));
+        return dansLaVue(tout.vue, () => tout.vue.jouer(u));
+      },
+      finir: () => { quitterVue(); film.fond.retirer(); }
     },
     maquette: {
       nom: 'Maquette', detail: 'La ville en miniature',
@@ -5279,6 +5284,80 @@ const cinema = (() => {
     } };
   }
 
+  /* --- Spécial : des vues prises aux autres caméras, chacune à son meilleur moment --- */
+  const COCKTAIL = ['scan', 'drone', 'plan', 'balade', 'artiste', 'maquette', 'plan', 'spirale', 'balade', 'plan', 'orbite', 'drone', 'plan', 'maquette', 'artiste'];
+  function dansLaVue(vue, faire) {   // une vue a son propre film : sa route, ses réglages
+    const tout = film;
+    film = vue;
+    try { return faire(); } finally { film = tout; }
+  }
+  function quitterVue() {
+    const { vue } = film;
+    if (vue?.camera?.finir) dansLaVue(vue, vue.camera.finir);
+    film.vue = null;
+  }
+  function preparerVue(n, D) {
+    const nom = COCKTAIL[n % COCKTAIL.length], camera = CAMERAS[nom], { vues, sujets } = film;
+    if (nom === 'plan') {            // un plan de cinéma par élément, dans l'ordre choisi
+      const vue = { ...film, vue: null, camera: {} }, s = sujets[film.plans++ % sujets.length];
+      const deja = film.deja.get(s) || film.deja.set(s, []).get(s), scene = dansLaVue(vue, () => choisirPlan(film.plans * 4, s, deja));
+      return Object.assign(vue, { jouer: u => scene(u / D) });
+    }
+    let vue = vues.get(nom);
+    const fois = vue ? vue.fois + 1 : 0;
+    if (!vue || camera.finir) {
+      vue = { ...film, vue: null, camera, t: 0, vus: [] };
+      if (camera.preparer) dansLaVue(vue, camera.preparer);
+      vues.set(nom, vue);
+    }
+    let debut = 0, allure = 1;
+    if (nom === 'scan') allure = borner(12.5 / (D * .72), .5, 3);         // la ville a le temps de se construire
+    if (nom === 'orbite') debut = 2 * PI / .115 * (fois + .5) - D / 2;     // au moment où elle est au plus près
+    if (nom === 'spirale') debut = 34 * fois + max(0, 17 - D * .85);       // la plongée finit sur l'élément
+    if (nom === 'artiste') { allure = reglesCamera.artiste / D; debut = (fois % vue.vues.length) * (reglesCamera.artiste + 3.5) + 3.5; }
+    if (vue.route) debut = meilleurMoment(vue, D, nom === 'maquette');
+    return Object.assign(vue, { fois, jouer: u => camera.pose(debut + u * allure, vue) });
+  }
+  // Sur un trajet, le passage où l'image est la mieux remplie, en évitant ceux déjà montrés
+  function meilleurMoment({ route, vus }, D, ronde) {
+    const carte = interets(), T = route.duree, notes = [];
+    const angles = ronde ? [0, 1, 2, 3, 4, 5, 6, 7].map(i => i * PI / 4) : [-.35, 0, .35];
+    for (let t = 0; t < T; t++) {
+      const { x, z, cap } = route.lire(t);
+      let note = 0;
+      for (let r = 1.5; r < 10; r += 1.5) for (const a of angles) note += (carte.get(`${floor(x + sin(cap + a) * r)},${floor(z + cos(cap + a) * r)}`) ?? -.7) / (1 + r * .08);
+      notes.push(note / angles.length);
+    }
+    const N = notes.length, duree = max(1, min(N, round(D)));
+    let mieux = null;
+    for (let t = 0; t < N; t++) {
+      let note = 0;
+      for (let i = 0; i < duree; i++) note += notes[(t + i) % N] / duree;
+      for (const v of vus) { const e = abs(t - v), d = min(e, N - e); if (d < duree) note -= 1.5 * (1 - d / duree); }
+      if (!mieux || note > mieux.note) mieux = { t, note };
+    }
+    vus.push(mieux.t);
+    if (vus.length > max(1, floor(N / duree) - 1)) vus.shift();
+    return mieux.t;
+  }
+  function creerFond() {             // le ciel seul, posé par-dessus la scène : en devenant opaque, il efface toutes les formes
+    const { T, scene } = monde, ciel = scene.background;
+    const matiere = new T.ShaderMaterial({
+      transparent: true, depthTest: false, depthWrite: false,
+      uniforms: { uCiel: { value: ciel }, uPlace: { value: ciel.matrix }, uForce: { value: 0 } },
+      vertexShader: 'uniform mat3 uPlace;\nvarying vec2 vPlace;\nvoid main() { vPlace = (uPlace * vec3(uv, 1.0)).xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D uCiel;\nuniform float uForce;\nvarying vec2 vPlace;\nvoid main() {\n  gl_FragColor = vec4(texture2D(uCiel, vPlace).rgb, uForce);\n  #include <colorspace_fragment>\n}'
+    });
+    const ecran = new T.Mesh(new T.PlaneGeometry(2, 2), matiere);
+    ecran.frustumCulled = false;
+    ecran.renderOrder = 999;         // après tout le reste, étiquettes comprises
+    scene.add(ecran);
+    return {
+      poser: force => { matiere.uniforms.uForce.value = force; ecran.visible = force > 0; },
+      retirer: () => { scene.remove(ecran); ecran.geometry.dispose(); matiere.dispose(); }
+    };
+  }
+
   /* --- Scan : tout ce qui dépasse la coupe est effacé, et la tranche brille --- */
   function creerCoupe() {
     const { T, scene, rendu, bornes: b } = monde, plan = new T.Plane(new T.Vector3(0, -1, 0), 0), groupe = new T.Group();
@@ -5368,7 +5447,7 @@ const cinema = (() => {
   function filmer(dt) {              // avance d'une image et place la caméra ; renvoie la pose
     film.t += dt;
     const pose = film.camera.pose(film.t, film), { p } = pose;
-    film.leve += (manque(p, film.camera.marge) - film.leve) * (1 - Math.exp(-dt * 6));       // jamais dans un bâtiment
+    film.leve += (manque(p, (film.vue || film).camera.marge) - film.leve) * (1 - Math.exp(-dt * 6));       // jamais dans un bâtiment
     p[1] += film.leve;
     film.vise = pose.c;
     return pose;
@@ -5526,10 +5605,10 @@ const reglagesCinema = (() => {
     bouton.classList.toggle('on', actif);
     bouton.classList.toggle('ouvert', actif);          // pour le bouton « retour » du téléphone
     bouton.textContent = cinema.enCours() ? '■ Stop' : viser ? 'Annuler' : 'Caméra';
-    pleinEcran(cinema.enCours() && monde.film.camera === CAMERAS.cinema);
+    pleinEcran(cinema.enCours() && !!monde.film.camera.plein);
   }
   const sortirPleinEcran = () => { if (document.fullscreenElement === vue) document.exitFullscreen().catch(() => {}); };
-  function pleinEcran(oui) {         // Cinéma se joue sans bouton, et sans les barres du téléphone
+  function pleinEcran(oui) {         // Cinéma et Spécial se jouent sans bouton, et sans les barres du téléphone
     vue.classList.toggle('plein', oui);
     if (!oui) return sortirPleinEcran();
     vue.requestFullscreen?.({ navigationUI: 'hide' })
@@ -5556,7 +5635,7 @@ const reglagesCinema = (() => {
   };
 
   /* --- Le panneau --- */
-  const curseurs = [['artiste', 3, 60, '/ élément'], ['cinema', 4, 60, '/ élément'], ['mono', 3, 30, '/ scène']].map(([id, min, max, unite]) => {
+  const curseurs = [['artiste', 3, 60, '/ élément'], ['cinema', 4, 60, '/ élément'], ['mono', 3, 30, '/ scène'], ['special', 4, 60, '/ vue']].map(([id, min, max, unite]) => {
     const sortie = faire('output'), curseur = faire('input', { type: 'range', min, max, step: 1 });
     const montrer = () => { curseur.value = reglesCamera[id]; sortie.textContent = `${reglesCamera[id]} s ${unite}`; };
     curseur.setAttribute('aria-label', `${CAMERAS[id].nom} : secondes ${unite}`);
@@ -5573,7 +5652,7 @@ const reglagesCinema = (() => {
     faire('div', { className: 'rangcam' }, faire('b', { textContent: 'Durées et ordre' }), faire('button', { id: 'fermerReglCam', textContent: '✕', onclick: fermer, ariaLabel: 'Fermer' })),
     faire('div', { id: 'corpsCam' }, ...curseurs.map(c => c.ligne),
       faire('div', { className: 'rangcam' }, faire('b', { textContent: 'Ordre des éléments' }), automatique, vider), aide, liste),
-    faire('div', { className: 'rangcam', id: 'piedCam' }, jouer('artiste'), jouer('cinema')));
+    faire('div', { className: 'rangcam', id: 'piedCam' }, jouer('artiste'), jouer('cinema'), jouer('special')));
   vue.append(panneau);
 
   function ouvrir() {
