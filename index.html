@@ -7117,6 +7117,13 @@ const ilots = (() => {
     return total;
   }
 
+  // Entouré de rues et minuscule : le milieu d'un rond-point. Entouré de rues, long et étroit : une esplanade, un terre-plein
+  function estPlace(p, lire) {
+    const tour = cotes(p).reduce((s, [a, b]) => s + long(a, b), 0), longueur = tour / 2, largeur = surface(p) / longueur;
+    const enferme = facade(p, lire) / tour;
+    return enferme > .9 && surface(p) < 30 || enferme > .75 && largeur < 5.5 && longueur > largeur * 6;
+  }
+
   /* --- Tout l'ensemble --- */
   function calculer() {
     const terrain = lireTerrain(origine.ilots || 0), nouveaux = [];
@@ -7126,10 +7133,11 @@ const ilots = (() => {
     // Une cour au milieu d'un bâtiment en carreaux reste une cour : seul le contour extérieur compte
     for (const f of libres) if (!estVoie(f)) { obstacles.push({ p: [f.p[0]] }); f.p.length && carreauxDe(f).forEach(k => occupes.add(k)); }
     obstacles.forEach(o => { o.boite = boite(o.p[0]); });
-    let remplis = 0, grands = 0;
+    let remplis = 0, grands = 0, places = 0;
     for (const ilot of trouver(terrain)) {
       if (ilot.taille > TROP_GRAND) grands++;
       if (!ilot.contour) continue;
+      if (estPlace(ilot.contour, terrain.lire)) { places++; continue; }
       const pris = ilot.points.filter(([i, j]) => occupes.has(`${Math.floor(terrain.x0 + i / FIN)},${Math.floor(terrain.y0 + j / FIN)}`)).length / ilot.points.length;
       if (pris > .65) continue;            // déjà bien rempli
       const avant = nouveaux.length;
@@ -7143,7 +7151,7 @@ const ilots = (() => {
       }
       if (nouveaux.length > avant) remplis++;
     }
-    return { nouveaux, remplis, grands };
+    return { nouveaux, remplis, grands, places };
   }
 
   /* --- Boutons, dans « Compléter ma carte » --- */
@@ -7162,11 +7170,12 @@ const ilots = (() => {
     dire('Remplissage des îlots…');
     setTimeout(() => {
       try {
-        const { nouveaux, remplis, grands } = calculer(), id = libres.reduce((m, f) => Math.max(m, f.id), -1) + 1;
+        const { nouveaux, remplis, grands, places } = calculer(), id = libres.reduce((m, f) => Math.max(m, f.id), -1) + 1;
         changer([...libres, ...nouveaux.map((f, i) => ({ ...f, id: id + i }))], origine.zones.length);
         dire([
           nouveaux.length ? `${nouveaux.length} immeubles inventés dans ${remplis} îlots. Annuler les retire d’un coup.` : 'Aucun îlot à remplir ici.',
           'Les vrais bâtiments, les jardins et tes dessins n’ont pas bougé.',
+          ...(places ? [`${places} esplanade(s) ou rond(s)-point(s) laissé(s) vide(s).`] : []),
           ...(grands ? [`${grands} très grand(s) terrain(s) laissé(s) vide(s).`] : [])
         ].join('\n'));
       } catch (e) { dire(`Le remplissage a échoué : ${e.message}`); }
