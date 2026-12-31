@@ -4737,7 +4737,7 @@ const cinema = (() => {
       const [x1, z1, x2, z2] = boite(pts), l = x2 - x1, p = z2 - z1;
       liste.push({ cle, nom: nom || sorte, x: (x1 + x2) / 2, z: (z1 + z2) / 2, r: hypot(l, p) / 2, h, cles: new Set(cles), faces, note: (nom ? 40 : 0) + min(30, l * p) + h * 4 });
     };
-    const coins = cles => cles.map(xy).flatMap(([x, y]) => [[x, y], [x + 1, y + 1]]);
+    const coins = cles => cles.flatMap(pointsDe).flatMap(([x, y]) => [[x, y], [x + 1, y + 1]]);
     const niveaux = n => `${n} niveau${n > 1 ? 'x' : ''}`;
     for (const [cle, type] of cases) {
       if (!aHauteur(type) || vus.has(cle)) continue;
@@ -4747,7 +4747,11 @@ const cinema = (() => {
       if (estTerrain(type)) ajouter(cle, coins(cles), .6, cles, [0, 0, 0, 0], nom, sorte);
       else ajouter(cle, coins(cles), n * NIVEAU, cles, beaute(cles), nom, `${sorte} · ${niveaux(n)}`);
     }
-    for (const f of libres) if (estBatiLibre(f)) ajouter(`l${f.id}`, f.p[0], f.h * NIVEAU, [`l${f.id}`], [0, 0, 0, 0], '', `Bâtiment oblique · ${niveaux(f.h)}`);
+    for (const f of libres) if (estBatiLibre(f)) {
+      const cle = `l${f.id}`;
+      vus.add(cle);
+      ajouter(cle, f.p[0], f.h * NIVEAU, [cle], [0, 0, 0, 0], zones.find(z => z.cases.includes(cle))?.nom || '', `${CATEGORIES[categorieDe(f)][0]} · ${niveaux(f.h)}`);
+    }
     for (const zone of zones) {      // jardins, places et rues qui ont une légende
       const cles = cellules(zone).filter(k => !vus.has(k));
       if (cles.length && cles.length === cellules(zone).length) ajouter(cles[0], coins(cles), .6, cles, [0, 0, 0, 0], zone.nom, zone.nom);
@@ -7336,7 +7340,8 @@ const ilots = (() => {
     maj();
   }
   function retirer() {
-    const reste = libres.filter(f => !f.i), n = libres.length - reste.length;
+    const gardes = new Set(zones.flatMap(z => z.cases));      // un immeuble recoloré ou nommé reste
+    const reste = libres.filter(f => !f.i || f.c || gardes.has(`l${f.id}`)), n = libres.length - reste.length;
     changer(reste, 0);
     dire(`${n} immeubles inventés retirés.`);
     maj();
@@ -7345,7 +7350,7 @@ const ilots = (() => {
     const reste = !!origine && (origine.ilots || 0) < origine.zones.length;
     $('ilRemplir').disabled = !reste;
     $('ilRemplir').textContent = reste ? 'Remplir les îlots vides' : 'Îlots déjà remplis';
-    $('ilRetirer').hidden = !libres.some(f => f.i);
+    $('ilRetirer').hidden = !libres.some(f => f.i && !f.c);
   }
   function installer() {
     const rang = document.createElement('div');
@@ -7442,7 +7447,7 @@ const maisons = (() => {
       return true;
     };
     for (const f of libres) {
-      if (!estBatiLibre(f) || f.i || f.d || surface(f.p[0]) < GRAND) continue;
+      if (!estBatiLibre(f) || f.i || f.d || f.c || surface(f.p[0]) < GRAND || zones.some(z => z.cases.includes(`l${f.id}`))) continue;
       const { id, ...forme } = f;
       if (traiter(f.p, f.h, { f: forme })) partis.add(id);
     }
@@ -7813,7 +7818,7 @@ function etapes() {                  // les lieux, puis les légendes : où rega
   });
   for (const zone of zones) {
     const [x, z] = centre3d(cellules(zone));
-    liste.push({ zone, titre: zone.nom, sous: CATEGORIES[cases.get(cellules(zone)[0])][0], x, z, d: 9, az: null });
+    liste.push({ zone, titre: zone.nom, sous: CATEGORIES[typeDe(cellules(zone)[0])][0], x, z, d: cellules(zone).some(estCleLibre) ? 20 : 9, az: null });
   }
   return liste;
 }
@@ -7969,7 +7974,7 @@ function cibles({ lieu, zone }) {
   if (!points.length) {
     const saut = Math.max(1, Math.floor(cles.length / 12));
     for (let i = 0; i < cles.length; i += saut) {
-      const [x, z] = xy(cles[i]), y = estBati(cases.get(cles[i])) ? etagesDe(cles[i]) * NIVEAU : .12;
+      const [x, z] = pointsDe(cles[i])[0], y = estBati(typeDe(cles[i])) ? niveauxDe(cles[i]) * NIVEAU : .12;
       for (const [a, b] of [[.5, .5], [.15, .15], [.85, .85]]) points.push({ x: x + a, y, z: z + b });
     }
   }
