@@ -145,9 +145,6 @@ html.hl #outils button[data-o=portail],html.hl #pivoter{display:none!important}
 .tetefac{display:flex;gap:8px;align-items:center}
 .tetefac>div{flex:1;text-align:center;line-height:1.3}
 .tetefac small{display:block;opacity:.65;font-size:11px}
-.infofac{display:flex;gap:10px}
-.infofac>div{flex:1;font-size:12px}
-#boussole{width:96px;height:96px;flex:none;border:1px solid var(--ligne);border-radius:9px}
 .rangfac{display:flex;gap:6px;align-items:center}
 .rangfac output{min-width:44px;text-align:center}
 #alerteFace{color:#ffb020;font-size:11px;margin:5px 0 0;white-space:pre-line}
@@ -445,6 +442,41 @@ html.hl #camera3d,.visite #camera3d,#menuCam[hidden]{display:none}
   #reglCam{left:auto;top:0;width:340px;height:auto;border-radius:0;border-top:0;border-left:1px solid var(--vert)}
 }
 #vue3d:has(#menuCam:not([hidden])) #info3d{display:none}
+/* ----- Half-Life : la 3D en haut, la façade qu'on modifie en bas ----- */
+html:has(#facade.ouvert) #vue3d.ouvert{bottom:auto;height:var(--part,40dvh)}
+html:has(#vue3d.ouvert) #facade.ouvert{top:var(--part,40dvh);gap:6px;padding:0 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--ligne)}
+html:has(#facade.ouvert) #vue3d :is(#haut3d,#cote3d,#info3d,#vueEtages,#manche,#altitude){display:none!important}
+#poignee{flex:none;height:18px;margin:0 -10px -4px;touch-action:none;cursor:ns-resize;display:grid;place-items:center}
+#poignee::before{content:'';width:44px;height:4px;border-radius:2px;background:#4a5f85}
+#facade .tetefac{flex:none}
+#alerteFace{margin:0}
+#alerteFace:empty{display:none}
+#batiFac{display:none;flex-direction:column;gap:6px;flex:none;font-size:12px}
+#facade.deplie #batiFac{display:flex}
+#titreHaut{flex:1}
+#facade #natureFac{width:auto;margin:0}
+#plierBati{--k:var(--orange);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
+#facade.deplie #plierBati{background:var(--k);color:#1c1000;font-weight:700}
+#barreFac{flex:none;display:flex;gap:6px;overflow-x:auto;margin:0 -10px;padding:0 10px}
+#barreFac #ajoutFac{display:flex;gap:6px}
+#facade #barreFac button{flex:none;white-space:nowrap}
+#facade :is(#reglageFac,.piedfac){flex:none}
+/* Téléphone couché : côte à côte */
+@media (max-height:480px) and (min-width:560px){
+  html:has(#facade.ouvert) #vue3d.ouvert{height:auto;bottom:0;right:55%}
+  html:has(#vue3d.ouvert) #facade.ouvert{top:0;left:45%;padding-top:8px;border-top:0;border-left:1px solid var(--ligne)}
+  #poignee{display:none}
+}
+#facade .tetefac{gap:6px}
+#facade .tetefac>div{font-size:13px;min-width:0}
+#facade .tetefac small{font-size:10.5px}
+#facade :is(.tetefac,#reglageFac,.piedfac) button{padding:0 9px;font-family:system-ui,sans-serif}
+#facade #copierFaces{flex:1;white-space:nowrap}
+#facade #reglageFac .rangfac{flex-wrap:nowrap}
+#mesureElement{flex:1;min-width:0;font-size:11px;opacity:.8;text-align:right}
+#facade #reglageFac [data-d]{flex:1;min-width:34px}
+#facade #barreFac button{padding:0 7px;font:600 11px system-ui,sans-serif}
+#facade #barreFac,#barreFac #ajoutFac{gap:4px}
 /* ----- Vue 3D : ce qui s'affiche, rangé derrière un seul bouton ----- */
 #vue3dBtn{--k:var(--violet);background:color-mix(in srgb,var(--k) 17%,#0b111e);border:1.5px solid color-mix(in srgb,var(--k) 62%,#0b111e);color:var(--k)}
 #vue3dBtn.on{background:var(--k);color:#03101a;font-weight:700}
@@ -681,38 +713,35 @@ html.hl #camera3d,.visite #camera3d,#menuCam[hidden]{display:none}
   <p id="info3d"></p>
 </div>
 <div id="facade">
+  <div id="poignee" aria-label="Agrandir la 3D ou la façade"></div>
   <div class="tetefac">
     <button id="tournerG" aria-label="Face à gauche">◀</button>
     <div><b id="nomFace"></b><small id="tailleFace"></small></div>
     <button id="tournerD" aria-label="Face à droite">▶</button>
+    <button id="plierBati">Étages</button>
     <button id="fermerFacade" aria-label="Fermer">✕</button>
   </div>
-  <div class="infofac">
-    <canvas id="boussole"></canvas>
-    <div>
-      <span id="titreHaut">Hauteur de la pièce</span>
-      <div class="rangfac"><button id="basPiece">−</button><output id="hautPiece"></output><button id="hautPlus">+</button></div>
-      <button id="natureFac" hidden></button>
-      <p id="alerteFace"></p>
-    </div>
+  <div id="batiFac">
+    <div class="rangfac"><span id="titreHaut">Hauteur de la pièce</span><button id="basPiece">−</button><output id="hautPiece"></output><button id="hautPlus">+</button><button id="natureFac" hidden></button></div>
+    <div id="rangPlanchers" class="rangfac" hidden></div>
+    <div id="rangToit" class="rangfac" hidden><span>Toit</span><button data-t="">Aucun</button><button data-t="plein">Plein</button><button data-t="terrasse">Terrasse</button></div>
   </div>
-  <div id="rangPlanchers" class="rangfac" hidden></div>
-  <div id="rangToit" class="rangfac" hidden><span>Toit</span><button data-t="">Aucun</button><button data-t="plein">Plein</button><button data-t="terrasse">Terrasse</button></div>
+  <p id="alerteFace"></p>
   <canvas id="vueFace"></canvas>
   <div id="reglageFac" hidden>
-    <div class="rangfac"><b id="nomElement"></b><output id="mesureElement"></output></div>
+    <div class="rangfac"><b id="nomElement"></b><output id="mesureElement"></output><button id="retirerElement">Retirer</button></div>
     <div class="rangfac">
       <span>L</span><button data-d="w-1">−</button><button data-d="w1">+</button>
       <span>H</span><button data-d="h-1">−</button><button data-d="h1">+</button>
-      <button id="mouvement"></button><button id="retirerElement">Retirer</button>
+      <button id="mouvement"></button>
     </div>
     <button id="balconFac" hidden>Ajouter un balcon devant</button>
   </div>
-  <div id="ajoutFac">
+  <div id="barreFac"><div id="ajoutFac">
     <button data-el="porte">Porte</button><button data-el="double">Double porte</button><button data-el="fenetre">Fenêtre</button>
     <button data-el="trou">Ouverture</button><button data-el="conduit">Conduit</button><button data-el="echelle">Échelle</button>
   </div>
-  <button id="etagerFen" hidden>Fenêtres à chaque étage</button>
+  <button id="etagerFen" hidden>Fenêtres à chaque étage</button></div>
   <div class="rangfac piedfac"><button id="copierFaces">Copier sur les autres faces</button><button id="annulerFac">↶</button><button id="voirFac" class="fort">Voir en 3D</button></div>
 </div>
 <div id="relief">
@@ -4120,10 +4149,10 @@ function poserCamera(dt = 0) {
     camera.lookAt(...pose.c);
     camera.rotateZ(pose.r || 0);
   } else if (mode === 'survol') {
-    camera.position.set(s.x + Math.sin(s.az) * Math.cos(s.inc) * s.d, Math.sin(s.inc) * s.d + .2, s.z + Math.cos(s.az) * Math.cos(s.inc) * s.d);
+    camera.position.set(s.x + Math.sin(s.az) * Math.cos(s.inc) * s.d, Math.sin(s.inc) * s.d + .2 + (s.h || 0), s.z + Math.cos(s.az) * Math.cos(s.inc) * s.d);
     const p = camera.position, cle = `${Math.floor(p.x)},${Math.floor(p.z)}`;
     if (estBati(cases.get(cle))) p.y = Math.max(p.y, etagesDe(cle) * NIVEAU + .4);      // jamais dans un bâtiment
-    camera.lookAt(s.x, .2, s.z);
+    camera.lookAt(s.x, .2 + (s.h || 0), s.z);
   } else {
     camera.position.set(o.x, o.y, o.z);
     camera.rotation.set(o.tangage, o.cap, 0, 'YXZ');
@@ -4187,8 +4216,8 @@ function animer3d() {                // ne dessine que si quelque chose bouge : 
     let bouge = !!monde.vol || !!monde.film;
     if (monde.mode === 'marche' && !monde.vol) bouge = marcher3d(dt) || bouge;
     const k = 1 - Math.exp(-dt * 16);
-    for (const n of ['x', 'z', 'd', 'az', 'inc']) {
-      const reste = monde.but[n] - monde.survol[n];
+    for (const n of ['x', 'z', 'd', 'az', 'inc', 'h']) {      // h : hauteur visée, pour une façade
+      const reste = (monde.but[n] ||= 0) - (monde.survol[n] ||= 0);
       if (Math.abs(reste) < .0005) monde.survol[n] = monde.but[n];
       else { monde.survol[n] += reste * k; bouge = true; }
     }
@@ -4196,7 +4225,7 @@ function animer3d() {                // ne dessine que si quelque chose bouge : 
     monde.camera.updateMatrixWorld();
     reglagesCinema.placerNumeros();
     if (!bouge || heure - (monde.tri || 0) > 120) { monde.tri = heure; placerNoms(); }
-    monde.rendu.render(monde.scene, monde.camera);
+    rendre3d();
     if (bouge) animer3d(); else monde.dernier = 0;
   }
 }
@@ -6919,21 +6948,6 @@ function tournerDehors(sens) {       // vu de dehors, la face de droite est la p
     face.lien = `${forme.id}:${r}:${k}`;
   }
 }
-function boussoleOblique() {
-  const [g, l, h] = preparer($('boussole')), { forme, x1, y1, dx, dy, long } = areteFace(), pts = forme.p[0];
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-  const ax = Math.min(...xs), bx = Math.max(...xs), ay = Math.min(...ys), by = Math.max(...ys);
-  const t = Math.min((l - 24) / (bx - ax), (h - 24) / (by - ay), 24), ox = l / 2 - (ax + bx) / 2 * t, oy = h / 2 - (ay + by) / 2 * t;
-  cheminAnneaux(g, forme.p, ox, oy, t);
-  g.fillStyle = '#2b3a5e';
-  g.fill('evenodd');
-  g.strokeStyle = '#00e5ff';
-  g.lineWidth = 3;
-  g.beginPath();
-  g.moveTo(ox + x1 * t, oy + y1 * t);
-  g.lineTo(ox + (x1 + dx * long) * t, oy + (y1 + dy * long) * t);
-  g.stroke();
-}
 function elementsObliques3d(groupe) {   // portes, fenêtres… posées sur les façades obliques
   const { T } = monde;
   for (const el of ouvertures) {
@@ -6953,6 +6967,132 @@ function elementsObliques3d(groupe) {   // portes, fenêtres… posées sur les 
     } else poser(el.a, el.w, el.z, el.h, .06, el.t === 'porte' ? TEINTES_EL.porte : el.t === 'fenetre' ? '#2a6f8c' : '#05080f');
   }
 }
+/* ---------- Façade et 3D ensemble : on voit où l'on travaille, en direct ---------- */
+let partage = null;                  // { avant : la vue à retrouver en sortant, plans, fantome, reperes, cle, centre }
+let prochaine3d = 0;
+function repereFace(p) {             // la façade dans le monde 3D : ses points, et le côté d'où on la regarde
+  let x1 = 0, z1 = 0, dx = 0, dz = 0, nx, nz;
+  if (face.lien) {
+    const a = areteFace();
+    [x1, z1, dx, dz, nx, nz] = [a.x1, a.y1, a.dx, a.dy, a.nx, a.ny];
+  } else {
+    const [px, py] = PAS[face.d], sens = face.dehors || estPlein(face.cle) ? 1 : -1;
+    if (p.o === 'h') { z1 = p.l; dx = 1; } else { x1 = p.l; dz = 1; }
+    [nx, nz] = [px * sens, py * sens];
+  }
+  return { nx, nz, bas: p.bas || 0, point: (a, z, ecart = 0) => [x1 + dx * a / 128 + nx * ecart, z / 128, z1 + dz * a / 128 + nz * ecart] };
+}
+function entrerPartage() {
+  const { T, scene, rendu, but } = monde, marche = monde.mode === 'marche';
+  if (marche) changerMode3d('survol');
+  const plan = () => new T.Plane(new T.Vector3(), 0), montre = [plan(), plan()], efface = [plan(), plan()];
+  partage = {
+    avant: { ...but, h: 0 }, marche, etage: etageVu, montre, efface, reperes: new T.Group(), teintes: new Map(), carre: new T.PlaneGeometry(1, 1),
+    fantome: new T.MeshBasicMaterial({ color: '#7fd4ff', transparent: true, opacity: .055, depthWrite: false, fog: false, clippingPlanes: efface })
+  };
+  scene.add(partage.reperes);
+  rendu.localClippingEnabled = true;
+  mesurer3d();
+  if (etageVu !== null) { etageVu = null; actualiser3D(); }        // la façade entière, pas seulement l'étage montré
+}
+function quitterPartage() {
+  if (!partage) return;
+  const { avant, marche, etage, reperes, teintes, carre, fantome } = partage;
+  partage = null;
+  monde.scene.remove(reperes);
+  carre.dispose();
+  fantome.dispose();
+  teintes.forEach(m => m.dispose());
+  monde.rendu.localClippingEnabled = false;
+  monde.bati.traverse(o => { if (o.material) o.material.clippingPlanes = null; });
+  Object.assign(monde.but, avant);
+  etageVu = etage;
+  mesurer3d();
+  actualiser3D();
+  if (marche) changerMode3d('marche');
+}
+function cadre3d(r, a, z, w, h, couleur, epais, fond) {      // un cadre posé sur la façade, visible même à travers les murs
+  const { T } = monde, { reperes, teintes, carre } = partage, tour = Math.atan2(r.nx, r.nz);
+  const matiere = opacite => {
+    const cle = couleur + opacite;
+    if (!teintes.has(cle)) teintes.set(cle, new T.MeshBasicMaterial({ color: couleur, transparent: true, opacity: opacite, depthTest: false, depthWrite: false, fog: false, toneMapped: false, side: T.DoubleSide }));
+    return teintes.get(cle);
+  };
+  const poser = (a1, z1, w1, h1, opacite) => {
+    const m = new T.Mesh(carre, matiere(opacite));
+    m.position.set(...r.point(a1 + w1 / 2, z1 + h1 / 2, .08));
+    m.rotation.y = tour;
+    m.scale.set(w1 / 128, h1 / 128, 1);
+    m.renderOrder = 20;
+    reperes.add(m);
+  };
+  const e = epais * 128;
+  poser(a, z, w, h, fond);
+  poser(a - e, z - e, w + 2 * e, e, 1);
+  poser(a - e, z + h, w + 2 * e, e, 1);
+  poser(a - e, z, e, h, 1);
+  poser(a + w, z, e, h, 1);
+}
+function suivreFace3d() {            // après chaque dessin de la façade : cadres, coupe et caméra
+  if (!monde || !ouverte3d() || !face?.vue) return;
+  if (!partage) entrerPartage();
+  const { p, s, x0 } = face.vue, r = repereFace(p), { but, survol } = monde, { montre, efface, reperes } = partage;
+  // Ce qui se trouve devant la façade devient transparent, le sol reste
+  const devant = face.dehors || face.lien || estPlein(face.cle) ? 1.3 : .3, o = r.point(0, 0), c = r.nx * o[0] + r.nz * o[2] + devant, sol = r.bas / 128 + .06;
+  montre[0].normal.set(-r.nx, 0, -r.nz); montre[0].constant = c;
+  montre[1].normal.set(0, -1, 0); montre[1].constant = sol;
+  efface[0].normal.set(r.nx, 0, r.nz); efface[0].constant = -c;
+  efface[1].normal.set(0, 1, 0); efface[1].constant = -sol;
+  // La caméra se place en face, un peu de côté ; elle suit la partie affichée d'un long mur
+  const large = Math.min(p.long / 128, 9), l = $('vueFace').clientWidth;
+  const milieu = p.long / 128 > large ? depuisEcran(p, borner((l / 2 - x0) / s, large * 64, p.long - large * 64), 0) : p.de + p.long / 2;
+  const cle = [face.lien, p.o, p.l, p.de, p.long, p.haut, r.nx, r.nz].join();
+  if (cle !== partage.cle) {
+    const zone = $('c3d'), aspect = zone.clientWidth / zone.clientHeight, t = Math.tan((aspect < 1 ? 60 : 48) * Math.PI / 360), haut = p.haut / 128;
+    const vers = Math.atan2(r.nx, r.nz) + .4;
+    Object.assign(but, {
+      h: (r.bas + p.haut / 2) / 128 - .2, inc: .34, az: survol.az + Math.atan2(Math.sin(vers - survol.az), Math.cos(vers - survol.az)),
+      d: Math.max((large / 2 + .3) / t / aspect, (haut / 2 + .35) / t) * 1.1 + .5
+    });
+  }
+  if (cle !== partage.cle || Math.abs(milieu - partage.milieu) > 1) [but.x, , but.z] = r.point(milieu, 0);
+  Object.assign(partage, { cle, milieu });
+  reperes.clear();
+  const epais = borner(but.d * .005, .012, .06);
+  cadre3d(r, p.de, r.bas, p.long, p.haut, '#00e5ff', epais, .06);
+  if (face.choisi) cadre3d(r, face.choisi.a, face.choisi.z, face.choisi.w, face.choisi.h, TEINTES_EL[face.choisi.t], epais, .35);
+  animer3d();
+}
+function suivreEnDirect() {          // pendant qu'on glisse : la 3D se refait aussi vite que le téléphone le permet
+  const debut = performance.now();
+  if (!partage || debut < prochaine3d) return;
+  actualiser3D();
+  prochaine3d = performance.now() + Math.max(60, (performance.now() - debut) * 3);
+}
+function rendre3d() {
+  const { rendu, scene, camera, bati } = monde;
+  if (!partage) return rendu.render(scene, camera);
+  bati.traverse(o => { if (o.material) Object.assign(o.material, { clippingPlanes: partage.montre, clipIntersection: true }); });
+  rendu.render(scene, camera);
+  // Second passage : ce qui a été coupé, comme du verre
+  const caches = scene.children.filter(o => o.visible && !o.isLight && o !== bati), fond = scene.background;
+  caches.forEach(o => { o.visible = false; });
+  Object.assign(scene, { background: null, overrideMaterial: partage.fantome });
+  rendu.autoClear = false;
+  rendu.render(scene, camera);
+  rendu.autoClear = true;
+  Object.assign(scene, { background: fond, overrideMaterial: null });
+  caches.forEach(o => { o.visible = true; });
+}
+const visible3d = vu => !partage || partage.montre.some(p => p.distanceToPoint(vu.point) >= 0);      // on ne touche pas ce qui est transparent
+
+new MutationObserver(() => { if (!$('facade').classList.contains('ouvert')) quitterPartage(); }).observe($('facade'), { attributes: true, attributeFilter: ['class'] });
+$('plierBati').onclick = () => $('facade').classList.toggle('deplie');
+$('poignee').onpointerdown = e => { try { $('poignee').setPointerCapture(e.pointerId); } catch (x) {} };
+$('poignee').onpointermove = e => {
+  if (!$('poignee').hasPointerCapture(e.pointerId)) return;
+  document.documentElement.style.setProperty('--part', `${borner(e.clientY - 9, innerHeight * .2, innerHeight * .62)}px`);
+};
 /* ---------- Profil Half-Life : choix du profil ---------- */
 function appliquerProfil() {
   const hl = profil === 'hl';
@@ -7123,7 +7263,7 @@ function modifierFace(action) {
 }
 function ouvrirFacade(cle, d, choisi = null, centre = null, { dehors = false, lien = null, niveau } = {}) {   // centre : point touché, en unités
   face = { cle, d, choisi, decale: 0, dehors, lien, niveau };
-  $('voirFac').textContent = ouverte3d() ? 'Retour à la 3D' : 'Voir en 3D';
+  $('voirFac').textContent = ouverte3d() ? '3D en grand' : 'Voir en 3D';
   $('facade').classList.add('ouvert');
   dessinerFace();
   if (centre === null || !face.vue) return;
@@ -7134,7 +7274,7 @@ function ouvrirFacade(cle, d, choisi = null, centre = null, { dehors = false, li
 function murTouche(p) {              // quel mur, vu de quel côté, à quel endroit ?
   const { T, camera, rayon, bati } = monde, zone = $('c3d');
   rayon.setFromCamera(new T.Vector2(p.x / zone.clientWidth * 2 - 1, 1 - p.y / zone.clientHeight * 2), camera);
-  const vu = rayon.intersectObjects(bati.children, false)[0];
+  const vu = rayon.intersectObjects(bati.children, false).find(visible3d);
   if (!vu || vu.point.y < .02) return null;        // le sol ou le vide
   const batiment = batimentTouche(vu, camera);
   if (batiment) return batiment;
@@ -7167,7 +7307,7 @@ function toucherHL(p, double) {      // un toucher ouvre le mur, deux touchers r
     if (point) Object.assign(but, { x: point.x, z: point.z, d: Math.max(3, but.d * .5) });
     return animer3d();
   }
-  const volume = volumeTouche(p), mur = volume ? null : murTouche(p);
+  const volume = partage ? null : volumeTouche(p), mur = volume ? null : murTouche(p);
   if (!volume && !mur) return;
   attenteHL = setTimeout(() => {
     if (!ouverte3d()) return;
@@ -7223,7 +7363,6 @@ function dessinerFace() {
     $('mouvement').textContent = MOUVEMENTS[el.m] || '';
     $('balconFac').hidden = !devantPorte(el).length || !videSous(el);
   }
-  dessinerBoussole(p);
 
   // Le mur vu de face : on tient au moins 4 carreaux à l'écran, le reste se fait glisser
   const [g, l, h] = preparer($('vueFace'));
@@ -7260,33 +7399,7 @@ function dessinerFace() {
   g.beginPath(); g.arc(px + 16 * s, sol - 65 * s, 8 * s, 0, 7); g.fill();
   g.fillStyle = '#dbeafe99'; g.font = '11px system-ui'; g.textAlign = 'center';
   g.fillText(elements.length ? 'Touche un élément, glisse-le ou tire son rond' : 'Ajoute un élément avec les boutons ci-dessous', l / 2, h - 7);
-}
-function dessinerBoussole(p) {       // la pièce vue d'en haut, le mur affiché en couleur
-  if (face.lien) return boussoleOblique();
-  const [g, l, h] = preparer($('boussole'));
-  const pts = piece().map(xy);
-  const x1 = Math.min(...pts.map(q => q[0])), x2 = Math.max(...pts.map(q => q[0])) + 1;
-  const y1 = Math.min(...pts.map(q => q[1])), y2 = Math.max(...pts.map(q => q[1])) + 1;
-  const t = Math.min((l - 24) / (x2 - x1), (h - 24) / (y2 - y1), 24), ox = l / 2 - (x1 + x2) / 2 * t, oy = h / 2 - (y1 + y2) / 2 * t;
-  g.fillStyle = '#2b3a5e';
-  for (const [x, y] of pts) g.fillRect(ox + x * t, oy + y * t, t + .5, t + .5);
-  if (face.niveau !== undefined) {   // les cloisons de l'étage
-    g.strokeStyle = '#8fa6c4';
-    g.lineWidth = 1;
-    for (const bord of interieurA(face.cle).murets.get(face.niveau)) {
-      const [a, b, sens] = xy3(bord);
-      g.beginPath(); g.moveTo(ox + a * t, oy + b * t); g.lineTo(ox + (a + (sens === 'h')) * t, oy + (b + (sens === 'v')) * t); g.stroke();
-    }
-  }
-  g.strokeStyle = '#00e5ff'; g.lineWidth = 3;
-  for (const bord of p.bords) {
-    const [a, b, sens] = bord.split(',');
-    g.beginPath(); g.moveTo(ox + a * t, oy + b * t);
-    g.lineTo(ox + (+a + (sens === 'h')) * t, oy + (+b + (sens === 'v')) * t); g.stroke();
-  }
-  const [x, y] = xy(face.cle);
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(ox + (x + .5) * t, oy + (y + .5) * t, 3, 0, 7); g.fill();
-  g.font = '10px system-ui'; g.textAlign = 'center'; g.fillText('N', l / 2, 10);
+  suivreFace3d();
 }
 function ajouterElement(genre) {
   const p = face.vue.p;
@@ -7403,6 +7516,7 @@ function brancherFacade() {
       el.a = depuisEcran(p, x, el.w);
     }
     dessinerFace();
+    if (el) suivreEnDirect();
   });
   const lacher = e => {
     if (!prise || e.pointerId !== prise.id) return;
