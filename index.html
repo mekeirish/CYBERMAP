@@ -206,6 +206,8 @@ header button::before,#histo button::before,#ouvrir3d::before,#outils button::be
 #bascules button{display:flex;align-items:center;gap:8px;height:38px;padding:0 10px;border-radius:9px;font:12px system-ui,sans-serif;opacity:1;color:#8fa6c4;box-shadow:none}
 #bascules button::before{content:'';width:9px;height:9px;flex:none;border-radius:50%;background:#3a4a68}
 #bascules button.on{color:var(--texte);border-color:var(--cyan)}
+#bascules button[hidden]:not(#_){display:none}
+#bascules #distancesPlan{grid-column:1/-1}
 #bascules button.on::before{background:var(--vert);box-shadow:0 0 7px var(--vert)}
 
 /* ----- Sur le plan : annuler à gauche, voir à droite ----- */
@@ -278,15 +280,15 @@ html.visite #btnExtra{display:none}
 #exZone{flex:1;min-height:180px;position:relative;border:1px solid var(--ligne);border-radius:10px;overflow:hidden;background:#0b111e;isolation:isolate}
 #exPlan{position:absolute;inset:0;width:100%;height:100%}
 #exPlan .maplibregl-ctrl-attrib{color:#333}
-#exCadre{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:3px solid #ffb547;pointer-events:none;z-index:2;box-shadow:0 0 0 1px #000a}
+#exCadre{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);--k:#ff8a00;border:1.5px solid color-mix(in srgb,var(--k) 70%,#0000);pointer-events:none;z-index:2}
+/* Quatre équerres bien visibles : rien ne couvre la carte */
+#exCadre::before{content:'';position:absolute;inset:-4px;filter:drop-shadow(0 0 1px #000);background:linear-gradient(var(--k) 0 0) 0 0/24px 4px,linear-gradient(var(--k) 0 0) 0 0/4px 24px,linear-gradient(var(--k) 0 0) 100% 0/24px 4px,linear-gradient(var(--k) 0 0) 100% 0/4px 24px,linear-gradient(var(--k) 0 0) 0 100%/24px 4px,linear-gradient(var(--k) 0 0) 0 100%/4px 24px,linear-gradient(var(--k) 0 0) 100% 100%/24px 4px,linear-gradient(var(--k) 0 0) 100% 100%/4px 24px;background-repeat:no-repeat}
 #extra #exNord{min-width:64px}
 /* Compléter : zones déjà prises en vert, partie commune hachurée, nouveau cadre en orange */
 #exModes button:disabled{opacity:.4}
 #exPrises{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
-#exPrises div{position:absolute;box-sizing:border-box}
-#exPrises .prise{border:2px solid #0fae6c;background:#19d98a3d;display:grid;place-items:center;font:700 22px system-ui,sans-serif;color:#04301d;text-shadow:0 0 6px #fff,0 0 6px #fff}
-#exPrises .commune{background:repeating-linear-gradient(45deg,#ff8a0099 0 5px,#0000 5px 11px)}
-#extra:not(.completer) #exCadre{border-color:#4dffb0}
+#exPrises canvas{position:absolute;inset:0;width:100%;height:100%}
+#extra:not(.completer) #exCadre{--k:#00b368}
 #exCadre.alerte{border-style:dashed}
 #extra:not(.completer) :is(#exVoisines,#exBilan),#extra.completer :is(#exRecherche,#exTourner,#exRangEtages,#exRangSatellite){display:none}
 #exVoisines button{width:48px;color:var(--orange);border-color:#ffb54777}
@@ -302,7 +304,7 @@ html.visite #barreLibres{display:none}
 #exForme{position:absolute;left:8px;top:8px;z-index:4;display:flex;border-radius:9px;overflow:hidden;box-shadow:0 1px 6px #000a}
 #extra #exForme button{min-height:34px;border-radius:0;background:#0b111ef2;border-color:#ffb54799}
 #extra #exForme button.on{background:var(--orange);border-color:var(--orange)}
-#exPeinture{position:absolute;inset:0;width:100%;height:100%;z-index:3;opacity:.5;pointer-events:none;touch-action:none}
+#exPeinture{position:absolute;inset:0;width:100%;height:100%;z-index:3;opacity:.38;pointer-events:none;touch-action:none}
 #extra.pinceau #exPeinture{pointer-events:auto;cursor:crosshair}
 #extra:not(.pinceau) :is(#exPinceau,#exSens),#extra:not(.completer) #exSens{display:none}
 #extra.pinceau :is(#exCadre,#exVoisines,#exLibre){display:none}
@@ -311,8 +313,6 @@ html.visite #barreLibres{display:none}
 #exPinceau i{display:block;border-radius:50%;background:currentColor}
 #extra #exPinceau button:disabled{opacity:.4}
 #extra #exMoins.on,#extra.enlever #exGenerer{background:var(--rouge);border-color:var(--rouge);color:#220309}
-#exPrises .peinte{border:0;background:none}
-#exPrises .peinte canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.42;z-index:-1}
 #exEtages{height:36px;border-radius:9px;border:1px solid var(--ligne);background:#0b111e;color:var(--texte);padding:0 8px}
 #exRapport{margin:0;white-space:pre-line;max-height:24vh;overflow:auto;color:#8fa6c4;user-select:text}
 #extra #exGenerer{height:46px;font-size:15px;font-weight:700;background:var(--vert);border-color:var(--vert);color:#03140c}
@@ -467,12 +467,13 @@ html:not(.visite) #vue3d.custom:not(.marche) #cote3d{bottom:calc(132px + env(saf
 #volet3d.ouvert{display:block}
 #volet3d>*+*{margin-top:4px}
 #volet3d #rangLeg3d{gap:4px}
-#cote3d #volet3d :is(#noms3d,#legendes3d,#grille3d):not(#_):not(#_){display:flex;align-items:center;gap:10px;flex:1;width:100%;height:42px;padding:0 12px;border:0;border-radius:8px;background:#111a2c;color:#8fa6c4;font:13px system-ui,sans-serif;box-shadow:none}
-#cote3d #volet3d :is(#noms3d,#legendes3d,#grille3d).on:not(#_):not(#_){color:var(--texte)}
-#volet3d :is(#noms3d,#legendes3d,#grille3d)::before{content:'';flex:none;width:9px;height:9px;border-radius:50%;background:#3a4a68}
-#volet3d :is(#noms3d,#legendes3d,#grille3d).on::before{background:var(--vert)}
+#cote3d #volet3d :is(#noms3d,#legendes3d,#grille3d,#distances3d):not(#_):not(#_){display:flex;align-items:center;gap:10px;flex:1;width:100%;height:42px;padding:0 12px;border:0;border-radius:8px;background:#111a2c;color:#8fa6c4;font:13px system-ui,sans-serif;box-shadow:none}
+#cote3d #volet3d :is(#noms3d,#legendes3d,#grille3d,#distances3d).on:not(#_):not(#_){color:var(--texte)}
+#volet3d :is(#noms3d,#legendes3d,#grille3d,#distances3d)::before{content:'';flex:none;width:9px;height:9px;border-radius:50%;background:#3a4a68}
+#volet3d :is(#noms3d,#legendes3d,#grille3d,#distances3d).on::before{background:var(--vert)}
 #cote3d #volet3d #choixLeg3d{flex:none;width:42px;height:42px;border-radius:8px}
 #volet3d #listeLeg3d{width:auto;max-height:34vh;border:0;border-top:1px solid var(--ligne);border-radius:0;background:none}
+#volet3d #distances3d[hidden]:not(#_):not(#_):not(#_){display:none}
 #vue3d:has(#volet3d.ouvert) #info3d{display:none}
 .visite #cote3d #vue3dBtn{width:66px}
 .visite #volet3d{right:0;top:88px;bottom:auto}
@@ -873,7 +874,8 @@ function charger(p) {
   historique = [];
   refaire = [];
   selection.clear();
-  if (p.vue) vue = p.vue; else centrer();
+  const rapprochee = distances.adapter();      // deux quartiers très éloignés sont rapprochés à l'écran
+  if (p.vue && !rapprochee) vue = p.vue; else centrer();
   actualiser3D(true);
 }
 let minuterie = 0;
@@ -924,6 +926,7 @@ function memoriser(avant) {
   // Sur une grande carte, chaque étape pèse lourd : on en garde un peu moins
   while (historique.length > 100 || historique.length > 5 && historique.length * avant.length > 3e7) historique.shift();
   refaire = [];                      // nouvelle action : plus rien à rétablir
+  distances.suivre();
   sauver();
 }
 function majBoutons() {
@@ -1641,6 +1644,7 @@ function afficher() {
   peindreCadre(ctx, vue.x, vue.y, vue.t);
   reglerRatio(13 / vue.t);
   if (options.leg) peindreLegendes(ctx, vue.x, vue.y, vue.t, legendesEcran());
+  distances.peindre(ctx, vue.x, vue.y, vue.t);
   peindreGuides();
   peindreEbauche();
   placerBoutons();
@@ -2537,6 +2541,7 @@ function placerDansLOrdre(ordre, reperes, poses) {
         if (croise([a - RATIO * .3, b - RATIO * .3, c + RATIO * .3, e + RATIO * .3], autre.boite)) note += 400;
         if (autre.elements.some(q => croise([q.a[0], q.a[1], q.a[0], q.a[1]], pose.boite))) note += 60;
       }
+      if (distances.boites().some(q => croise(q, pose.boite))) note += 300;
       for (const { elements: siens } of reperes) for (const q of siens) if (croise([q.a[0], q.a[1], q.a[0], q.a[1]], pose.boite)) note += 60;
       let couverts = 0, total = 0;
       const pas = Math.max(1, Math.round(RATIO));
@@ -2869,6 +2874,7 @@ function rendreVue(zone, t, poses, decoupe) {
   g.restore();
   if (!decoupe) peindreCadre(g, ox, oy, t);
   peindreLegendes(g, ox, oy, t, poses);
+  distances.peindre(g, ox, oy, t, decoupe);
   return img;
 }
 function legendesCadre() {           // légendes recalculées pour le contenu du cadre seul
@@ -3502,9 +3508,13 @@ document.querySelectorAll('#bascules button').forEach(b => {
 function voyager(de, vers) {         // Annuler et Rétablir : même trajet, dans les deux sens
   if (!de.length) return;
   vers.push(instantane());
-  const s = JSON.parse(de.pop());
+  const s = JSON.parse(de.pop()), vues = reglesCamera.vues, plis = JSON.stringify(origine?.plis);
   cases = new Map(s.c); cadre = s.f; zones = s.z;
   lireMurs(s.m); lireEtages(s.e); lieux = s.l || []; libres = s.li || []; origine = s.g || null;
+  if (JSON.stringify(origine?.plis) !== plis) {     // l'étape date d'un autre état des distances : les vues Custom suivent
+    reglesCamera = { ...reglesCamera, vues: distances.convertir(vues, plis && JSON.parse(plis), origine?.plis) };
+  }
+  distances.adapter();
   selection.clear();
   sauver(); afficher(); actualiser3D(true);
 }
@@ -3966,6 +3976,7 @@ function construireSol() {           // le plan lui-même sert de sol : routes, 
   sol.add(plan);
 
   construireVoies3d(sol);
+  distances.poser3d(sol);
   construireTrottoirs(sol, plan.material, b);
   construireMurs3d(sol);
 
@@ -4756,7 +4767,7 @@ function construireNoms() {          // légendes du plan et lieux enregistrés,
   vider3d(noms);
   monde.etiquettes = [];
   const etiquette = (titre, sous, type, ancres, donnees) => {
-    const couleur = CATEGORIES[type][1];
+    const couleur = CATEGORIES[type]?.[1] || '#00e5ff';
     const mesure = document.createElement('canvas').getContext('2d');
     mesure.font = '600 28px system-ui, sans-serif';
     let l = mesure.measureText(titre).width;
@@ -4792,6 +4803,8 @@ function construireNoms() {          // légendes du plan et lieux enregistrés,
       const [x, z] = centre3d(grand.cles);
       etiquette(zone.nom, options.souvenirs ? zone.annee || '' : '', grand.type, [{ p: new T.Vector3(x, haut + .25, z) }], { zone });
     }
+  for (const lien of distances.liens())      // la vraie distance entre deux quartiers rapprochés
+    etiquette(distances.texte(lien.m), '', '', [{ p: new T.Vector3((lien.a[0] + lien.b[0]) / 2, .3, (lien.a[1] + lien.b[1]) / 2) }], { lien });
   for (const o of monde.bati.children)       // les lieux : leur nom est écrit au-dessus de leur entrée
     if (o.userData.enseigne) o.visible = monde.avecNoms;
 }
@@ -4914,17 +4927,27 @@ function animer3d() {                // ne dessine que si quelque chose bouge : 
 }
 function cadrer3d(dessus) {          // toute la carte dans l'écran, au plus près
   const { T, centre, bornes: b, but, sommet } = monde, essai = monde.camera.clone();
-  const az = dessus ? Math.round(but.az / (2 * Math.PI)) * 2 * Math.PI : but.az, inc = dessus ? 1.55 : .72;
+  const inc = dessus ? 1.55 : .72;
+  let az = dessus ? Math.round(but.az / (2 * Math.PI)) * 2 * Math.PI : but.az;
   const coins = [b.x1, b.x2].flatMap(x => [b.y1, b.y2].flatMap(z => [0, sommet].map(y => new T.Vector3(x, y, z))));
   essai.far = 1e5;
   essai.updateProjectionMatrix();
-  let d = 4;
-  for (; d < 2000; d *= 1.04) {
-    essai.position.set(centre[0] + Math.sin(az) * Math.cos(inc) * d, Math.sin(inc) * d, centre[1] + Math.cos(az) * Math.cos(inc) * d);
-    essai.lookAt(centre[0], 0, centre[1]);
-    essai.updateMatrixWorld();
-    if (coins.every(p => { const q = p.clone().project(essai); return q.z < 1 && Math.abs(q.x) < .97 && Math.abs(q.y) < .72; })) break;
-  }
+  const reculer = az => {
+    let d = 4;
+    for (; d < 4000; d *= 1.04) {
+      essai.position.set(centre[0] + Math.sin(az) * Math.cos(inc) * d, Math.sin(inc) * d, centre[1] + Math.cos(az) * Math.cos(inc) * d);
+      essai.lookAt(centre[0], 0, centre[1]);
+      essai.updateMatrixWorld();
+      if (coins.every(p => { const q = p.clone().project(essai); return q.z < 1 && Math.abs(q.x) < .97 && Math.abs(q.y) < .72; })) break;
+    }
+    return d;
+  };
+  let d = reculer(az);
+  if (!dessus && distances.liens().length)           // plusieurs quartiers : on tourne la carte pour les voir au plus près
+    for (let i = 1; i < 12; i++) for (const sens of [1, -1]) {
+      const essaiAz = but.az + sens * i * Math.PI / 12, e = reculer(essaiAz);
+      if (e < d * .97) { d = e; az = essaiAz; }
+    }
   Object.assign(but, { x: centre[0], z: centre[1], az, inc, d });
   animer3d();
 }
@@ -5072,6 +5095,7 @@ function toucher3d(p, double) {      // quel nom, quel bâtiment, quel carreau, 
   rayon.setFromCamera(new T.Vector2(p.x / zone.clientWidth * 2 - 1, 1 - p.y / zone.clientHeight * 2), camera);
   const nom = rayon.intersectObjects(etiquettes.filter(s => s.visible), false)[0]?.object.userData;
   const choix = monde.choix;
+  if (nom?.lien && !choix?.etendre) return distances.voyager3d(nom.lien);
   if (nom?.lieu && !choix?.etendre) return choisir3d(nom.lieu.cases[0], nom.lieu.niveau, ...(estCleLibre(nom.lieu.cases[0]) ? [nom.lieu.face, nom.lieu.place] : []));
   const carre = rayon.intersectObjects(volumes, false)[0], lisse = toucheLisse(rayon);
   const devant = lisse && (!carre || lisse.distance < carre.distance), vu = devant ? lisse : carre;
@@ -7850,6 +7874,270 @@ function installerInterface() {
   new MutationObserver(synchroRetour).observe(volet, { attributes: true, attributeFilter: ['class'] });
 }
 installerInterface();
+/* ---------- Distances rapprochées : le grand vide entre deux quartiers est réduit, leur forme ne change pas ---------- */
+// origine.plis = { x: [[milieu, retrait]…], y: […], liens }. « milieu » : le milieu du vide, en vraies distances ;
+// « retrait » : les carreaux enlevés. Ce qui est au-delà du milieu recule d'autant : l'opération est exacte dans les deux sens.
+// origine.zones reste toujours en vraies distances : Extrapoler déplie la carte pendant qu'il travaille.
+const distances = (() => {
+  const VIDE = 45, RESTE = 20;             // un vide de plus de 45 carreaux (150 m) est ramené à 20 (65 m)
+  const PAQUET = 15;                       // côté des paquets de carreaux, pour reconnaître les quartiers
+  const actives = () => options.distances !== 'reelles';
+  const milieu = pts => [0, 1].map(i => pts.reduce((s, p) => s + p[i], 0) / pts.length);
+  const pointsDUneForme = f => estVoie(f) ? f.p : f.p[0];
+
+  // De combien bouge un point : en rapprochant (sens 1), ou en revenant aux vraies distances (sens -1)
+  function ecart(v, plis, sens) {
+    let total = 0;
+    for (const [centre, retrait] of plis) {
+      const limite = sens > 0 ? centre : centre - total - retrait / 2;
+      if (v > limite) total += retrait;
+    }
+    return -sens * total;
+  }
+  const bougerVues = (vues, plis, sens) => vues.map(v => {          // une vue Custom reste attachée au quartier qu'elle regarde
+    const dx = ecart(v.c[0], plis.x, sens), dy = ecart(v.c[2], plis.y, sens), bouger = ([x, h, y]) => [x + dx, h, y + dy];
+    return { ...v, p: bouger(v.p), c: bouger(v.c) };
+  });
+  function convertir(vues, depart, arrivee) {        // d'un état des distances à un autre
+    if (!vues) return vues;
+    if (depart) vues = bougerVues(vues, depart, -1);
+    return arrivee ? bougerVues(vues, arrivee, 1) : vues;
+  }
+  function deplacer(plis, sens) {          // toute la carte : carreaux, murs, hauteurs, formes, légendes, lieux, cadre et vues Custom
+    const ici = (x, y) => [ecart(x, plis.x, sens), ecart(y, plis.y, sens)];
+    const cle = k => {
+      if (estCleLibre(k)) return k;
+      const [x, y] = xy(k), [dx, dy] = ici(x + .5, y + .5);
+      return `${x + dx},${y + dy}`;
+    };
+    const reperes = zones.map(z => { const k = cellules(z)[0]; return k === undefined ? null : pointsDe(k)[0]; });
+    zones = zones.map((z, i) => {
+      const suite = { ...z, cases: z.cases.map(cle) };
+      if (z.pos && reperes[i]) { const [dx, dy] = ici(...reperes[i]); suite.pos = { ...z.pos, x: z.pos.x + dx, y: z.pos.y + dy }; }
+      return suite;
+    });
+    cases = new Map([...cases].map(([k, type]) => [cle(k), type]));
+    lireEtages(ecrireEtages().map(([k, ...reste]) => [cle(k), ...reste]));
+    lireMurs(ecrireMurs().map(mur => {
+      const [x, y, ...reste] = mur.split(','), [dx, dy] = ici(+x + .5, +y + .5);
+      return [+x + dx, +y + dy, ...reste].join();
+    }));
+    lieux = lieux.map(l => ({ ...l, cases: l.cases.map(cle) }));
+    libres = libres.map(f => {
+      const [dx, dy] = ici(...milieu(pointsDUneForme(f))), bouger = ([x, y]) => [x + dx, y + dy];
+      return dx || dy ? { ...f, p: estVoie(f) ? f.p.map(bouger) : f.p.map(a => a.map(bouger)) } : f;
+    });
+    if (cadre) {
+      const [ax, ay] = ici(cadre.x + .5, cadre.y + .5), [bx, by] = ici(cadre.x + cadre.l - .5, cadre.y + cadre.h - .5);
+      cadre = { x: cadre.x + ax, y: cadre.y + ay, l: Math.max(1, cadre.l + bx - ax), h: Math.max(1, cadre.h + by - ay) };
+    }
+    if (reglesCamera.vues) reglesCamera = { ...reglesCamera, vues: bougerVues(reglesCamera.vues, plis, sens) };
+    selection.clear();
+  }
+
+  /* --- Repérer les vides et les quartiers --- */
+  const emprises = () => [
+    ...[...cases.keys(), ...murs].map(k => { const [x, y] = xy(k); return [x, y, x + 1, y + 1]; }),
+    ...libres.map(f => {
+      const pts = pointsDUneForme(f), r = estVoie(f) ? f.w / 2 : 0, v = i => pts.map(p => p[i]);
+      return [Math.min(...v(0)) - r, Math.min(...v(1)) - r, Math.max(...v(0)) + r, Math.max(...v(1)) + r];
+    })
+  ];
+  function vides(liste, axe) {             // les bandes où il n'y a rien du tout, d'un bord à l'autre de la carte
+    const tri = liste.map(e => [e[axe], e[axe + 2]]).sort((a, b) => a[0] - b[0]), plis = [];
+    let fin = Infinity;
+    for (const [a, b] of tri) {
+      if (a - fin > VIDE) plis.push([(a + fin) / 2, Math.floor(a - fin - RESTE), fin, a]);
+      fin = fin === Infinity ? b : Math.max(fin, b);
+    }
+    return plis;
+  }
+  function quartiers(liste) {              // les emprises regroupées par voisinage
+    const paquets = new Map(), groupes = [], vus = new Set();
+    for (const e of liste) {
+      const k = `${Math.floor((e[0] + e[2]) / 2 / PAQUET)},${Math.floor((e[1] + e[3]) / 2 / PAQUET)}`;
+      if (!paquets.has(k)) paquets.set(k, []);
+      paquets.get(k).push(e);
+    }
+    for (const depart of paquets.keys()) {
+      if (vus.has(depart)) continue;
+      const pile = [depart], groupe = [];
+      vus.add(depart);
+      while (pile.length) {
+        const k = pile.pop(), [x, y] = xy(k);
+        groupe.push(...paquets.get(k));
+        for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+          const q = `${x + i},${y + j}`;
+          if (paquets.has(q) && !vus.has(q)) { vus.add(q); pile.push(q); }
+        }
+      }
+      groupes.push(groupe);
+    }
+    return groupes;
+  }
+  const loin = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  function plusProches(a, b) {             // les deux points qui se font face
+    const pres = (liste, p) => liste.reduce((m, e) => {
+      const q = [Math.max(e[0], Math.min(e[2], p[0])), Math.max(e[1], Math.min(e[3], p[1]))];
+      return !m || loin(q, p) < loin(m, p) ? q : m;
+    }, null);
+    let q = pres(b, milieu(a.map(e => [(e[0] + e[2]) / 2, (e[1] + e[3]) / 2]))), p;
+    for (let i = 0; i < 4; i++) { p = pres(a, q); q = pres(b, p); }
+    return [p, q];
+  }
+  function relier(liste, plis) {           // un trait entre quartiers voisins, avec la vraie distance
+    const groupes = quartiers(liste).sort((a, b) => b.length - a.length).slice(0, 12), liens = [], faits = [groupes[0]], reste = groupes.slice(1);
+    const plie = ([x, y]) => [x + ecart(x, plis.x, 1), y + ecart(y, plis.y, 1)];
+    const vue = g => {                     // où poser la caméra pour voir tout le quartier
+      const b = [0, 1].map(i => Math.min(...g.map(e => e[i]))), c = [2, 3].map(i => Math.max(...g.map(e => e[i])));
+      return [...plie([(b[0] + c[0]) / 2, (b[1] + c[1]) / 2]), Math.max(c[0] - b[0], c[1] - b[1], 8)].map(v => Math.round(v * 10) / 10);
+    };
+    while (reste.length) {
+      let mieux = null;
+      for (const a of faits) for (const b of reste) {
+        const [p, q] = plusProches(a, b);
+        if (!mieux || loin(p, q) < mieux.d) mieux = { a, b, p, q, d: loin(p, q) };
+      }
+      const { a, b, p, q, d } = mieux, [u, v] = [plie(p), plie(q)];
+      if (d - loin(u, v) > 10) liens.push({ a: u, b: v, m: Math.round(d * origine.pas), de: vue(a), vers: vue(b) });
+      faits.push(b);
+      reste.splice(reste.indexOf(b), 1);
+    }
+    return liens;
+  }
+
+  /* --- Les deux états de la carte --- */
+  // Un vide déjà réduit l'est toujours de la même façon : ce qu'on a dessiné en travers se retrouve à l'identique
+  const reprendre = (plis, avant = []) => plis.map(([centre, retrait, a, b]) =>
+    avant.find(([c, n]) => c - n / 2 > a - 1 && c + n / 2 < b + 1) || [centre, retrait]);
+  function calculer() {
+    if (!origine) return null;
+    const liste = emprises(), { memoirePlis: avant } = origine;
+    const x = liste.length ? reprendre(vides(liste, 0), avant?.x) : [], y = liste.length ? reprendre(vides(liste, 1), avant?.y) : [];
+    if (!x.length && !y.length) return null;
+    return { x, y, liens: relier(liste, { x, y }) };
+  }
+  function deplier() {                     // retour aux vraies distances
+    if (!origine?.plis) return false;
+    const { plis, ...reste } = origine;
+    deplacer(plis, -1);
+    origine = { ...reste, memoirePlis: { x: plis.x, y: plis.y } };
+    return true;
+  }
+  let attente = 0;
+  function suivre() {                      // un quartier effacé ou modifié : son trait suit
+    clearTimeout(attente);
+    if (origine?.plis) attente = setTimeout(() => {
+      if (!origine?.plis || VISITE) return;
+      const { plis } = origine, liste = emprises().map(([a, b, c, d]) => {
+        const dx = ecart((a + c) / 2, plis.x, -1), dy = ecart((b + d) / 2, plis.y, -1);
+        return [a + dx, b + dy, c + dx, d + dy];
+      });
+      const nouveaux = liste.length ? relier(liste, plis) : [];
+      if (JSON.stringify(nouveaux) === JSON.stringify(plis.liens)) return;
+      origine = { ...origine, plis: { ...plis, liens: nouveaux } };
+      sauver();
+      afficher();
+      actualiser3D(true);
+    }, 400);
+  }
+  const auTravail = () => VISITE || $('extra')?.classList.contains('ouvert');
+  function adapter() {                     // met la carte dans l'état choisi ; vrai si elle a changé
+    if (auTravail()) return false;
+    let change = false;
+    if (!actives()) change = deplier();
+    else if (origine && !origine.plis) {
+      const plis = calculer();
+      if (plis) { deplacer(plis, 1); origine = { ...origine, plis }; change = true; }
+    }
+    maj();
+    return change;
+  }
+  const liens = () => origine?.plis?.liens || [];
+  const texte = m => m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(m / 10) * 10} m`;
+
+  /* --- Le trait et la distance, sur le plan et dans le PNG --- */
+  const demiPastille = m => [(texte(m).length * .6 + 1.1) * RATIO * .4, RATIO * .68];      // moitié de la largeur et de la hauteur, en carreaux
+  const boites = () => liens().map(({ a, b, m }) => {          // la place des distances : les légendes automatiques l'évitent
+    const [x, y] = milieu([a, b]), [l, h] = demiPastille(m);
+    return [x - l, y - h, x + l, y + h];
+  });
+  function peindre(g, ox, oy, t, zoom) {    // dans un zoom du cadre, seulement si les deux bouts y sont
+    const f = t * RATIO * .8;
+    g.save();
+    g.lineCap = 'round';
+    const dedans = ([x, y]) => !zoom || x >= zoom.x && y >= zoom.y && x <= zoom.x + zoom.l && y <= zoom.y + zoom.h;
+    for (const { a, b, m } of liens().filter(l => dedans(l.a) && dedans(l.b))) {
+      const [x1, y1, x2, y2] = [ox + a[0] * t, oy + a[1] * t, ox + b[0] * t, oy + b[1] * t], x = (x1 + x2) / 2, y = (y1 + y2) / 2;
+      g.strokeStyle = '#00e5ffb0';
+      g.lineWidth = f * .11;
+      g.setLineDash([f * .5, f * .5]);
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = '#00e5ff';
+      for (const [u, v] of [[x1, y1], [x2, y2]]) { g.beginPath(); g.arc(u, v, f * .2, 0, 7); g.fill(); }
+      g.font = `700 ${f}px ui-monospace, monospace`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const [l, h] = demiPastille(m).map(v => v * 2 * t);
+      g.beginPath(); g.roundRect(x - l / 2, y - h / 2, l, h, h / 2);
+      g.fillStyle = '#050b16'; g.fill();
+      g.strokeStyle = '#00e5ff'; g.lineWidth = f * .09; g.stroke();
+      g.fillStyle = '#bdf7ff';
+      g.fillText(texte(m), x, y + f * .05);
+    }
+    g.restore();
+  }
+  /* --- En 3D : le même trait au sol ; toucher la distance emmène à l'autre quartier --- */
+  function poser3d(sol) {
+    const tirets = [];
+    for (const { a, b } of liens()) {
+      const n = Math.max(3, Math.round(loin(a, b) / 1.6)), en = k => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+      for (let i = 0; i < n; i++) { const [x, z] = en(i / n), [u, v] = en((i + .55) / n); tirets.push([x, z, u, v]); }
+    }
+    if (!tirets.length) return;
+    const { T } = monde, forme = new T.BufferGeometry(), points = [];
+    for (const [x, z, u, v] of tirets) {             // de petits rectangles posés au sol, lisibles même de haut
+      const k = .3 / (Math.hypot(u - x, v - z) || 1), nx = (z - v) * k, nz = (u - x) * k, y = .06;
+      points.push(x + nx, y, z + nz, u + nx, y, v + nz, x - nx, y, z - nz, x - nx, y, z - nz, u + nx, y, v + nz, u - nx, y, v - nz);
+    }
+    forme.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+    sol.add(new T.Mesh(forme, new T.MeshBasicMaterial({ color: '#00e5ff', side: T.DoubleSide, fog: false })));
+  }
+  function voyager3d({ de, vers }) {
+    const { but } = monde, [x, z, taille] = Math.hypot(but.x - de[0], but.z - de[1]) > Math.hypot(but.x - vers[0], but.z - vers[1]) ? de : vers;
+    Object.assign(but, { x, z, h: 0, d: Math.max(12, taille * 1.9) });
+    animer3d();
+  }
+
+  /* --- Le réglage, dans « Vue » sur le plan et en 3D --- */
+  const boutons = [];
+  function maj() {
+    const utile = !!origine?.plis || !VISITE && !actives() && !!calculer();
+    for (const b of boutons) { b.hidden = !utile || VISITE; b.classList.toggle('on', actives()); }
+  }
+  function basculer() {
+    options.distances = actives() ? 'reelles' : 'rapprochees';
+    try { localStorage.setItem('ma-carte-options', JSON.stringify(options)); } catch (e) {}
+    if (monde && ouverte3d()) fermerFiche3d();
+    if (!adapter()) return;
+    centrer();
+    sauver();
+    afficher();
+    actualiser3D(true);
+    if (monde && ouverte3d()) { changerMode3d('survol'); cadrer3d(); }
+  }
+  for (const [parent, id] of [[$('bascules'), 'distancesPlan'], [$('volet3d'), 'distances3d']]) {
+    const b = document.createElement('button');
+    b.id = id;
+    b.textContent = 'Distances rapprochées';
+    b.hidden = true;
+    b.onclick = basculer;
+    parent.append(b);
+    boutons.push(b);
+  }
+  return { adapter, suivre, deplier, convertir, maj, liens, boites, texte, peindre, poser3d, voyager3d };
+})();
 /* ---------- Extrapoler : peindre avec le doigt la zone à ajouter, ou à enlever ---------- */
 // Une zone est un carré { x, y, n } en carreaux. Peinte, elle a en plus sa forme exacte : « m », une ligne de texte
 // par rangée de carreaux, avec le début et la fin de chaque morceau.
@@ -8299,7 +8587,12 @@ const extrapoler = (() => {
     new MutationObserver(synchroRetour).observe(fiche, { attributes: true, attributeFilter: ['class'] });
   }
   const dire = texte => { $('exRapport').textContent = texte; };
-  const fermer = () => fiche.classList.remove('ouvert');
+  const fermer = () => {
+    fiche.classList.remove('ouvert');
+    distances.adapter() && centrer();
+    sauver();
+    afficher();
+  };
 
   function charge(url, feuille) {          // charge un outil extérieur une seule fois
     return new Promise((ok, non) => {
@@ -8312,6 +8605,7 @@ const extrapoler = (() => {
     });
   }
   async function ouvrir() {
+    if (distances.deplier()) { centrer(); afficher(); }          // ici, on travaille en vraies distances
     fiche.classList.add('ouvert');
     majModes();
     regler();
@@ -8421,10 +8715,6 @@ const extrapoler = (() => {
     const c = plan.getCenter(), [x, y] = surGrilleDe([c.lng, c.lat]), n = carreaux();
     return { x: Math.round(x - n / 2), y: Math.round(y - n / 2), n };
   }
-  const commun = (a, b) => {               // la partie commune à deux cadres
-    const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y), l = Math.min(a.x + a.n, b.x + b.n) - x, h = Math.min(a.y + a.n, b.y + b.n) - y;
-    return l > 0 && h > 0 ? { x, y, l, h } : null;
-  };
   function surface(cadres) {               // carreaux couverts, les parties communes comptées une seule fois
     if (cadres.some(z => z.m)) return peinture.surface(cadres);
     const xs = [...new Set(cadres.flatMap(z => [z.x, z.x + z.n]))].sort((a, b) => a - b), ys = [...new Set(cadres.flatMap(z => [z.y, z.y + z.n]))].sort((a, b) => a - b);
@@ -8472,32 +8762,58 @@ const extrapoler = (() => {
   function dessinerZones() {               // la carte n'est pas inclinée : les cadres sont de simples rectangles
     const boite = $('exPrises');
     if (!completer || !plan) return void boite.replaceChildren();
-    const poser = (classe, { x, y, l, h }, texte = '') => {
-      const a = plan.project(surTerre(x, y)), b = plan.project(surTerre(x + l, y + h)), el = document.createElement('div');
-      el.className = classe;
-      el.textContent = texte;
-      Object.assign(el.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${b.x - a.x}px`, height: `${b.y - a.y}px` });
-      return el;
-    };
-    const vise = cadreVise();
-    boite.replaceChildren(
-      ...origine.zones.map((z, i) => {
-        const el = poser(z.m ? 'prise peinte' : 'prise', { ...z, l: z.n, h: z.n }, i + 1);
-        if (z.m) el.append(silhouette(z));
-        return el;
-      }),
-      ...(peinture.actif ? [] : origine.zones.filter(z => !z.m).map(z => commun(z, vise)).filter(Boolean).map(q => poser('commune', q))));
+    // Un seul contour pour tout ce qui est pris : à l'intérieur, la carte reste parfaitement visible
+    const a = plan.project(surTerre(0, 0)), b = plan.project(surTerre(1, 1)), t = b.x - a.x, e = Math.min(2, devicePixelRatio || 1);
+    let toile = boite.querySelector('canvas');
+    if (!toile) boite.append(toile = document.createElement('canvas'));
+    toile.width = Math.round(boite.clientWidth * e);
+    toile.height = Math.round(boite.clientHeight * e);
+    const g = toile.getContext('2d'), contour = new Path2D();
+    contour.addPath(contourPris(), new DOMMatrix([t * e, 0, 0, t * e, a.x * e, a.y * e]));
+    g.lineJoin = 'round';
+    for (const [couleur, large] of [['#04170ecc', 6], ['#14e08f', 2.5]]) { g.strokeStyle = couleur; g.lineWidth = large * e; g.stroke(contour); }
+    origine.zones.forEach((z, i) => {      // une petite pastille par zone, sur son bord, au lieu d'un grand chiffre au milieu
+      const [x, y] = z.m ? premierCarreau(z) : [z.x, z.y], px = (a.x + x * t + (z.m ? 0 : 38)) * e, py = (a.y + y * t) * e;
+      g.beginPath(); g.arc(px, py, 10 * e, 0, 7);
+      g.fillStyle = '#14e08f'; g.fill();
+      g.strokeStyle = '#04170e'; g.lineWidth = 1.5 * e; g.stroke();
+      g.fillStyle = '#03140c'; g.font = `700 ${11 * e}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(i + 1, px, py + e * .5);
+    });
   }
-  const silhouettes = new WeakMap();
-  function silhouette(z) {                 // la forme d'une zone peinte, dessinée une seule fois puis étirée par l'écran
-    let c = silhouettes.get(z);
-    if (c) return c;
-    const e = Math.max(1, Math.min(4, Math.floor(1400 / z.n))), g = (c = document.createElement('canvas')).getContext('2d');
-    c.width = c.height = z.n * e;
-    g.fillStyle = '#19d98a';
-    peinture.rangees(z, (y, a, b) => g.fillRect((a - z.x) * e, (y - z.y) * e, (b - a) * e, e));
-    silhouettes.set(z, c);
-    return c;
+  function premierCarreau(z) {             // le milieu de la rangée du haut
+    let p = null;
+    peinture.rangees(z, (y, a, b) => { p ||= [(a + b) / 2, y]; });
+    return p;
+  }
+  let contourFait = { zones: null, chemin: null };
+  function contourPris() {                 // le tour de toutes les zones réunies, en carreaux ; recalculé seulement quand elles changent
+    if (contourFait.zones === origine.zones) return contourFait.chemin;
+    const chemin = new Path2D(), reste = [...origine.zones];
+    while (reste.length) {                 // les zones qui se touchent ensemble ; les autres à part, pour rester léger
+      const groupe = [reste.pop()];
+      for (const q of groupe) for (let i = reste.length - 1; i >= 0; i--) {
+        const z = reste[i];
+        if (q.x <= z.x + z.n && z.x <= q.x + q.n && q.y <= z.y + z.n && z.y <= q.y + q.n) groupe.push(...reste.splice(i, 1));
+      }
+      tracerPris(chemin, groupe);
+    }
+    contourFait = { zones: origine.zones, chemin };
+    return chemin;
+  }
+  function tracerPris(chemin, groupe) {
+    const { x1, y1, x2, y2 } = peinture.etendue(groupe), l = x2 - x1, h = y2 - y1;
+    if (!(l > 0)) return;
+    const bits = new Uint8Array(l * h), plein = (i, j) => i >= 0 && j >= 0 && i < l && j < h && bits[j * l + i] === 1, bords = [];
+    for (const z of groupe) peinture.rangees(z, (y, a, b) => bits.fill(1, (y - y1) * l + a - x1, (y - y1) * l + b - x1));
+    for (let j = 0; j < h; j++) for (let i = 0; i < l; i++) {
+      if (plein(i, j) && !(plein(i - 1, j) && plein(i + 1, j) && plein(i, j - 1) && plein(i, j + 1))) bords.push([i, j]);
+    }
+    for (const boucle of ilots.outils.contours(plein, bords)) {
+      const lisse = groupe.some(z => z.m) ? ilots.outils.simplifier(boucle, .8) : boucle;
+      lisse.forEach(([x, y], i) => i ? chemin.lineTo(x + x1, y + y1) : chemin.moveTo(x + x1, y + y1));
+      chemin.closePath();
+    }
   }
   // La zone peinte, dans le repère de la carte ouverte, ou dans celui d'une nouvelle carte tournée comme l'écran
   function zonePeinte() {
@@ -9101,6 +9417,7 @@ const extrapoler = (() => {
       const nature = await lire('base', ['water', 'land', 'land_use'], zone).catch(e => (rates.push(`Jardins et eau non lus (${e.message})`), []));
       const verts = nature.filter(f => f.couche !== 'water' && [VERTS, PELOUSES].some(liste => liste.test(f.properties.class) || liste.test(f.properties.subtype)));
       etape = 'conversion';
+      distances.deplier();                 // la fenêtre a pu être fermée pendant la lecture
       const deja = ajout ? k => cases.has(k) ? { type: cases.get(k), n: etagesDe(k) } : null : undefined;
       const verdure = new Set(ajout ? libres.filter(f => f.k === 'v').flatMap(carreauxDe) : []);       // un parc déjà là ne revient pas une seconde fois
       const r = convertir({ vers, pas, cadre, zones: neuve.zones, defaut, enGrille: neuve.grille, batiments, voies, verts, deja, couvert: k => verdure.has(k) });
@@ -9132,6 +9449,7 @@ const extrapoler = (() => {
       dire(`Échec pendant : ${etape}\n${e.message}`);
     }
     occupe = false;
+    if (distances.adapter()) { centrer(); sauver(); afficher(); }
     majModes();
     if (ajout) finDeplacement();
     if (peinte) apresPeinture();
@@ -9484,6 +9802,7 @@ const ilots = (() => {
       dire('Remplissage des îlots…');
       await new Promise(ok => setTimeout(ok, 60));
       if (carte.id !== id || origine?.zones.length !== zonesLues) throw new Error('la carte a changé pendant la lecture');
+      distances.deplier();
       const { nouveaux, remplis, grands, places } = calculer(reserves || []), no = libres.reduce((m, f) => Math.max(m, f.id), -1) + 1;
       changer([...libres, ...nouveaux.map((f, i) => ({ ...f, id: no + i }))], origine.zones.length);
       bilan = [
@@ -9494,6 +9813,7 @@ const ilots = (() => {
       ].join('\n');
     } catch (e) { bilan = `Le remplissage a échoué : ${e.message}`; }
     $('exGenerer').disabled = $('exGenerer').textContent === 'Zone déjà prise';
+    if (distances.adapter()) { centrer(); sauver(); afficher(); }
     dire(bilan);
     maj();
   }
@@ -9641,6 +9961,7 @@ const maisons = (() => {
       dire('Découpage en maisons…');
       await new Promise(ok => setTimeout(ok, 60));
       if (carte.id !== id || origine?.zones.length !== zonesLues) throw new Error('la carte a changé pendant la lecture');
+      distances.deplier();
       const { nouvelles, entiers, partis, carreaux, gardes } = calculer(lus);
       if (entiers.length) {
         const avant = instantane(), no = prochain();
@@ -9655,6 +9976,7 @@ const maisons = (() => {
       ].join('\n');
     } catch (e) { bilan = `Rien n’a été découpé : ${e.message}`; }
     $('exGenerer').disabled = $('exGenerer').textContent === 'Zone déjà prise';
+    if (distances.adapter()) { centrer(); sauver(); afficher(); }
     dire(bilan);
     maj();
   }
@@ -9930,7 +10252,8 @@ async function lienVisite() {        // la structure, les noms et les légendes 
     l: lieux.map(({ nom, type, niveau, face, decale, place, devanture, cases: cles }) => ({ nom, type, niveau, face, decale, place, devanture, cases: cles, annee: '', note: '' })),
     z: zonesVivantes().filter(legendeEn3d).map(z => ({ nom: z.nom, cases: cellules(z), on: true })),
     o: { tex: options.tex, grille3d: options.grille3d !== false, categories: options.categories !== false },
-    li: libres
+    li: libres,
+    ...(distances.liens().length && { d: distances.liens() })
   };
   const octets = new Uint8Array(await passer(new TextEncoder().encode(JSON.stringify(donnees)), new CompressionStream('deflate-raw')));
   let texte = '';
@@ -9996,6 +10319,7 @@ function toucherVisite(p, double) {  // toucher un nom ou un lieu : sa petite fi
   const nom = rayon.intersectObjects(etiquettes.filter(s => s.visible), false)[0]?.object.userData;
   const carre = rayon.intersectObjects(volumes, false)[0], lisse = toucheLisse(rayon);
   const devant = lisse && (!carre || lisse.distance < carre.distance), vu = devant ? lisse : carre;
+  if (nom?.lien) return distances.voyager3d(nom.lien);
   if (double && vu) {
     Object.assign(but, { x: vu.point.x, z: vu.point.z, d: Math.max(3, but.d * .5) });
     return animer3d();
@@ -10025,6 +10349,7 @@ async function ouvrirVisite() {
   Object.assign(options, donnees.o, { leg3d: true });
   montrerGrille3d();
   charger(donnees);
+  if (donnees.d) origine = { zones: [], plis: { x: [], y: [], liens: donnees.d } };      // les quartiers sont déjà rapprochés dans le lien
   $('titreVisite').textContent = document.title = donnees.t;
   $('noms3d').hidden = !lieux.length;
   $('rangLeg3d').hidden = !zones.length;
