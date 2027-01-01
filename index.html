@@ -5540,9 +5540,9 @@ $('noms3d').onclick = () => {
   animer3d();
 };
 /* ---------- Vue 3D : les titres des caméras, à l'écran et dans la vidéo ---------- */
-function dessinerCarton(g, largeur, hauteur, e, { titre, sous }) {      // e : la taille d'un point ; en bas à gauche, comme un générique
-  const marge = 24 * e, place = Math.min(largeur - marge * 2, 420 * e);
-  let corps = 27 * e;
+function dessinerCarton(g, largeur, hauteur, e, { titre, sous }) {      // e : la taille d'un point ; en bas à gauche, comme un générique, avec une marge pour qu'un recadrage ne coupe rien
+  const marge = largeur * .12, place = Math.min(largeur - marge * 2, 420 * e);
+  let corps = 23 * e;
   const police = () => { g.font = `900 ${corps}px CarteTitre, system-ui, sans-serif`; };
   g.save();
   g.textAlign = 'left';
