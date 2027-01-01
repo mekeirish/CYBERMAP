@@ -2174,8 +2174,7 @@ canvas.addEventListener('pointerdown', e => {
     const pose = trait && trait !== 'toucher' && !net ? null : sous;
     if (e.button === 1) geste = { mode: 'main', p };
     else if (pose) geste = {         // on attrape une étiquette
-      mode: 'legende', zone: pose.zone, large: pose.large, bouge: false, net,
-      centre: [(pose.boite[0] + pose.boite[2]) / 2, pose.bout[1]], c, p, ...commun
+      mode: 'legende', zone: pose.zone, pose, bouge: false, net, c, p, ...commun
     };
     else if (outil === 'main') geste = { mode: 'main', p };
     else if (outil === 'cadre') geste = { ...debutCadre(p), ...commun };
@@ -2208,12 +2207,10 @@ canvas.addEventListener('pointermove', e => {
     geste.m = m;
   } else if (geste.mode === 'legende') {
     if (geste.bouge || Math.hypot(p.x - geste.p.x, p.y - geste.p.y) > 8) {
+      if (!geste.bouge) geste.prise = p;       // elle part de là où elle est, sans sauter sous le doigt
       geste.bouge = true;
-      const x = geste.centre[0] + (p.x - geste.p.x) / vue.t;
-      const y = geste.centre[1] + (p.y - geste.p.y) / vue.t;
-      const elements = elementsZone(geste.zone);
-      const s = x >= elements.reduce((n, el) => n + el.a[0], 0) / elements.length ? 1 : -1;
-      geste.zone.pos = aimanter(x, y, s, geste.large);         // le trait suit
+      deplacerLegende(p);
+      defilerAuBord();
     }
   } else if (geste.mode === 'toucher') {
     // le doigt glisse : ce n'est plus un toucher, on déplace la carte
@@ -2251,12 +2248,15 @@ function fin(e) {
     const aModifier = fini && geste?.mode === 'legende' && !geste.bouge && geste.net ? geste.zone : null;
     if (touche && fini && !aModifier) poser(geste.c, geste.p);
     if (fini && geste?.mode === 'remplir') remplir(rectangle(geste.c, geste.fin));
-    const avant = geste && geste.avant;
+    const avant = geste && geste.avant, posees = geste?.mode === 'legende' && geste.bouge && geste.poses, alignee = geste?.alignee;
     if (geste?.mode === 'taille' && cadre && cadre.l * cadre.h === 1)
       cadre = JSON.parse(avant).f;   // un simple toucher ne remplace pas le cadre
     geste = null;
+    if (posees && alignee?.zone.pos)           // deux étiquettes alignées le restent, même à une autre taille de texte
+      alignee.zone.pos = { ...alignee.zone.pos, x: alignee.bord, s: alignee.s };
     if (avant) memoriser(avant);
     sauver();
+    if (posees) memoireLegendes = { cle: cleLegendes(), poses: posees };      // ce qu'on voyait en lâchant reste exactement en place
     if (aModifier) ouvrirNom(aModifier);   // toucher une étiquette : la modifier
   } else if (geste && geste.mode === 'pince' && doigts.size >= 2) {
     geste.m = milieu();
@@ -2385,9 +2385,98 @@ function composerLegende(zone, elements, hub, debut, sens, large) {
     traces: [...elements.map(e => chemin(e.a, hub)), [hub, [bout, y]]]
   };
 }
-function legendeFixe(zone) {         // étiquette placée à la main
-  const hub = [zone.pos.x, zone.pos.y];
+const seTouchent = (a, b, marge = 0) => a[0] < b[2] + marge && a[2] > b[0] - marge && a[1] < b[3] + marge && a[3] > b[1] - marge;
+function coupeBoite([ax, ay], [bx, by], [x1, y1, x2, y2]) {        // un trait passe-t-il dans la boîte ?
+  let entree = 0, sortie = 1;
+  for (const [o, d, min, max] of [[ax, bx - ax, x1, x2], [ay, by - ay, y1, y2]]) {
+    if (Math.abs(d) < 1e-9) { if (o <= min || o >= max) return false; continue; }
+    const u = (min - o) / d, v = (max - o) / d;
+    entree = Math.max(entree, Math.min(u, v));
+    sortie = Math.min(sortie, Math.max(u, v));
+  }
+  return sortie - entree > 1e-6;
+}
+function seCoupent(a, b, c, d) {
+  const cote = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return cote(a, b, c) * cote(a, b, d) < 0 && cote(c, d, a) * cote(c, d, b) < 0;
+}
+// Le trait de chaque étiquette : de quel bout il part et par où il passe. Il contourne son propre texte,
+// évite les autres étiquettes et les autres traits, et reste le plus court et le plus simple possible.
+function meilleurTrait(pose, poses, faits) {
+  const batis = carreauxBatis();
+  const R = pose.ratio, [gauche, haut, droite, bas] = pose.boite, y = pose.bout[1];
+  const texte = [gauche + R * .1, haut + R * .12, droite - R * .1, bas - R * .12];
+  const siens = new Set(pose.elements.flatMap(e => e.pts.map(p => p.join())));
+  const prix = trace => {
+    let note = 0;
+    trace.slice(1).forEach((b, i) => {
+      const a = trace[i], long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      note += long / R * .3 + (i ? 1.5 : 0);
+      if (coupeBoite(a, b, texte)) note += 1000;
+      for (const autre of poses) if (autre !== pose) {
+        if (coupeBoite(a, b, autre.boite)) note += 200;
+        for (const e of autre.elements) if (coupeBoite(a, b, [e.a[0] - R * .4, e.a[1] - R * .4, e.a[0] + R * .4, e.a[1] + R * .4])) note += 30;
+      }
+      for (const [c, d] of faits) if (seCoupent(a, b, c, d)) note += 25;
+      const n = Math.min(40, Math.ceil(long / Math.max(.5, R * .5)));      // au-dessus d'un autre bâtiment : possible, mais moins lisible
+      for (let k = 0; k < n; k++) {
+        const cle = `${Math.floor(a[0] + (b[0] - a[0]) * (k + .5) / n)},${Math.floor(a[1] + (b[1] - a[1]) * (k + .5) / n)}`;
+        if (batis.has(cle) && !siens.has(cle)) note += long / n / R * .6;
+      }
+    });
+    return note;
+  };
+  let mieux = null;
+  for (const sens of [1, -1]) {
+    const bord = sens > 0 ? gauche : droite, origine = sens === pose.sens ? Math.max(0, (bord - pose.hub[0]) * sens) : 0;
+    for (const ecart of new Set([0, origine, R * .8, R * 2, R * 4, ...(pose.elements.length > 1 ? [R * 6, R * 9, R * 13] : [])])) {     // le coude, à l'extérieur du texte
+      const hub = [bord - sens * ecart, y], fin = [hub, [sens > 0 ? droite : gauche, y]];
+      let note = prix([hub, [bord, y]]) + (sens === pose.sens ? 0 : .8) + (ecart && ecart !== origine ? .5 : 0);
+      const traces = pose.elements.map(({ a }) => {
+        const essais = [chemin(a, hub), chemin(hub, a).reverse()].map(q => q.filter((p, i) => !i || Math.hypot(p[0] - q[i - 1][0], p[1] - q[i - 1][1]) > 1e-6));
+        const notes = essais.map((q, i) => prix(q) + i * .4), choix = notes[1] < notes[0] ? 1 : 0;
+        note += notes[choix];
+        return essais[choix];
+      });
+      if (!mieux || note < mieux.note) mieux = { note, sens, hub, bout: fin[1], traces: [...traces, fin] };
+    }
+  }
+  return mieux;
+}
+const segmentsDe = pose => pose.traces.flatMap(q => q.slice(1).map((p, i) => [q[i], p]));
+function tracerTraits(poses) {
+  const faits = [];
+  for (const pose of poses) {
+    const { sens, hub, bout, traces, note: prix } = meilleurTrait(pose, poses, faits);
+    Object.assign(pose, { sens, hub, bout, traces, prix });
+    faits.push(...segmentsDe(pose));
+  }
+  return poses;
+}
+function degager(boite, autres, marge) {         // le plus petit écart pour ne recouvrir aucune autre étiquette
+  let dx = 0, dy = 0;
+  for (let n = 0; n < 8; n++) {
+    const ici = [boite[0] + dx, boite[1] + dy, boite[2] + dx, boite[3] + dy], genes = autres.filter(b => seTouchent(ici, b, marge - 1e-6));
+    if (!genes.length) break;
+    const sorties = genes.flatMap(b => [[0, b[1] - marge - ici[3]], [0, b[3] + marge - ici[1]], [b[0] - marge - ici[2], 0], [b[2] + marge - ici[0], 0]])
+      .map(([x, y]) => ({ x, y, long: Math.abs(x) * 1.3 + Math.abs(y), libre: !autres.some(b => seTouchent([ici[0] + x, ici[1] + y, ici[2] + x, ici[3] + y], b, marge - 1e-6)) }));
+    const choix = (sorties.some(q => q.libre) ? sorties.filter(q => q.libre) : sorties).reduce((a, b) => b.long < a.long ? b : a);
+    dx += choix.x;
+    dy += choix.y;
+  }
+  return [dx, dy];
+}
+function legendeFixe(zone, dx = 0, dy = 0) {     // étiquette placée à la main : « s » dit quel bord reste en place quand le texte change de taille (1 : gauche, -1 : droit)
+  const hub = [zone.pos.x + dx, zone.pos.y + dy];
   return composerLegende(zone, elementsZone(zone), hub, hub[0], zone.pos.s, largeurLegende(zone));
+}
+function legendesFixes(actives) {    // à une autre taille de texte, elles peuvent se toucher : on les écarte juste ce qu'il faut
+  const poses = [];
+  for (const zone of actives.filter(z => z.pos)) {
+    const ecart = degager(legendeFixe(zone).boite, poses.map(e => e.boite), RATIO * .3);
+    poses.push(legendeFixe(zone, ...ecart));
+  }
+  return poses;
 }
 let solBati = { libres: null, cases: null, cles: new Set() };
 function carreauxBatis() {           // les carreaux couverts par un bâtiment, gardés en mémoire
@@ -2400,15 +2489,32 @@ function carreauxBatis() {           // les carreaux couverts par un bâtiment, 
 }
 // Dans une ville, le vide est trop loin : l'étiquette se pose juste à côté de ce qu'elle nomme
 function placerLegendesVille(actives) {
-  const batis = carreauxBatis(), poses = actives.filter(z => z.pos).map(legendeFixe), croise = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
-  const reperes = actives.map(z => ({ zone: z, elements: elementsZone(z) }));
-  for (const { zone, elements } of reperes.filter(q => !q.zone.pos)) {
+  const reperes = actives.map(z => ({ zone: z, elements: elementsZone(z) })), fixes = legendesFixes(actives), mobiles = reperes.filter(q => !q.zone.pos);
+  const essayer = ordre => {
+    const poses = tracerTraits(placerDansLOrdre(ordre, reperes, fixes.map(e => ({ ...e }))));
+    return { poses, pire: Math.max(0, ...poses.map(e => e.prix)), total: poses.reduce((t, e) => t + e.prix, 0) };
+  };
+  let mieux = essayer(mobiles);
+  // Un trait gêné : la première servie a pris la place d'une autre, on recommence dans un autre ordre
+  if (mieux.pire > 25 && mobiles.length > 1 && mobiles.length < 30) {
+    const parX = [...mobiles].sort((a, b) => a.elements[0].a[0] - b.elements[0].a[0]), note = q => mieux.poses.find(e => e.zone === q.zone).prix;
+    for (const ordre of [[...mobiles].sort((a, b) => note(b) - note(a)), parX, [...parX].reverse(), [...mobiles].reverse()]) {
+      const autre = essayer(ordre);
+      if (autre.total < mieux.total) mieux = autre;
+      if (mieux.pire <= 25) break;
+    }
+  }
+  return mieux.poses;
+}
+function placerDansLOrdre(ordre, reperes, poses) {
+  const batis = carreauxBatis(), croise = seTouchent;
+  for (const { zone, elements } of ordre) {
     const large = largeurLegende(zone), centre = [0, 1].map(i => elements.reduce((t, e) => t + e.a[i], 0) / elements.length);
     const pts = elements.length === 1 ? elements[0].pts : [];
     const demi = [0, 1].map(i => Math.min(12, Math.max(0, ...pts.map(p => Math.abs(p[i] + .5 - centre[i])))));
-    let mieux = null;
-    for (let k = 1; k <= 9; k++) for (const sy of [-1, 1]) for (const sens of [1, -1]) for (const biais of [.5, 1, 0]) {
-      const d = k * RATIO * 1.6, hub = [centre[0] + sens * biais * d, centre[1] + sy * (demi[1] + d)];
+    const essais = [];
+    for (let k = 1; k <= 9; k++) for (const sy of [-1, 1, 0]) for (const sens of [1, -1]) for (const biais of sy ? [.5, 1, 0] : [.5]) {
+      const d = k * RATIO * 1.6, hub = sy ? [centre[0] + sens * biais * d, centre[1] + sy * (demi[1] + d)] : [centre[0] + sens * (demi[0] + d), centre[1]];      // dessus, dessous ou à côté
       const pose = composerLegende(zone, elements, hub, hub[0], sens, large), [a, b, c, e] = pose.boite;
       let note = k * 6 + (sy > 0 ? 2 : 0) + (sens < 0 ? 1 : 0) + (biais === .5 ? 0 : 1);
       // Jamais sur une autre étiquette ; plutôt pas sur un élément nommé ; de préférence sur du vide
@@ -2421,9 +2527,11 @@ function placerLegendesVille(actives) {
       const pas = Math.max(1, Math.round(RATIO));
       for (let x = Math.floor(a); x <= c; x += pas) for (let y = Math.floor(b); y <= e; y += pas) { total++; couverts += batis.has(`${x},${y}`); }
       note += couverts / total * 14;
-      if (!mieux || note < mieux.note) mieux = Object.assign(pose, { note });
+      essais.push(Object.assign(pose, { note }));
     }
-    poses.push(mieux);
+    const faits = poses.flatMap(segmentsDe);     // parmi les meilleures places, celle dont le trait est le plus propre
+    for (const pose of essais.sort((a, b) => a.note - b.note).slice(0, 24)) pose.note += meilleurTrait(pose, [...poses, pose], faits).note;
+    poses.push(essais.slice(0, 24).reduce((a, b) => b.note < a.note ? b : a));
   }
   return poses;
 }
@@ -2437,7 +2545,7 @@ function placerLegendes() {
   const gauche = Math.min(...xs), droite = Math.max(...xs), haut = Math.min(...ys), bas = Math.max(...ys);
   const portee = Math.max(droite - gauche, bas - haut) + 4 + actives.length * 1.5;
   const bords = z => Math.min(...cellules(z).map(xy).map(([x, y]) => Math.min(x - gauche, droite - x, y - haut, bas - y)));
-  const poses = actives.filter(z => z.pos).map(legendeFixe);   // les fixes d'abord
+  const poses = legendesFixes(actives);   // les fixes d'abord
 
   const croise = (a, b, c, d) => {   // deux segments se coupent-ils ?
     const s = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
@@ -2523,16 +2631,17 @@ function placerLegendes() {
     }
     if (mieux) poses.push(mieux);
   }
-  return poses;
+  return tracerTraits(poses);
 }
 let memoireLegendes = { cle: '', poses: [] };
+const cleLegendes = () => instantane() + options.souvenirs + options.categories + RATIO;
 function legendesEcran() {           // recalculé seulement si la carte change
-  if (geste?.mode === 'legende' && geste.bouge)   // pendant le déplacement : fluide
-    return memoireLegendes.poses.map(e => e.zone === geste.zone ? legendeFixe(e.zone) : e);
+  if (geste?.mode === 'legende' && geste.bouge)   // pendant le déplacement : les autres étiquettes ne bougent pas, seuls leurs traits s'adaptent
+    return geste.poses = tracerTraits(memoireLegendes.poses.map(e => e.zone === geste.zone ? legendeFixe(e.zone) : { ...e }));
   if (geste?.mode === 'pinceau')                  // pendant le trait : placement figé
     return memoireLegendes.poses.filter(e => zones.includes(e.zone));
   if (!zonesVivantes().some(z => z.on)) return (memoireLegendes = { cle: '', poses: [] }).poses;      // rien à placer
-  const cle = instantane() + options.souvenirs + options.categories + RATIO;
+  const cle = cleLegendes();
   if (cle !== memoireLegendes.cle || memoireLegendes.poses.some(e => !zones.includes(e.zone)))
     memoireLegendes = { cle, poses: placerLegendes() };   // zones recréées : on repart d'elles
   return memoireLegendes.poses;
@@ -2541,38 +2650,83 @@ function legendeSous(p) {            // l'étiquette sous le doigt, avec une mar
   if (!options.leg) return null;
   const x = (p.x - vue.x) / vue.t, y = (p.y - vue.y) / vue.t;
   const mx = 10 / vue.t;
-  return memoireLegendes.poses.find(({ boite: [a, b, c, d] }) => {
+  const loin = ({ boite: [a, b, c, d] }) => Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d));
+  return memoireLegendes.poses.filter(({ boite: [a, b, c, d] }) => {
     const demi = Math.max((d - b) / 2, 22 / vue.t);
     return x > a - mx && x < c + mx && Math.abs(y - (b + d) / 2) < demi;
-  });
+  }).sort((a, b) => loin(a) - loin(b))[0];     // deux étiquettes voisines : la plus proche du doigt
 }
 function surEtiquette({ boite: [a, b, c, d] }, p) {   // le doigt touche-t-il le texte lui-même ?
   const x = (p.x - vue.x) / vue.t, y = (p.y - vue.y) / vue.t;
   return x >= a && x <= c && y >= b && y <= d;
 }
-// Aimante l'étiquette aux autres (bords et lignes), sinon à la demi-case
-function aimanter(x, y, sens, large) {
-  const autres = memoireLegendes.poses.filter(e => e.zone !== geste.zone);
-  const proche = (valeurs, cibles) => {
-    let meilleur = null;
-    for (const v of valeurs) for (const c of cibles)
-      if (Math.abs(c - v) < .45 && (!meilleur || Math.abs(c - v) < Math.abs(meilleur.ecart))) meilleur = { ecart: c - v, ligne: c };
-    return meilleur;
-  };
-  const gx = proche([x - large / 2, x + large / 2], autres.flatMap(e => [e.boite[0], e.boite[2]]));
-  const gy = proche([y], autres.map(e => e.bout[1]));
-  x = gx ? x + gx.ecart : Math.round((x - large / 2) * 2) / 2 + large / 2;
-  y = gy ? y + gy.ecart : Math.round(y * 2) / 2;
-  geste.guides = { x: gx?.ligne, y: gy?.ligne };
-  return { x: x - sens * large / 2, y, s: sens };
+// L'étiquette suit le doigt librement. Tout près d'un alignement utile, elle s'y pose : les bords et les lignes
+// des autres étiquettes, un espacement régulier entre elles, ou un trait bien droit vers son élément.
+function deplacerLegende(p) {
+  const { zone, pose, prise } = geste, R = pose.ratio, [a, b, c, d] = pose.boite, large = c - a, aimant = 9 / vue.t;
+  const monde2 = q => [(q.x - vue.x) / vue.t, (q.y - vue.y) / vue.t], ici = monde2(p);
+  geste.depart ||= monde2(prise);
+  const autres = memoireLegendes.poses.filter(e => e.zone !== zone), elements = pose.elements;
+  let gauche = a + ici[0] - geste.depart[0], y = pose.bout[1] + ici[1] - geste.depart[1];
+  const proche = cibles => cibles.filter(q => Math.abs(q.ecart) < aimant).reduce((m, q) => !m || Math.abs(q.ecart) < Math.abs(m.ecart) ? q : m, null);
+  const moyen = elements.reduce((t, e) => t + e.a[0], 0) / elements.length, aGauche = gauche + large / 2 < moyen;      // de quel côté de son élément
+  const gx = proche([
+    ...autres.flatMap(e => [{ ligne: e.boite[0], ecart: e.boite[0] - gauche, s: 1, e }, { ligne: e.boite[2], ecart: e.boite[2] - gauche - large, s: -1, e }]),
+    ...(elements.length === 1 ? [{ ligne: moyen, ecart: moyen - gauche - (aGauche ? large : 0), s: aGauche ? -1 : 1 }] : [])
+  ]);
+  if (gx) gauche += gx.ecart;
+  const rangs = [...new Set(autres.filter(e => Math.abs(e.boite[0] - gauche) < .01 || Math.abs(e.boite[2] - gauche - large) < .01).map(e => e.bout[1]))].sort((m, n) => m - n);
+  const reguliers = rangs.slice(1).flatMap((v, i) => [v + v - rangs[i], rangs[i] - v + rangs[i], (v + rangs[i]) / 2]);
+  const gy = proche([
+    ...autres.map(e => ({ ligne: e.bout[1], ecart: e.bout[1] - y, e })),
+    ...reguliers.map(v => ({ ligne: v, ecart: v - y })),
+    ...(elements.length === 1 ? [{ ligne: elements[0].a[1], ecart: elements[0].a[1] - y }] : [])
+  ]);
+  if (gy) y += gy.ecart;
+  const haut = b - pose.bout[1], bas = d - pose.bout[1];
+  const [dx, dy] = degager([gauche, y + haut, gauche + large, y + bas], autres.map(e => e.boite), R * .3);
+  gauche += dx;
+  y += dy;
+  const guideX = gx && !dx ? { ligne: gx.ligne, de: Math.min(y, gx.e ? gx.e.bout[1] : elements[0].a[1]), a: Math.max(y, gx.e ? gx.e.bout[1] : elements[0].a[1]) } : null;
+  const guideY = gy && !dy ? { ligne: gy.ligne, de: Math.min(gauche, gy.e ? gy.e.boite[0] : gauche), a: Math.max(gauche + large, gy.e ? gy.e.boite[2] : 0) } : null;
+  const marque = `${guideX?.ligne ?? ''} ${guideY?.ligne ?? ''}`;
+  if (marque.trim() && marque !== geste.marque) navigator.vibrate?.(8);        // un petit cran sous le doigt
+  Object.assign(geste, { marque, alignee: !dx && gx?.e ? { zone: gx.e.zone, bord: gx.ligne, s: gx.s } : null, guides: [guideX, guideY], boite: [gauche, y + haut, gauche + large, y + bas] });
+  const s = gx && !dx ? gx.s : gauche + large / 2 < moyen ? -1 : 1;            // le bord qui restera en place quand le texte change de taille
+  zone.pos = { x: s > 0 ? gauche : gauche + large, y, s };
 }
-function peindreGuides() {           // lignes d'alignement pendant le déplacement
-  if (geste?.mode !== 'legende' || !geste.guides) return;
-  const { x, y } = geste.guides;
+function defilerAuBord() {           // près du bord de l'écran, la carte avance toute seule
+  if (geste.defile) return;
+  const avancer = () => {
+    if (geste?.mode !== 'legende' || !geste.bouge || doigts.size !== 1) return;
+    geste.defile = 0;
+    const [p] = doigts.values(), bord = 34;
+    const pousse = (v, debut, taille) => v < bord && v < debut - 12 ? bord - v : v > taille - bord && v > debut + 12 ? taille - bord - v : 0;
+    const vx = pousse(p.x, geste.p.x, canvas.clientWidth), vy = pousse(p.y, geste.p.y, canvas.clientHeight);
+    if (!vx && !vy) return;
+    vue.x += Math.max(-9, Math.min(9, vx * .3));
+    vue.y += Math.max(-9, Math.min(9, vy * .3));
+    deplacerLegende(p);
+    afficher();
+    geste.defile = requestAnimationFrame(avancer);
+  };
+  geste.defile = requestAnimationFrame(avancer);
+}
+function peindreGuides() {           // pendant le déplacement : l'étiquette tenue, et ce sur quoi elle s'aligne
+  if (geste?.mode !== 'legende' || !geste.bouge || !geste.guides) return;
+  const X = x => Math.round(vue.x + x * vue.t) + .5, Y = y => Math.round(vue.y + y * vue.t) + .5, [a, b, c, d] = geste.boite, [vertical, horizontal] = geste.guides;
   ctx.save();
-  ctx.fillStyle = '#00e5ff99';
-  if (x !== undefined) ctx.fillRect(vue.x + x * vue.t, 0, 1, canvas.clientHeight);
-  if (y !== undefined) ctx.fillRect(0, vue.y + y * vue.t, canvas.clientWidth, 1);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#00e5ff66';
+  ctx.beginPath();
+  ctx.roundRect(X(a) - 6, Y(b) - 4, (c - a) * vue.t + 12, (d - b) * vue.t + 8, 7);
+  ctx.stroke();
+  ctx.strokeStyle = '#4dffb0';
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  if (vertical) { ctx.moveTo(X(vertical.ligne), Y(vertical.de) - 26); ctx.lineTo(X(vertical.ligne), Y(vertical.a) + 26); }
+  if (horizontal) { ctx.moveTo(X(horizontal.de) - 26, Y(horizontal.ligne)); ctx.lineTo(X(horizontal.a) + 26, Y(horizontal.ligne)); }
+  ctx.stroke();
   ctx.restore();
 }
 function peindreEbauche() {          // le rectangle en cours, avec sa taille
@@ -2613,6 +2767,13 @@ function peindreLegendes(g, ox, oy, t, poses) {
     }
     g.shadowBlur = 0;
   };
+  g.save();
+  g.lineJoin = 'round';
+  for (const e of poses) {           // tous les traits d'abord : aucun ne passe par-dessus un texte
+    f = t * e.ratio;
+    e.elements.forEach((element, i) => neon(e.traces[i], CATEGORIES[element.type][1]));
+  }
+  g.restore();
   for (const e of poses) {
     f = t * e.ratio;
     const couleur = couleurZone(e.zone);
@@ -2628,8 +2789,6 @@ function peindreLegendes(g, ox, oy, t, poses) {
       g.fillStyle = fond;
       g.fillRect(Math.min(bx, debut), cy - f * 1.55, e.large * t, f * 1.4);
     }
-
-    e.elements.forEach((element, i) => neon(e.traces[i], CATEGORIES[element.type][1]));
     neon(e.traces[e.elements.length], couleur);
 
     for (const element of e.elements) {            // pastille : ce que la légende désigne
@@ -2719,9 +2878,10 @@ function legendesCadre() {           // légendes recalculées pour le contenu d
 function composerZoom(carte, poses) {
   const zoom = legendesCadre();
   const vueZoom = { x1: cadre.x, y1: cadre.y, x2: cadre.x + cadre.l, y2: cadre.y + cadre.h };
-  for (const { boite: [a, b, c, d] } of zoom) {
-    vueZoom.x1 = Math.min(vueZoom.x1, a); vueZoom.y1 = Math.min(vueZoom.y1, b);
-    vueZoom.x2 = Math.max(vueZoom.x2, c); vueZoom.y2 = Math.max(vueZoom.y2, d);
+  for (const { boite: [a, b, c, d], traces } of zoom) {
+    const points = [[a, b], [c, d], ...traces.flat()], xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+    vueZoom.x1 = Math.min(vueZoom.x1, ...xs); vueZoom.y1 = Math.min(vueZoom.y1, ...ys);
+    vueZoom.x2 = Math.max(vueZoom.x2, ...xs); vueZoom.y2 = Math.max(vueZoom.y2, ...ys);
   }
   vueZoom.x1 -= .8; vueZoom.y1 -= .8; vueZoom.x2 += .8; vueZoom.y2 += .8;
 
@@ -2806,7 +2966,10 @@ function imageExport() {
   if (x1 === Infinity) return null;
   reglerRatio(Math.max(x2 - x1, y2 - y1) / 75);
   const poses = options.leg ? placerLegendes() : [];
-  for (const e of poses) inclure(...e.boite, .8);
+  for (const e of poses) {
+    inclure(...e.boite, .8);
+    for (const [x, y] of e.traces.flat()) inclure(x, y, x, y, .5);
+  }
 
   if (cadre) return composerZoom({ x1, y1, x2, y2 }, poses);
 
