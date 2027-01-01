@@ -7395,7 +7395,7 @@ const debitVideo = ({ duree, ips, cote = 1080, format }) => {
   const [a, b] = FORMATS_VIDEO[format], base = (ips > 30 ? 13e6 : 9e6) * (cote / 1080) ** 2 * Math.max(a, b) / Math.min(a, b) / (16 / 9);
   return Math.min(base, 170e6 * 8 / duree);    // au-delà d'environ 170 Mo, un téléphone peine
 };
-async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, titre }, toile, suivre, arret) {
+async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, titre, vignette = true }, toile, suivre, arret) {
   const { rendu, scene, camera, noms: etiquettes } = monde, doux = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
   const [a, b] = FORMATS_VIDEO[format], largeur = Math.round(cote * a / Math.min(a, b)), hauteur = Math.round(cote * b / Math.min(a, b));
   const ratio = rendu.getPixelRatio(), regles = reglesCamera, legendes = options.leg3d, ciel = scene.background.offset;
@@ -7476,12 +7476,14 @@ async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, tit
         voiler(noir * force);
       });
       g.globalAlpha = 1;
-      g.save();
-      g.translate(largeur / 2, hauteur / 2);
-      g.scale(largeur / Math.SQRT2, hauteur / Math.SQRT2);
-      g.fillStyle = bords;
-      g.fillRect(-1, -1, 2, 2);
-      g.restore();
+      if (vignette) {
+        g.save();
+        g.translate(largeur / 2, hauteur / 2);
+        g.scale(largeur / Math.SQRT2, hauteur / Math.SQRT2);
+        g.fillStyle = bords;
+        g.fillRect(-1, -1, 2, 2);
+        g.restore();
+      }
       for (const carton of cartons.splice(0)) {
         g.globalAlpha = carton.force;
         dessinerCarton(g, largeur, hauteur, cote / 432, carton);
@@ -7590,7 +7592,7 @@ const video = (() => {
     return n;
   };
   const MIN = 6, MAX = 180;
-  const reglages = { camera: 'special', duree: 30, format: 'vertical', ips: 60, noms: true, exact: true, ...options.video };
+  const reglages = { camera: 'special', duree: 30, format: 'vertical', ips: 60, noms: true, vignette: true, exact: true, ...options.video };
   if (!CAMERAS[reglages.camera]) reglages.camera = 'special';
   let element = '', enCours = null, resultat = null, vide = true;        // vide : rien à filmer
   const possible = () => typeof VideoEncoder === 'function' && typeof VideoFrame === 'function';
@@ -7648,6 +7650,7 @@ const video = (() => {
     ligne('Format', groupe('format', [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['carre', 'Carré']])),
     ligne('Fluidité', groupe('ips', [[60, '60 images/s'], [30, '30 images/s']])),
     ligne('Noms', groupe('noms', [[true, 'Avec'], [false, 'Sans']])),
+    ligne('Vignette', groupe('vignette', [[true, 'Avec'], [false, 'Sans']])),      // les coins assombris
     titre);
   const creer = faire('button', { id: 'creerVideo', className: 'fort', textContent: 'Créer la vidéo', onclick: lancer });
 
