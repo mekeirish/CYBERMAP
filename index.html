@@ -356,29 +356,54 @@ html.visite #barreLibres{display:none}
   #reglCam{left:auto;top:0;width:340px;height:auto;border-radius:0;border-top:0;border-left:1px solid var(--vert)}
 }
 #vue3d:has(#menuCam:not([hidden])) #info3d{display:none}
-/* ----- Caméra Custom : les vues numérotées ----- */
+/* ----- Caméra Custom : les vues numérotées et leurs réglages ----- */
 #barreVues{display:none;position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));flex-direction:column;gap:8px;padding:8px 10px 10px;background:#0b111ef2;border:1px solid #4dffb055;border-radius:16px}
 #barreVues.ouvert{display:flex}
-#vue3d:is(.cine,.plein,.reglcam) #barreVues,#vue3d:has(#panneauVideo.ouvert) #barreVues,#vue3d.custom #info3d{display:none!important}
+#vue3d:is(.cine,.plein,.reglcam) #barreVues,#vue3d:has(#panneauVideo.ouvert) #barreVues,#vue3d.custom #info3d,#vue3d:has(#barreVues.modifie) #cote3d{display:none!important}
 html:not(.visite) #vue3d.custom:not(.marche) #cote3d{bottom:calc(132px + env(safe-area-inset-bottom))}
 #vue3d.custom.marche #barreVues{bottom:auto;top:calc(62px + env(safe-area-inset-top));right:72px}
-.ligneVues{display:flex;align-items:center;gap:8px;min-width:0}
-#texteVues{flex:1;min-width:0;font:12px/1.35 system-ui,sans-serif;color:#b8cbe4}
-#actionsVue{flex:1;display:flex;gap:6px;min-width:0}
-#texteVues[hidden],#actionsVue[hidden],#tempsVues[hidden]{display:none}
-#barreVues button{height:32px;padding:0 9px;font:12px system-ui,sans-serif}
+#vue3d.custom.marche #barreVues.modifie{right:10px}
+#barreVues [hidden]{display:none!important}
+#barreVues button{height:34px;padding:0 8px;font:12px system-ui,sans-serif;white-space:nowrap}
 #barreVues button:disabled{opacity:.3}
-#actionsVue .danger{color:var(--rouge);border-color:#ff5d7399}
+#barreVues .fort{background:var(--vert);border-color:var(--vert);color:#03101a;font-weight:700}
+#barreVues .danger{color:var(--rouge);border-color:#ff5d7399}
+.ligneVues{display:flex;align-items:center;gap:5px;min-width:0;flex:none}
+.ligneVues>:is(b,span,#texteVues){flex:1;min-width:0}
+.ligneVues>b{font:700 15px system-ui,sans-serif;color:var(--vert)}
+#texteVues{font:12px/1.35 system-ui,sans-serif;color:#b8cbe4}
 #tempsVues{display:flex;align-items:center;gap:4px}
 #tempsVues button{width:30px;padding:0}
 #tempsVues output{min-width:32px;text-align:center;font:700 13px system-ui,sans-serif;color:var(--vert)}
-#rangVues{flex:1;display:flex;gap:9px;overflow-x:auto;padding:5px;min-width:0;scrollbar-width:none;overscroll-behavior:contain}
-#rangVues button{flex:none;width:42px;height:42px;padding:0;border-radius:50%;font:700 15px system-ui,sans-serif;color:#7f93b0;background:#0d1524;border:1.5px dashed #5b6b85}
-#rangVues .allumee{color:#03101a;background:var(--vert);border:1.5px solid #b9ffe0;box-shadow:0 0 12px #4dffb0b0}
-#rangVues .choisie{background:#eafff6;box-shadow:0 0 0 3px #4dffb066,0 0 16px #4dffb0}
-#rangVues .neuve{animation:allumer .5s ease-out}
+#barreVues #essayerVue{color:var(--vert);border-color:var(--vert);font-weight:700}
+#rangVues{position:relative;flex:1;display:flex;align-items:center;overflow-x:auto;padding:5px;min-width:0;scrollbar-width:none;overscroll-behavior:contain}
+#barreVues .numero{flex:none;width:42px;height:42px;padding:0;border-radius:50%;font:700 15px system-ui,sans-serif;color:#7f93b0;background:#0d1524;border:1.5px dashed #5b6b85}
+#barreVues .allumee{color:#03101a;background:var(--vert);border:1.5px solid #b9ffe0;box-shadow:0 0 12px #4dffb0b0}
+#barreVues .choisie{background:#eafff6;box-shadow:0 0 0 3px #4dffb066,0 0 16px #4dffb0}
+#barreVues .neuve{animation:allumer .5s ease-out}
+/* entre deux numéros : la durée du trajet, posée sur un fil */
+#barreVues .trajet{flex:none;height:34px;min-width:46px;padding:0 5px;border:0;border-radius:8px;font:600 11px system-ui,sans-serif;color:#9fe8cb;background:linear-gradient(#4dffb055,#4dffb055) 0 100%/100% 2px no-repeat}
+#barreVues .trajet.choisi{color:#03101a;background:#9fe8cb}
 @keyframes allumer{0%{transform:scale(.8);box-shadow:0 0 0 #4dffb000}45%{transform:scale(1.12);box-shadow:0 0 26px #4dffb0}}
-#barreVues #jouerVues{flex:none;width:46px;height:42px;border-radius:12px;font-size:16px;color:var(--vert);border-color:var(--vert)}
+#barreVues #jouerVues{flex:none;width:46px;height:42px;padding:0;border-radius:12px;font-size:16px;color:var(--vert);border-color:var(--vert)}
+#reglVue{display:none;position:relative;flex-direction:column;gap:9px;max-height:40dvh;overflow-y:auto;overscroll-behavior:contain;padding:2px 2px 6px;border-bottom:1px solid var(--ligne)}
+#barreVues.modifie #reglVue{display:flex}
+.titreRegl{display:flex;align-items:baseline;gap:8px;margin-top:6px}
+.titreRegl b{font:700 13px system-ui,sans-serif;color:var(--neon)}
+.titreRegl small,#aideVue{font:11.5px/1.35 system-ui,sans-serif;color:#8fa6c4}
+.ligneRegl{display:flex;align-items:center;gap:7px;min-width:0;flex:none}
+.ligneRegl>span{flex:none;width:68px;font:12px system-ui,sans-serif;color:#b8cbe4}
+.ligneRegl input{flex:1;min-width:0;height:30px;accent-color:var(--vert)}
+#barreVues .pas{width:40px;font-size:16px;padding:0;flex:none}
+#barreVues .sortie{flex:1;height:26px;padding:0;border:0;background:none;color:#8fa6c4;text-align:right}
+#barreVues .sortie.regle{color:var(--vert);font-weight:700}
+.pucesVue{position:relative;flex:1;display:flex;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior:contain}
+.pucesVue.large{flex:none;flex-wrap:wrap}
+.pucesVue.large button{flex:1 0 auto}
+#barreVues .pucesVue button{flex-shrink:0;background:#111a2c;color:#eaf6ff;border:1px solid var(--ligne)}
+#barreVues .pucesVue .on{background:var(--vert);border-color:var(--vert);color:#03101a;font-weight:700}
+.texteVue{flex:none;width:100%;height:38px;padding:0 10px;border-radius:9px;border:1px solid var(--ligne);background:#0b111e;color:var(--texte);font:16px system-ui,sans-serif}
+@media (max-height:420px){#barreVues.modifie{left:auto;width:min(430px,60vw)}#reglVue{max-height:46dvh}}
 #cote3d #menuCam [data-cam=custom]{grid-column:1/-1;border-color:#4dffb088}
 /* ----- Export : choix PNG ou MP4, puis panneau de la vidéo ----- */
 #choixExport .boite{width:min(360px,100%);display:flex;flex-direction:column;gap:10px}
@@ -4312,15 +4337,16 @@ function poserCamera(dt = 0) {
     camera.position.set(o.x, o.y, o.z);
     camera.rotation.set(o.tangage, o.cap, 0, 'YXZ');
   }
+  if (!pose && monde.roulis) camera.rotateZ(monde.roulis);       // l'inclinaison d'une vue de Custom
   if (vol) {                         // passage en douceur d'une vue à l'autre
     const f = Math.min(1, (performance.now() - vol.debut) / 800), k = f * f * (3 - 2 * f);
     const p = camera.position.clone(), q = camera.quaternion.clone();
     camera.position.lerpVectors(vol.p, p, k);
     camera.position.y += Math.sin(Math.PI * k) * vol.saut;
     camera.quaternion.slerpQuaternions(vol.q, q, k);
-    camera.fov = vol.angle + ((pose?.f || cinema.angleNormal()) - vol.angle) * k;
+    camera.fov = vol.angle + ((pose?.f || monde.focale || cinema.angleNormal()) - vol.angle) * k;
     if (f === 1) monde.vol = null;
-  } else camera.fov = pose?.f || cinema.angleNormal();
+  } else camera.fov = pose?.f || monde.focale || cinema.angleNormal();
   // Rien n'est dessiné plus près que ce qui existe : sinon, de loin, le sol, la grille et les rues se disputent les pixels
   const { x, y, z } = camera.position, b = monde.bornes;
   const vide = Math.hypot(Math.max(b.x1 - x, 0, x - b.x2), Math.max(0, y - monde.sommet - 1.4), Math.max(b.y1 - z, 0, z - b.y2));
@@ -5496,7 +5522,7 @@ const cinema = (() => {
     },
     custom: {
       nom: 'Custom', detail: 'Tes propres vues, dans ton ordre', editer: true, titres: true, libre: true,
-      preparer: () => { film.montage = vues.monter(); },
+      preparer: () => { film.montage = vues.monter(monde.extrait === undefined ? { boucle: true } : { extrait: monde.extrait }); },
       pose: t => vues.jouer(film, t)
     }
   };
@@ -5824,6 +5850,7 @@ const cinema = (() => {
   function lancer(nom, cible) {      // cible : l'élément de la caméra Mono
     if (!monde || !cases.size && !libres.length) return aide3d('Dessine d’abord ta carte.');
     if (film) arreter();
+    monde.focale = monde.roulis = null;        // le zoom et l'inclinaison essayés dans Custom
     if (monde.mode !== 'survol') changerMode3d('survol');
     fermerFiche3d();
     const { but, centre, camera } = monde, angle = camera.fov;
@@ -5847,6 +5874,7 @@ const cinema = (() => {
     monde.vol.saut = 0;
     film.camera.finir?.();
     monde.film = film = null;
+    monde.extrait = undefined;
     monde.noms.visible = true;
     const v = [c[0] - p.x, c[1] - p.y, c[2] - p.z], l = hypot(...v) || 1, k = v[1] / l < -.06 ? (.2 - p.y) / v[1] : 1;
     const x = p.x + v[0] * k, z = p.z + v[2] * k, dx = p.x - x, dz = p.z - z;
@@ -5890,7 +5918,7 @@ const cinema = (() => {
       film.sujets = film.sujets.filter(s => choix.has(s));
     };
     if (nom === 'custom') {          // de la première à la dernière vue, exactement
-      film.montage = vues.monter(T);
+      film.montage = vues.monter({ duree: T });
       return t => vues.jouer(film, t);
     }
     if (nom === 'mono') {
@@ -5923,33 +5951,78 @@ const cinema = (() => {
     return t => camera.pose(t * allure, film);
   }
   let changement = () => {};         // prévenir les boutons
-  return { CAMERAS, filmer, monter, carton: () => film?.carton, outils: { mix, doux, borner, ecart, hauteurAutour, ecrireCarton }, lancer, arreter, angleNormal, elements, ordonner, enCours: () => !!film, prevenir: f => { changement = f; } };
+  return { CAMERAS, filmer, monter, carton: () => film?.carton, outils: { mix, doux, borner, ecart, ecrireCarton }, lancer, arreter, angleNormal, elements, ordonner, enCours: () => !!film, prevenir: f => { changement = f; } };
 })();
-/* ---------- Caméra Custom : tes vues, reliées par des transitions choisies selon la distance ---------- */
+/* ---------- Caméra Custom : tes vues, reliées par des transitions choisies selon la distance, ou par toi ---------- */
 // Une vue : { p: position, c: point visé, l: distance de ce qu'on regarde, m: 's' (survol) ou 'm' (marche) }
+// Ses réglages, absents tant qu'ils sont automatiques :
+//   trajet pour y arriver : s (style), t (secondes), a (allure), g (sens de l'arc : 1 ou -1)
+//   sur place : h (secondes ; 0 : on passe sans s'arrêter), v (mouvement), n (son ampleur)
+//   cadrage : z (zoom), r (inclinaison en degrés) · titre : x (texte ; '' : aucun), y (deuxième ligne)
 const vues = (() => {
-  const { mix, doux, borner, ecart, hauteurAutour, ecrireCarton } = cinema.outils;
-  const { sin, cos, tanh, atan2, hypot, abs, min, max, PI } = Math;
+  const { mix, doux, borner, ecart, ecrireCarton } = cinema.outils;
+  const { sin, cos, tan, atan, tanh, atan2, hypot, abs, min, max, sign, log, PI } = Math;
+  const STYLES = { glisse: 'Glissement', arc: 'Autour', survol: 'Toits', ciel: 'Ciel', plongee: 'Plongée', fondu: 'Fondu', coupe: 'Coupe nette' };
+  const ALLURES = { reguliere: 'Régulière', vive: 'Vive', lente: 'Départ lent', freinee: 'Arrivée lente' };
+  const MOUVEMENTS = { avance: 'Avance', fixe: 'Immobile', recule: 'Recule', gauche: 'Gauche', droite: 'Droite', tour: 'Tourne', monte: 'Monte' };
   const lire = () => reglesCamera.vues || [];
+  const reste = v => v.h ?? reglesCamera.custom;
   const cap = (a, b) => atan2(b[0] - a[0], b[2] - a[2]);
   const viser = ([x, y, z], az, inc, l = 10) => [x + sin(az) * cos(inc) * l, y + sin(inc) * l, z + cos(az) * cos(inc) * l];
-  const dansUnMur = ([x, y, z]) => hauteurAutour(x, z, .12) + .12 > y;
+  const vers = (p, c) => ({ p, c, az: cap(p, c), inc: atan2(c[1] - p[1], hypot(c[0] - p[0], c[2] - p[2])), l: hypot(...c.map((v, i) => v - p[i])) });
 
-  /* --- Une vue, vivante : elle avance à peine, et ton cadrage exact tombe au milieu --- */
-  function preparer({ p, c, l }) {
-    const d = [0, 1, 2].map(i => c[i] - p[i]), az = atan2(d[0], d[2]), inc = atan2(d[1], hypot(d[0], d[2])), loin = borner(l || hypot(...d), .8, 400);
-    return { p, az, inc, l: loin, c: viser(p, az, inc, loin) };
+  /* --- Les murs --- */
+  let sol = { libres: null, voisin: null };
+  function hauteur(x, z, large = true) {         // le toit au-dessus d'un point, avec un peu de marge autour
+    if (sol.libres !== libres) sol = { libres, voisin: voisinage() };
+    let h = 0;
+    for (const [i, j] of large ? [[0, 0], [.12, .12], [-.12, .12], [.12, -.12], [-.12, -.12]] : [[0, 0]]) {
+      const cle = `${Math.floor(x + i)},${Math.floor(z + j)}`;
+      if (estBati(cases.get(cle))) h = max(h, etagesDe(cle));
+      h = max(h, sol.voisin(x + i, z + j));
+    }
+    return h * NIVEAU;
   }
-  function vivante(v, t, H) {          // t : secondes depuis le milieu de la vue
-    const q = tanh(1.6 * t / H), avance = min(v.l, 30) * .035 * q, cote = min(v.l, 30) * .012 * q;
-    const p = viser(v.p, v.az, v.inc, avance);
-    p[0] += cos(v.az) * cote;
-    p[2] -= sin(v.az) * cote;
-    return { p, c: v.c, az: cap(p, v.c), inc: atan2(v.c[1] - p[1], hypot(v.c[0] - p[0], v.c[2] - p[2])) };
-  }
+  const dansUnMur = ([x, y, z]) => hauteur(x, z) + .12 > y;
 
-  /* --- Les transitions --- */
+  /* --- Une vue, vivante : elle bouge à peine, et ton cadrage exact tombe au milieu --- */
+  function preparer(vue) {
+    const { p, c, l } = vue, d = c.map((v, i) => v - p[i]), az = atan2(d[0], d[2]), inc = atan2(d[1], hypot(d[0], d[2])), loin = borner(l || hypot(...d), .8, 400);
+    const v = { ...vue, p, az, inc, l: loin, c: viser(p, az, inc, loin), H: reste(vue), ampleur: vue.n ?? 1, zoom: vue.z || 1, penche: (vue.r || 0) * PI / 180 };
+    // Un long arrêt a droit à un mouvement plus ample ; un arrêt très court, à presque rien
+    v.ampleur *= min(1, v.H / 2) * borner(Math.sqrt(v.H / 5), 1, 2.2);
+    const marge = dansUnMur(p) ? -.1 : .12;        // cadré tout contre un mur : on s'assure seulement de ne pas y entrer
+    while (v.ampleur && Array.from({ length: 13 }, (_, i) => i / 6 - 1).some(q => { const [x, y, z] = deplacer(v, q).p; return hauteur(x, z, marge > 0) + max(marge, .02) > y; })) v.ampleur = v.ampleur > .06 ? v.ampleur * .6 : 0;
+    return v;
+  }
+  function deplacer(v, q) {            // q : de -1 (arrivée) à 1 (départ)
+    const k = q * v.ampleur, l = min(v.l, 30), sorte = v.v || 'avance', cote = d => [v.p[0] - cos(v.az) * d, v.p[1], v.p[2] + sin(v.az) * d];      // d > 0 : vers la droite de l'image
+    if (sorte === 'fixe' || !k) return v;
+    if (sorte === 'tour') {
+      const az = cap(v.c, v.p) + .13 * k, r = hypot(v.p[0] - v.c[0], v.p[2] - v.c[2]);
+      return vers([v.c[0] + sin(az) * r, v.p[1], v.c[2] + cos(az) * r], v.c);
+    }
+    if (sorte === 'monte') return vers([v.p[0], v.p[1] + .09 * l * k, v.p[2]], [v.c[0], v.c[1] + .03 * l * k, v.c[2]]);
+    if (sorte === 'gauche' || sorte === 'droite') {
+      const d = (sorte === 'droite' ? 1 : -1) * .07 * l * k, p = cote(d);
+      return vers(p, v.c.map((c, i) => c + (p[i] - v.p[i]) * .7));
+    }
+    const p = cote(-.012 * l * k), avance = viser([0, 0, 0], v.az, v.inc, .035 * l * k * (sorte === 'recule' ? -1 : 1));
+    return vers(p.map((x, i) => x + avance[i]), v.c);
+  }
+  const vivante = (v, t, H) => deplacer(v, H > .05 ? tanh(1.6 * t / H) : 0);         // t : secondes depuis le milieu de l'arrêt
+
+  /* --- Les trajets --- */
   const quinte = k => { k = borner(k, 0, 1); return k * k * k * (k * (k * 6 - 15) + 10); };
+  const rythmer = {                    // la même route, parcourue autrement
+    reguliere: t => {                  // vitesse constante, entre un départ et un freinage courts mais doux
+      const R = .3, rampe = x => R * (x ** 3 - x ** 4 / 2), but = (t < R ? rampe(t / R) : t > 1 - R ? 1 - R - rampe((1 - t) / R) : t - R / 2) / (1 - R);
+      let bas = 0, haut = 1;
+      for (let i = 0; i < 30; i++) { const m = (bas + haut) / 2; if (quinte(m) < but) bas = m; else haut = m; }
+      return (bas + haut) / 2;
+    },
+    vive: t => mix(t, doux(t), .75), lente: t => t ** 1.6, freinee: t => 1 - (1 - t) ** 1.6
+  };
   function glisser(a, b, bosse) {      // tout près : un seul mouvement, sans coupure
     const tour = ecart(a.az, b.az);
     return (A, B, t) => {
@@ -5959,25 +6032,24 @@ const vues = (() => {
       return { p, c: viser(p, az, inc, mix(a.l, b.l, k)) };
     };
   }
-  function tourner(a, b, bosse, sens) {          // même sujet, autre côté : un arc autour de lui
+  function tourner(a, b, bosse, sens) {          // même sujet, autre côté : un arc autour de lui ; sens : 1 ou -1, sinon le plus court
     const polaire = (p, c) => ({ az: cap(c, p), r: hypot(p[0] - c[0], p[2] - c[2]) });
-    const a0 = polaire(a.p, a.c), b0 = polaire(b.p, b.c), court = ecart(a0.az, b0.az), tour = sens ? court : court - Math.sign(court) * 2 * PI;
+    const a0 = polaire(a.p, a.c), b0 = polaire(b.p, b.c), court = ecart(a0.az, b0.az), tour = sens && sign(court) !== sens ? court + sens * 2 * PI : court;
     return (A, B, t) => {
-      const k = quinte(t), c = a.c.map((v, i) => mix(v, b.c[i], k)), pa = polaire(A.p, a.c), pb = polaire(B.p, b.c);
+      const k = quinte(t), c = A.c.map((v, i) => mix(v, B.c[i], k)), pa = polaire(A.p, A.c), pb = polaire(B.p, B.c);
       const az = a0.az + ecart(a0.az, pa.az) * (1 - k) + tour * k + ecart(b0.az, pb.az) * k, r = mix(pa.r, pb.r, k);
-      const p = [c[0] + sin(az) * r, mix(A.p[1], B.p[1], k) + bosse * sin(PI * k) ** 2, c[2] + cos(az) * r];
-      return { p, c };
+      return { p: [c[0] + sin(az) * r, mix(A.p[1], B.p[1], k) + bosse * sin(PI * k) ** 2, c[2] + cos(az) * r], c };
     };
   }
-  function plonger(a, b, releve, tard) {     // de la ville entière à un détail, ou l'inverse : la caméra zoome et garde toujours son sujet à l'image
-    const tour = ecart(a.az, b.az), serre = b.l < a.l;
+  function plonger(a, b, releve, tard) {         // de la ville entière à un détail, ou l'inverse : la caméra zoome et garde toujours son sujet à l'image
+    const tour = ecart(a.az, b.az), serre = b.l < a.l, pareil = abs(a.l - b.l) < .5;
     return (A, B, t) => {
-      const k = quinte(t), r = a.l ** (1 - k) * b.l ** k, avance = (a.l - r) / (a.l - b.l);      // le regard glisse au même rythme que le zoom
-      const c = a.c.map((v, i) => mix(v, b.c[i], avance)), penche = serre ? k ** 4 : 1 - (1 - k) ** 4;       // elle reste haute le plus longtemps possible
+      const k = quinte(t), r = a.l ** (1 - k) * b.l ** k, avance = pareil ? k : (a.l - r) / (a.l - b.l);        // le regard glisse au même rythme que le zoom
+      const c = a.c.map((v, i) => mix(v, b.c[i], avance)), penche = serre ? k ** 4 : 1 - (1 - k) ** 4;         // elle reste haute le plus longtemps possible
       const fin = serre ? k ** tard : 1 - (1 - k) ** tard;      // rue étroite : elle descend presque à la verticale, et se redresse au dernier moment
       const az = a.az + tour * k + mix(ecart(a.az, A.az), ecart(b.az, B.az), k), inc = max(-1.5, mix(A.inc, B.inc, penche) - releve * sin(PI * fin) ** 2);
-      const restes = [0, 1, 2].map(i => mix(A.p[i] - viser(a.c, A.az, A.inc, -a.l)[i], B.p[i] - viser(b.c, B.az, B.inc, -b.l)[i], k));      // la petite avancée des vues, pour un raccord exact
-      const p = viser(c, az, inc, -r).map((v, i) => v + restes[i]);
+      const ea = viser(a.c, A.az, A.inc, -a.l), eb = viser(b.c, B.az, B.inc, -b.l);      // le petit mouvement des vues, pour un raccord exact
+      const p = viser(c, az, inc, -r).map((v, i) => v + mix(A.p[i] - ea[i], B.p[i] - eb[i], k));
       return { p, c: viser(p, az, inc, r) };
     };
   }
@@ -5988,64 +6060,116 @@ const vues = (() => {
       const k = quinte((t - .1) / .8), haut = quinte(t / .5) * quinte((1 - t) / .5);      // d'abord monter, puis avancer, puis descendre
       const p = A.p.map((v, i) => mix(v, B.p[i], k));
       p[1] += bosse * haut;
-      const reste = mix(ecart(a.az, A.az), ecart(b.az, B.az), k);
-      const az = a.az + reste + (suivre ? versRoute * quinte(t / .6) + versB * quinte((t - .4) / .6) : direct * k);
+      const az = a.az + mix(ecart(a.az, A.az), ecart(b.az, B.az), k) + (suivre ? versRoute * quinte(t / .6) + versB * quinte((t - .4) / .6) : direct * k);
       return { p, c: viser(p, az, mix(A.inc, B.inc, quinte(t)) * (1 - haut * .5) - plongee * haut, mix(a.l, b.l, k) + bosse * 1.5 * haut) };
     };
   }
-  function relier(a, b) {              // la plus belle transition qui ne traverse aucun mur
+
+  /* --- Le choix du trajet --- */
+  let memoire = { libres: null, taille: 0, liens: new Map() };
+  function relier(a, b) {              // gardé en mémoire : rien n'est recalculé tant que les deux vues et la ville ne changent pas
+    if (memoire.libres !== libres || memoire.taille !== cases.size) memoire = { libres, taille: cases.size, liens: new Map() };
+    const cle = JSON.stringify([a, b].map(v => [v.p, v.c, v.l, v.ampleur, v.v]).concat(b.s, b.g));
+    if (!memoire.liens.has(cle)) memoire.liens.set(cle, choisirTrajet(a, b));
+    return memoire.liens.get(cle);
+  }
+  function choisirTrajet(a, b) {       // le style demandé, sinon le plus beau qui ne traverse aucun mur
     const loin = hypot(...a.p.map((v, i) => v - b.p[i])), sujets = hypot(a.c[0] - b.c[0], a.c[2] - b.c[2]), profondeur = (min(a.l, 60) + min(b.l, 60)) / 2;
-    const rotation = abs(ecart(a.az, b.az)), A = vivante(a, 1, 2), B = vivante(b, -1, 2);
-    const passe = f => Array.from({ length: 70 }, (_, i) => (i + 1) / 71).every(t => !dansUnMur(f(A, B, t).p) || t < .05 && dansUnMur(A.p) || t > .95 && dansUnMur(B.p));
+    const rotation = abs(ecart(a.az, b.az)), A = deplacer(a, .9), B = deplacer(b, -.9), autour = abs(ecart(cap(a.c, a.p), cap(b.c, b.p))), rapport = max(a.l / b.l, b.l / a.l);
+    const passe = f => Array.from({ length: 130 }, (_, i) => (i + 1) / 131).every(t => !dansUnMur(f(A, B, t).p) || t < .05 && dansUnMur(A.p) || t > .95 && dansUnMur(B.p));
     const sortir = (sorte, pose, duree) => ({ sorte, pose, duree: max(duree, rotation * 1.5) });      // jamais plus vite que l'œil
-    const autour = abs(ecart(cap(a.c, a.p), cap(b.c, b.p)));
-    if (sujets < profondeur * .6 + 1 && autour > .45)
-      for (const bosse of [0, .15, .35, .6]) for (const sens of [true, false]) {
-        const pose = tourner(a, b, bosse * (profondeur + 2), sens);
-        if ((sens || autour > 2.2) && passe(pose)) return sortir('arc', pose, borner((sens ? autour : 2 * PI - autour) / .55 + 1.2, 2.6, 7.5));
-      }
-    const rapport = max(a.l / b.l, b.l / a.l);
-    if (rapport > 2.5 && loin > 5)
-      for (const tard of [2.4, 5, 9, 14]) for (const releve of [0, .2, .45, .75, 1]) {
-        const pose = plonger(a, b, releve, tard);
-        if (passe(pose)) return sortir('plongee', pose, borner(2.6 + Math.log(rapport) * 1.1 + releve * tard * .14, 3.4, 8));
-      }
-    if (loin < profondeur * 1.3 + 3)
-      for (const bosse of [0, .1, .25]) {
-        const pose = glisser(a, b, bosse * (loin + 2));
-        if (passe(pose)) return sortir('glisse', pose, borner(1.8 + loin / (profondeur * .5 + 1.5), 2, 5.5));
-      }
-    const ciel = loin > 45, base = ciel ? loin * .32 : loin * .12 + 1;
-    for (const plus of [0, 1, 2.5, 5, 9, 14, 20]) {
-      const pose = voler(a, b, base + plus, ciel ? .55 : .3);
-      if (passe(pose)) return sortir(ciel ? 'ciel' : 'survol', pose, ciel ? borner(4.2 + loin / 32, 5, 9) : borner(2.8 + loin / 10, 3.2, 6.5));
+    const essais = {
+      arc: force => {
+        for (const bosse of force ? [0, .15, .35, .6, 1, 1.6] : [0, .15, .35, .6]) for (const sens of b.g ? [b.g] : [1, -1].sort((x, y) => (y === sign(ecart(cap(a.c, a.p), cap(b.c, b.p)))) - (x === sign(ecart(cap(a.c, a.p), cap(b.c, b.p)))))) {
+          const court = sens === sign(ecart(cap(a.c, a.p), cap(b.c, b.p))), pose = tourner(a, b, bosse * (profondeur + 2), sens);
+          if ((court || force || autour > 2.2) && passe(pose)) return sortir('arc', pose, borner((court ? autour : 2 * PI - autour) / .55 + 1.2, 2.6, 9));
+        }
+      },
+      plongee: () => {
+        for (const tard of [2.4, 5, 9, 14]) for (const releve of [0, .2, .45, .75, 1]) {
+          const pose = plonger(a, b, releve, tard);
+          if (passe(pose)) return sortir('plongee', pose, borner(2.6 + log(rapport) * 1.1 + releve * tard * .14, 3.4, 8));
+        }
+      },
+      glisse: force => {
+        for (const bosse of force ? [0, .1, .25, .5, .9] : [0, .1, .25]) {
+          const pose = glisser(a, b, bosse * (loin + 2));
+          if (passe(pose)) return sortir('glisse', pose, borner(1.8 + loin / (profondeur * .5 + 1.5), 2, 5.5));
+        }
+      },
+      survol: () => {
+        for (const plus of [0, 1, 2.5, 5, 9, 14, 20]) {
+          const pose = voler(a, b, loin * .12 + 1 + plus, .3);
+          if (passe(pose)) return sortir('survol', pose, borner(2.8 + loin / 10, 3.2, 7.5));
+        }
+      },
+      ciel: force => {
+        for (const plus of [0, 2.5, 5, 9, 14, 20]) {
+          const pose = voler(a, b, max(loin * .32, force ? monde.taille * .3 : 0) + plus, .55);
+          if (passe(pose)) return sortir('ciel', pose, borner(4.2 + loin / 32, 5, 9));
+        }
+      },
+      fondu: () => ({ sorte: 'fondu', duree: 1.3 }),
+      coupe: () => ({ sorte: 'coupe', duree: 0 })
+    };
+    const demande = b.s && essais[b.s]?.(true);
+    if (demande) return demande;
+    const ordre = [sujets < profondeur * .6 + 1 && autour > .45 && 'arc', rapport > 2.5 && loin > 5 && 'plongee', loin < profondeur * 1.3 + 3 && 'glisse', loin > 45 ? 'ciel' : 'survol', 'fondu'];
+    for (const nom of ordre) {
+      const trouve = nom && essais[nom]();
+      if (trouve) return { ...trouve, refus: !!b.s };           // le style demandé traversait un mur
     }
-    return { sorte: 'fondu', duree: 1.3 };
   }
 
   /* --- Le montage --- */
-  function monter(T) {                 // T : durée exacte d'une vidéo ; sans elle, les vues tournent en boucle
-    const V = lire().map(preparer), n = V.length, liens = [];
-    let H = reglesCamera.custom;
-    for (let i = 0; i < (T || n < 2 ? n - 1 : n); i++) liens.push(relier(V[i], V[(i + 1) % n]));
-    if (T) {
-      const somme = () => liens.reduce((q, l) => q + l.duree, 0), k = borner(T / (somme() + n * H), .72, 1.3);
-      liens.forEach(l => { l.duree *= k; });
-      while ((T - somme()) / n < 1.2 && liens.some(l => l.sorte !== 'fondu')) {     // trop peu de temps : les plus longs voyages deviennent des fondus
-        const long = liens.filter(l => l.sorte !== 'fondu').reduce((a, b) => b.duree > a.duree ? b : a);
-        Object.assign(long, { sorte: 'fondu', duree: 1.1 });
-      }
-      if ((T - somme()) / n < .8) { const q = T * .4 / somme(); liens.forEach(l => { l.duree *= q; }); }
-      H = (T - somme()) / n;
+  function monter({ duree: T, boucle = false, extrait } = {}) {          // duree : celle d'une vidéo ; extrait : le numéro de la vue à essayer
+    let V = lire().map(preparer);
+    if (extrait !== undefined) {
+      V = [V[(extrait + V.length - 1) % V.length], V[extrait]];
+      V[0] = { ...V[0], H: min(V[0].H, 1.2) };
     }
-    const parties = [], tous = cinema.elements();
-    let t = 0;
-    V.forEach((v, i) => {
-      const nom = titre(v, tous), deja = nom && parties.some(q => q.nom === nom.titre && q.i === i - 1);      // deux vues de suite du même endroit : un seul titre
-      parties.push({ v, i, nom: nom?.titre, debut: t, fin: t += H, texte: deja ? null : nom });
-      if (liens[i]) parties.push({ ...liens[i], a: v, b: V[(i + 1) % n], debut: t, fin: t += liens[i].duree });
-    });
-    return { parties, H, total: t, boucle: !T && n > 1 };
+    const n = V.length, tous = cinema.elements(), liens = [];
+    for (let i = 0; i < (boucle && n > 1 ? n : n - 1); i++) {
+      const b = V[(i + 1) % n], lien = relier(V[i], b);
+      liens.push({ ...lien, auto: lien.duree, duree: lien.sorte === 'coupe' ? 0 : b.t ?? lien.duree });
+    }
+    const assembler = (kh, kl) => {    // kh, kl : arrêts et trajets plus ou moins longs, pour tomber juste
+      const parties = [];
+      let t = 0;
+      V.forEach((v, i) => {
+        const H = v.H * kh, lien = liens[i], avant = parties.at(-1);
+        if (H > 0 || !i || i === n - 1 && !boucle) parties.push({ v, i, H, debut: t, fin: t += H });
+        if (!lien) return;
+        const d = lien.duree * kl, q = { ...lien, a: v, b: V[(i + 1) % n], Ha: H, Hb: V[(i + 1) % n].H * kh, sur: 0 };
+        // Une vue sans arrêt : le trajet suivant commence avant la fin du précédent, et les deux mouvements n'en font qu'un
+        if (!H && i && avant?.pose && lien.pose) for (const part of [.38, .2]) {
+          q.sur = part * min(avant.fin - avant.debut, d);
+          if ([.1, .3, .5, .7, .9].every(k => !dansUnMur(fondre(avant, { ...q, debut: t - q.sur, fin: t - q.sur + d }, t - q.sur * (1 - k)).p))) break;
+          q.sur = 0;
+        }
+        t -= q.sur;
+        if (d > 0) parties.push({ ...q, debut: t, fin: t += d });
+      });
+      return { parties, total: max(t, .1) };
+    };
+    let film = assembler(1, 1);
+    if (T && abs(film.total - T) > .001) {       // les proportions que tu as choisies restent
+      const arrets = V.reduce((q, v) => q + v.H, 0), k = T / film.total;
+      if (!arrets) film = assembler(1, k);
+      else {
+        let kl = borner(k, .6, 1.3), vide = assembler(1e-9, kl).total;
+        if (T - vide < arrets * .2) { kl = k; vide = assembler(1e-9, kl).total; }
+        film = assembler((T - vide) / arrets, kl);
+      }
+      if (abs(film.total - T) > .001) film = assembler(k, k);
+    }
+    let precedent = null;
+    for (const q of film.parties) if (q.v) {     // deux vues de suite du même endroit : un seul titre
+      const nom = q.v.x === undefined ? titre(q.v, tous) : q.v.x ? { titre: q.v.x, sous: q.v.y || '' } : null;
+      q.texte = nom && nom.titre === precedent && q.v.x === undefined ? null : nom;
+      precedent = nom?.titre;
+    }
+    return { ...film, liens, boucle: boucle && n > 1, extrait };
   }
   function titre({ c, l, p }, tous) {  // ce qu'on regarde vraiment a-t-il un nom ?
     for (const lieu of lieux) {
@@ -6057,25 +6181,38 @@ const vues = (() => {
     const s = tous.find(e => e.zone && hypot(e.x - c[0], e.z - c[2]) < e.r + .2 && c[1] < e.h + .3);
     return s && l < max(25, s.r * 8) ? { titre: s.zone, sous: '' } : null;
   }
+
+  /* --- La lecture --- */
+  const angle = zoom => 2 * atan(tan(cinema.angleNormal() * PI / 360) / zoom) * 180 / PI;
+  function enRoute(q, t) {             // où en est la caméra sur un trajet
+    const k = borner((t - q.debut) / (q.fin - q.debut), 0, 1), A = vivante(q.a, t - q.debut + q.Ha / 2, q.Ha), B = vivante(q.b, t - q.fin - q.Hb / 2, q.Hb);
+    const u = rythmer[q.b.a] ? borner(rythmer[q.b.a](k), 0, 1) : k, m = quinte(u), { p, c } = q.pose(A, B, u);
+    return { ...vers(p, c), zoom: q.a.zoom ** (1 - m) * q.b.zoom ** m, r: mix(q.a.penche, q.b.penche, m) };
+  }
+  function fondre(q1, q2, t) {         // deux trajets qui se chevauchent autour d'une vue traversée sans arrêt
+    const a = enRoute(q1, t), b = enRoute(q2, t), v = q2.a, p = a.p.map((x, i) => x + b.p[i] - v.p[i]);
+    return { p, c: viser(p, a.az + ecart(v.az, b.az), a.inc + b.inc - v.inc, max(.5, a.l + b.l - v.l)), zoom: a.zoom * b.zoom / v.zoom, r: a.r + b.r - v.penche };
+  }
   function jouer(film, t) {
-    const { parties, H, total, boucle } = film.montage;
+    const { parties, total, boucle, extrait } = film.montage;
+    if (extrait !== undefined && t > total + .25 && !film.fini) { film.fini = true; setTimeout(() => barreVues.finExtrait(extrait)); }
     t = boucle ? t % total : min(t, total - 1e-4);
-    const i = max(0, parties.findIndex(q => t < q.fin)), q = parties[i], duree = q.fin - q.debut;
+    const ici = parties.filter(q => t >= q.debut && t < q.fin), q = ici[0] || parties.at(-1);
     $('fonduCam').style.opacity = 0;
+    film.carton = null;
+    let pose;
     if (q.v) {
       film.texte = q.texte;
-      ecrireCarton(film, t - q.debut, H);
-      const { p, c } = boucle || parties.length > 1 ? vivante(q.v, t - q.debut - H / 2, H) : vivante(q.v, 0, H);
-      return { p, c };
-    }
-    film.carton = null;
-    const A = vivante(q.a, t - q.debut + H / 2, H), B = vivante(q.b, t - q.fin - H / 2, H), k = (t - q.debut) / duree;
-    if (q.sorte !== 'fondu') return q.pose(A, B, k);
-    $('fonduCam').style.opacity = doux(1 - abs(k - .5) * 2.3 + .15);
-    const { p, c } = k < .5 ? A : B;
-    return { p, c };
+      ecrireCarton(film, t - q.debut, q.H);
+      pose = { ...vivante(q.v, t - q.debut - q.H / 2, q.H), zoom: q.v.zoom, r: q.v.penche };
+    } else if (q.sorte === 'fondu') {
+      const k = (t - q.debut) / (q.fin - q.debut), v = k < .5 ? q.a : q.b;
+      $('fonduCam').style.opacity = doux(1 - abs(k - .5) * 2.3 + .15);
+      pose = { ...(k < .5 ? vivante(v, t - q.debut + q.Ha / 2, q.Ha) : vivante(v, t - q.fin - q.Hb / 2, q.Hb)), zoom: v.zoom, r: v.penche };
+    } else pose = ici[1]?.pose ? fondre(q, ici[1], t) : enRoute(q, t);
+    return { p: [...pose.p], c: pose.c, f: angle(pose.zoom), r: pose.r };
   }
-  return { lire, monter, jouer };
+  return { STYLES, ALLURES, MOUVEMENTS, lire, reste, monter, jouer, angle };
 })();
 function miniature(c) {              // petit plan de la carte, un point de couleur par carreau
   const image = document.createElement('canvas');
@@ -6229,7 +6366,8 @@ const reglagesCinema = (() => {
     bouton.classList.toggle('on', actif);
     bouton.classList.toggle('ouvert', actif);          // pour le bouton « retour » du téléphone
     bouton.textContent = cinema.enCours() ? '■ Stop' : viser ? 'Annuler' : 'Caméra';
-    pleinEcran(cinema.enCours() && !monde.tournage);
+    pleinEcran(cinema.enCours() && !monde.tournage && monde.extrait === undefined);       // un essai de Custom reste dans la page
+    if (!cinema.enCours() && !viser) barreVues.reprendre();
   }
   const sortirPleinEcran = () => { if (document.fullscreenElement === vue) document.exitFullscreen().catch(() => {}); };
   function pleinEcran(oui) {         // toutes les caméras se jouent sans bouton, et sans les barres du téléphone
@@ -6369,7 +6507,7 @@ const reglagesCinema = (() => {
   for (const n of [panneau, bouton]) new MutationObserver(synchroRetour).observe(n, { attributes: true, attributeFilter: ['class'] });
   return { placerNumeros };
 })();
-/* ---------- Caméra Custom : les boutons numérotés ---------- */
+/* ---------- Caméra Custom : les boutons numérotés, et les réglages de chaque vue ---------- */
 const barreVues = (() => {
   const vue = $('vue3d');
   const faire = (balise, props = {}, ...enfants) => {
@@ -6377,16 +6515,19 @@ const barreVues = (() => {
     n.append(...enfants);
     return n;
   };
-  let choisie = -1;                    // la vue allumée qu'on est en train de revoir
-  const texte = faire('small', { id: 'texteVues' }), actions = faire('div', { id: 'actionsVue' }), rang = faire('div', { id: 'rangVues' });
-  const duree = faire('output'), regler = d => { reglesCamera.custom = Math.max(1, Math.min(30, reglesCamera.custom + d)); sauver(); remplir(); };
-  const temps = faire('div', { id: 'tempsVues' }, faire('button', { textContent: '−', ariaLabel: 'Moins longtemps', onclick: () => regler(-1) }), duree, faire('button', { textContent: '+', ariaLabel: 'Plus longtemps', onclick: () => regler(1) }));
-  const lire = faire('button', { id: 'jouerVues', textContent: '▶', ariaLabel: 'Jouer mes vues', onclick: () => cinema.lancer('custom') });
-  const barre = faire('div', { id: 'barreVues' },
-    faire('div', { className: 'ligneVues' }, texte, actions, temps, faire('button', { id: 'fermerVues', textContent: '✕', ariaLabel: 'Fermer Custom', onclick: fermer })),
-    faire('div', { className: 'ligneVues' }, rang, lire));
+  const bouton = (texte, onclick, props) => faire('button', { textContent: texte, onclick, ...props });
+  const secondes = (v, fin = 1) => `${v.toFixed(fin).replace('.', ',').replace(/,0$/, '')} s`;
+  let choisie = -1, modifie = false;   // la vue qu'on revoit ; son panneau de réglages est-il ouvert ?
+  let film = null;                     // le montage actuel : ce que l'app a choisi, et la durée totale
+  const passe = [];                    // pour annuler
+  let depart = -1;                     // la vue choisie avant le changement en cours
+
+  const entete = faire('div', { className: 'ligneVues' }), rang = faire('div', { id: 'rangVues' }), reglages = faire('div', { id: 'reglVue' });
+  const lire = bouton('▶', () => { choisir(-1); cinema.lancer('custom'); }, { id: 'jouerVues', ariaLabel: 'Jouer mes vues' });
+  const barre = faire('div', { id: 'barreVues' }, reglages, entete, faire('div', { className: 'ligneVues' }, rang, lire));
   vue.append(barre);
 
+  /* --- Prendre et revoir une vue --- */
   const arrondi = v => Math.round(v * 1000) / 1000;
   function relever() {                 // exactement ce qui est à l'écran
     const { T, camera, survol: s, mode, rayon, bati } = monde, p = camera.position, d = camera.getWorldDirection(new T.Vector3());
@@ -6396,6 +6537,13 @@ const barreVues = (() => {
     const l = Math.min(mur, sol, 400), orbite = mode === 'survol' ? Math.hypot(s.x - p.x, .2 - p.y, s.z - p.z) : 10;
     return { p: p.toArray().map(arrondi), c: [p.x + d.x * orbite, p.y + d.y * orbite, p.z + d.z * orbite].map(arrondi), l: arrondi(l), m: mode === 'survol' ? 's' : 'm' };
   }
+  function cadrer() {                  // le zoom et l'inclinaison de la vue choisie, visibles tout de suite
+    if (!monde) return;
+    const v = vues.lire()[choisie];
+    monde.focale = v?.z ? vues.angle(v.z) : null;
+    monde.roulis = v?.r ? v.r * Math.PI / 180 : null;
+    animer3d();
+  }
   function revoir({ p, c, m }) {       // la caméra revient à cette vue, dans le mode où elle a été prise
     const { but, survol, oeil } = monde, dx = c[0] - p[0], dy = c[1] - p[1], dz = c[2] - p[2], d = Math.hypot(dx, dy, dz);
     changerMode3d(m === 's' ? 'survol' : 'marche');
@@ -6404,69 +6552,206 @@ const barreVues = (() => {
       Object.assign(but, { x: c[0], z: c[2], d, az: Math.atan2(-dx, -dz), inc: Math.asin(-dy / d) });
       Object.assign(survol, but);
     } else Object.assign(oeil, { x: p[0], y: p[1], z: p[2], cap: Math.atan2(-dx, -dz), tangage: Math.asin(dy / d) });
-    animer3d();
+    cadrer();
   }
-  function ranger(liste) {
-    reglesCamera.vues = liste.length ? liste : null;
-    sauver();
+  function choisir(i) {
+    choisie = i;
+    if (i < 0) modifie = false;
+    if (i >= 0) revoir(vues.lire()[i]); else cadrer();
     remplir();
   }
+
+  /* --- Changer la liste --- */
+  function ranger(liste, sansRetour) {
+    if (!sansRetour) passe.push({ vues: JSON.stringify(vues.lire()), ou: depart }) > 40 && passe.shift();
+    depart = choisie;
+    reglesCamera.vues = liste.length ? liste : null;
+    sauver();
+    if (choisie >= liste.length) { choisie = -1; modifie = false; }
+    cadrer();
+    remplir();
+  }
+  const changer = f => { depart = choisie; const l = [...vues.lire()]; f(l); ranger(l); };
+  const regler = (cle, valeur) => changer(l => {         // undefined : retour à l'automatique
+    const { [cle]: _, ...reste } = l[choisie];
+    l[choisie] = valeur === undefined ? reste : { ...reste, [cle]: valeur };
+  });
+  const REGLAGES = ['s', 't', 'a', 'g', 'h', 'v', 'n', 'z', 'r'];
+  function appliquerPartout() {        // le rythme et le mouvement, pas le cadrage ni le titre : ils sont propres à chaque vue
+    changer(l => {
+      const modele = l[choisie], copie = Object.fromEntries(['s', 't', 'a', 'h', 'v', 'n'].filter(k => modele[k] !== undefined).map(k => [k, modele[k]]));
+      l.forEach((v, i) => { const { s, t, a, h, v: mouvement, n, ...propre } = v; l[i] = { ...propre, ...copie }; });
+    });
+    aide.textContent = 'Trajet, durées et mouvement copiés sur toutes les vues.';
+  }
+  function annuler() {
+    if (!passe.length) return;
+    const { vues: avant, ou } = passe.pop(), liste = JSON.parse(avant);
+    choisie = Math.min(ou, liste.length - 1);
+    if (choisie < 0) modifie = false;
+    ranger(liste, true);
+    if (choisie >= 0) revoir(vues.lire()[choisie]);
+  }
   function toucher(i) {
-    const liste = [...vues.lire()];
-    if (i < liste.length) {            // déjà allumée : on la revoit, avec ses réglages
-      choisie = choisie === i ? -1 : i;
-      if (choisie === i) revoir(liste[i]);
-      return remplir();
-    }
-    if (monde.vol) monde.vol = null;
+    const liste = vues.lire();
+    if (i < liste.length) return choisir(choisie === i && !modifie ? -1 : i);       // déjà allumée : on la revoit
+    monde.vol = null;                  // numéro éteint : ce qui est à l'écran devient une vue
+    const neuve = relever();
     choisie = -1;
-    ranger([...liste, relever()]);
+    modifie = false;
+    changer(l => l.push(neuve));
     navigator.vibrate?.(15);
-    rang.children[i].classList.add('neuve');
+    rang.querySelectorAll('.numero')[i].classList.add('neuve');
     rang.scrollTo({ left: rang.scrollWidth, behavior: 'smooth' });
   }
+
+  /* --- L'affichage --- */
+  const aide = faire('small', { id: 'aideVue' });
   function remplir() {
     const liste = vues.lire(), n = liste.length;
-    if (choisie >= n) choisie = -1;
-    texte.textContent = !n ? 'Cadre ta première vue, puis touche 1' : n === 1 ? 'Cadre la suivante, puis touche 2' : `${n} vues · touche ${n + 1} pour en ajouter`;
-    texte.hidden = choisie >= 0;
-    actions.hidden = choisie < 0;
-    const changer = f => () => { const l = [...vues.lire()]; f(l); ranger(l); };
-    const echanger = d => changer(l => { [l[choisie], l[choisie + d]] = [l[choisie + d], l[choisie]]; choisie += d; });
-    actions.replaceChildren(
-      faire('button', { textContent: '◀', ariaLabel: 'Plus tôt', disabled: choisie < 1, onclick: echanger(-1) }),
-      faire('button', { textContent: '▶', ariaLabel: 'Plus tard', disabled: choisie >= n - 1, onclick: echanger(1) }),
-      faire('button', { textContent: 'Remplacer', onclick: changer(l => { l[choisie] = relever(); choisie = -1; }) }),
-      faire('button', { textContent: 'Supprimer', className: 'danger', onclick: changer(l => { l.splice(choisie, 1); choisie = -1; }) }));
-    duree.textContent = `${reglesCamera.custom} s`;
-    temps.hidden = choisie >= 0;
+    film = n > 1 ? vues.monter({ boucle: true }) : null;
+    remplirEntete(liste, n);
+    remplirRang(n);
     lire.disabled = n < 2;
-    const defile = rang.scrollLeft;
-    rang.replaceChildren(...Array.from({ length: n + 1 }, (_, i) => {
-      const b = faire('button', { textContent: i + 1, ariaLabel: i < n ? `Revoir la vue ${i + 1}` : `Enregistrer la vue ${i + 1}`, onclick: () => toucher(i) });
-      b.className = i === choisie ? 'allumee choisie' : i < n ? 'allumee' : '';
-      return b;
-    }));
+    barre.classList.toggle('modifie', modifie);
+    if (modifie) remplirReglages(liste[choisie]);
+  }
+  function remplirEntete(liste, n) {
+    const retour = bouton('↶', annuler, { ariaLabel: 'Annuler', hidden: !passe.length });
+    const fermerVues = bouton('✕', fermer, { id: 'fermerVues', ariaLabel: 'Fermer Custom' });
+    if (modifie) return entete.replaceChildren(
+      faire('b', { textContent: `Vue ${choisie + 1}` }), bouton('▶ Essayer', essayer, { id: 'essayerVue', disabled: n < 2 }), retour,
+      bouton('OK', () => { modifie = false; remplir(); }, { className: 'fort' }), Object.assign(fermerVues, { hidden: true }));
+    if (choisie >= 0) return entete.replaceChildren(
+      bouton('Modifier', () => { modifie = true; aide.textContent = ''; remplir(); reglages.scrollTop = 0; }, { id: 'modifierVue', className: 'fort' }),
+      bouton('Remplacer', () => changer(l => {          // nouveau cadrage, mêmes réglages
+        const { p, c, l: loin, m, ...garde } = l[choisie];
+        l[choisie] = { ...relever(), ...garde };
+      })),
+      bouton('Supprimer', () => changer(l => { l.splice(choisie, 1); choisie = -1; }), { className: 'danger' }), faire('span'), retour, fermerVues);
+    const plusMoins = d => () => { reglesCamera.custom = Math.max(1, Math.min(30, reglesCamera.custom + d)); sauver(); remplir(); };
+    entete.replaceChildren(
+      faire('small', { id: 'texteVues', textContent: !n ? 'Cadre ta première vue, puis touche 1' : n === 1 ? 'Cadre la suivante, puis touche 2' : `${n} vues · film de ${duree(vues.monter().total)}` }),
+      faire('div', { id: 'tempsVues' }, bouton('−', plusMoins(-1), { ariaLabel: 'Moins longtemps sur chaque vue' }), faire('output', { textContent: `${reglesCamera.custom} s` }), bouton('+', plusMoins(1), { ariaLabel: 'Plus longtemps sur chaque vue' })),
+      retour, fermerVues);
+  }
+  const duree = s => s < 60 ? `${Math.round(s)} s` : `${Math.floor(Math.round(s) / 60)} min ${Math.round(s) % 60} s`;
+  function remplirRang(n) {            // les numéros, et entre eux la durée de chaque trajet
+    const defile = rang.scrollLeft, enfants = [];
+    for (let i = 0; i <= n; i++) {
+      const b = bouton(i + 1, () => toucher(i), { ariaLabel: i < n ? `Revoir la vue ${i + 1}` : `Enregistrer la vue ${i + 1}` });
+      b.className = `numero${i < n ? ' allumee' : ''}${i === choisie ? ' choisie' : ''}`;
+      enfants.push(b);
+      const lien = film?.liens[i], suivante = (i + 1) % n;
+      if (i < n && lien) enfants.push(bouton(`${i === n - 1 ? '↻ ' : ''}${lien.sorte === 'coupe' ? '┃' : secondes(lien.duree)}`, () => { choisir(suivante); modifie = true; aide.textContent = ''; remplir(); reglages.scrollTop = 0; },
+        { className: `trajet${modifie && suivante === choisie ? ' choisi' : ''}`, ariaLabel: `Régler le trajet vers la vue ${suivante + 1}` }));
+    }
+    rang.replaceChildren(...enfants);
     rang.scrollLeft = defile;
+    montrer(rang, '.choisie');
+  }
+  function montrer(boite, lequel) {    // fait défiler une rangée jusqu'au bouton allumé, s'il dépasse
+    const b = boite.querySelector(lequel);
+    if (!b) return;
+    const gauche = b.offsetLeft - 46, droite = gauche + b.offsetWidth + 92;
+    if (gauche < boite.scrollLeft) boite.scrollLeft = gauche;
+    else if (droite > boite.scrollLeft + boite.clientWidth) boite.scrollLeft = droite - boite.clientWidth;
+  }
+
+  /* --- Le panneau d'une vue --- */
+  const titreRegl = (texte, note) => faire('div', { className: 'titreRegl' }, faire('b', { textContent: texte }), faire('small', { textContent: note || '' }));
+  function puces(nom, choix, valeur, poser) {
+    return faire('div', { className: 'ligneRegl' }, faire('span', { textContent: nom }), faire('div', { className: 'pucesVue' },
+      ...choix.map(([v, texte]) => bouton(texte, () => poser(v), { className: v === valeur ? 'on' : '' }))));
+  }
+  function curseur(nom, { min, max, pas, fin = pas, valeur, auto, ecrire, poser }) {       // « auto » : la valeur choisie par l'app, tant qu'on n'y touche pas
+    const libre = valeur === undefined, sortie = bouton('', () => poser(undefined), { className: `sortie${libre ? '' : ' regle'}`, ariaLabel: 'Revenir à l’automatique' });
+    const glissiere = faire('input', { type: 'range', min, max, step: pas, value: valeur ?? auto, ariaLabel: nom });
+    const dire = (v, seul) => { sortie.textContent = seul ? `Auto · ${ecrire(v)}` : `${ecrire(v)} ↺`; };
+    dire(valeur ?? auto, libre);
+    glissiere.oninput = () => { dire(+glissiere.value, false); apercu(nom, +glissiere.value); };
+    glissiere.onchange = () => poser(+glissiere.value);
+    const bouger = d => () => poser(Math.max(min, Math.min(max, Math.round(((valeur ?? auto) + d) * 100) / 100)));
+    return faire('div', { className: 'curseurRegl' }, faire('div', { className: 'ligneRegl' }, faire('span', { textContent: nom }), sortie),
+      faire('div', { className: 'ligneRegl' }, bouton('−', bouger(-fin), { className: 'pas', ariaLabel: `${nom} : moins` }), glissiere, bouton('+', bouger(fin), { className: 'pas', ariaLabel: `${nom} : plus` })));
+  }
+  function apercu(nom, v) {            // pendant que le doigt glisse, l'image suit
+    if (nom === 'Zoom') monde.focale = vues.angle(v);
+    if (nom === 'Inclinaison') monde.roulis = v * Math.PI / 180;
+    animer3d();
+  }
+  function remplirReglages(v) {
+    const liste = vues.lire(), n = liste.length, defile = reglages.scrollTop, avant = (choisie + n - 1) % n, lien = film?.liens[avant];
+    const auto = [undefined, 'Auto'], depuis = (objet, ...debut) => [...debut, ...Object.entries(objet)];
+    const lignes = [];
+    if (lien) {
+      const note = lien.refus ? `« ${vues.STYLES[v.s]} » traverserait un mur : ${vues.STYLES[lien.sorte].toLowerCase()} à la place` : v.s ? '' : `Auto : ${vues.STYLES[lien.sorte].toLowerCase()}`;
+      lignes.push(titreRegl(`Trajet ${avant + 1} → ${choisie + 1}${choisie ? '' : ' (en boucle)'}`, note), puces('Style', depuis(vues.STYLES, auto), v.s, x => regler('s', x)));
+      if (lien.sorte !== 'coupe') lignes.push(curseur('Durée', { min: .5, max: 20, pas: .5, fin: .1, valeur: v.t, auto: lien.auto, ecrire: secondes, poser: x => regler('t', x) }));
+      if (lien.pose) lignes.push(puces('Allure', depuis(vues.ALLURES, [undefined, 'Douce']), v.a, x => regler('a', x)));
+      if (lien.sorte === 'arc') lignes.push(puces('Sens', [auto, [1, '↺ Gauche'], [-1, '↻ Droite']], v.g, x => regler('g', x)));
+    }
+    lignes.push(titreRegl('Sur la vue', v.h === 0 ? 'La caméra passe sans s’arrêter' : ''),
+      curseur('Reste', { min: 0, max: 30, pas: .5, fin: .1, valeur: v.h, auto: reglesCamera.custom, ecrire: x => x ? secondes(x) : 'Passe', poser: x => regler('h', x) }));
+    if (v.h !== 0) {
+      lignes.push(puces('Mouvement', depuis(vues.MOUVEMENTS), v.v || 'avance', x => regler('v', x === 'avance' ? undefined : x)));
+      if (v.v !== 'fixe') lignes.push(puces('Ampleur', [[.5, 'Légère'], [1, 'Normale'], [2.2, 'Forte']], v.n ?? 1, x => regler('n', x === 1 ? undefined : x)));
+    }
+    lignes.push(titreRegl('Cadrage', ''),
+      curseur('Zoom', { min: 1, max: 5, pas: .1, valeur: v.z, auto: 1, ecrire: x => `×${x.toFixed(1).replace('.', ',')}`, poser: x => regler('z', x === 1 ? undefined : x) }),
+      curseur('Inclinaison', { min: -30, max: 30, pas: 1, valeur: v.r, auto: 0, ecrire: x => `${x}°`, poser: x => regler('r', x || undefined) }));
+    const perso = v.x !== undefined && v.x !== '';
+    lignes.push(titreRegl('Titre à l’écran', v.h === 0 ? 'Il faut un arrêt pour le lire' : ''), puces('Titre', [[0, 'Auto'], [1, 'Aucun'], [2, 'Le mien']], v.x === undefined ? 0 : perso ? 2 : 1, x => regler('x', [undefined, '', v.x || `Vue ${choisie + 1}`][x])));
+    if (perso) lignes.push(
+      faire('input', { className: 'texteVue', value: v.x, maxLength: 40, placeholder: 'Titre', onchange: e => regler('x', e.target.value.trim()) }),
+      faire('input', { className: 'texteVue', value: v.y || '', maxLength: 90, placeholder: 'Deuxième ligne (facultatif)', onchange: e => regler('y', e.target.value.trim() || undefined) }));
+    const echanger = d => () => changer(l => { [l[choisie], l[choisie + d]] = [l[choisie + d], l[choisie]]; choisie += d; });
+    lignes.push(titreRegl('La vue', ''), faire('div', { className: 'pucesVue large' },
+      bouton('◀ Avancer', echanger(-1), { disabled: !choisie }), bouton('Reculer ▶', echanger(1), { disabled: choisie === n - 1 }),
+      bouton('Dupliquer', () => changer(l => { l.splice(choisie + 1, 0, { ...l[choisie], t: undefined, s: undefined }); choisie++; })),
+      bouton('Copier le rythme partout', appliquerPartout),
+      bouton('Par défaut', () => changer(l => { l[choisie] = Object.fromEntries(Object.entries(l[choisie]).filter(([k]) => !REGLAGES.includes(k) && k !== 'x' && k !== 'y')); }))), aide);
+    reglages.replaceChildren(...lignes);
+    reglages.scrollTop = defile;
+    reglages.querySelectorAll('.pucesVue').forEach(p => montrer(p, '.on'));
+  }
+
+  /* --- Essayer un seul passage --- */
+  function essayer() {
+    monde.extrait = choisie;
+    cinema.lancer('custom');
+  }
+  function finExtrait(i) {
+    if (!cinema.enCours() || monde.extrait !== i) return;
+    cinema.arreter();
+    revoir(vues.lire()[i]);
   }
   function ouvrir() {
     fermerFiche3d();
     choisie = -1;
+    modifie = false;
+    passe.length = 0;
     vue.classList.add('custom');
     barre.classList.add('ouvert');
     remplir();
     rang.scrollLeft = rang.scrollWidth;
   }
   function fermer() {
+    if (!barre.classList.contains('ouvert')) return;
+    if (modifie && vue.classList.contains('ouvert')) { modifie = false; return remplir(); }      // « retour » ferme d'abord le panneau
+    choisie = -1;
+    modifie = false;
+    cadrer();
     vue.classList.remove('custom');
-    barre.classList.remove('ouvert');
+    barre.classList.remove('ouvert', 'modifie');
   }
   const toucherAvant = toucher3d;      // pendant qu'on cadre, toucher un bâtiment n'ouvre pas sa fiche
   toucher3d = (p, double) => { if (double || !barre.classList.contains('ouvert')) toucherAvant(p, double); };
   $('fermer3d').addEventListener('click', fermer);
+  remplirEntete([], 0);                // le bouton de fermeture existe dès le départ, pour la touche « retour »
   CALQUES.unshift(['barreVues', '#fermerVues']);
   new MutationObserver(synchroRetour).observe(barre, { attributes: true, attributeFilter: ['class'] });
-  return { ouvrir };
+  return { ouvrir, finExtrait, reprendre: () => { if (choisie >= 0) cadrer(); } };
 })();
 /* ---------- Vidéo : encodage H.264 et fichier MP4, sans rien télécharger ---------- */
 function assemblerMp4({ largeur, hauteur, ips, config, images, morceaux }) {
@@ -6752,7 +7037,7 @@ const video = (() => {
     return n;
   };
   const MIN = 6, MAX = 180;
-  const reglages = { camera: 'special', duree: 30, format: 'vertical', ips: 60, noms: true, ...options.video };
+  const reglages = { camera: 'special', duree: 30, format: 'vertical', ips: 60, noms: true, exact: true, ...options.video };
   if (!CAMERAS[reglages.camera]) reglages.camera = 'special';
   let element = '', enCours = null, resultat = null, vide = true;        // vide : rien à filmer
   const possible = () => typeof VideoEncoder === 'function' && typeof VideoFrame === 'function';
@@ -6799,10 +7084,14 @@ const video = (() => {
   nombre.onchange = () => montrer();
   const titre = faire('input', { id: 'titreVideo', maxLength: 40, placeholder: 'Titre au début (facultatif)', autocomplete: 'off' });
   const bilan = faire('small', { id: 'bilanVideo' });
+  // Custom : par défaut, la vidéo dure exactement ce que disent tes vues
+  const ligneRythme = ligne('Durée', groupe('exact', [[true, 'Mes réglages'], [false, 'Autre durée']]));
+  const ligneDuree = ligne('Durée', groupe('duree', [[15, '15 s'], [30, '30 s'], [60, '1 min'], [120, '2 min']])), ligneAutre = ligne('Autre', nombre, unite);
+  const exacte = () => reglages.camera === 'custom' && reglages.exact && monde && vues.lire().length > 1;
+  const dureeVideo = () => exacte() ? Math.min(MAX, Math.max(1, Math.round(vues.monter().total * 30) / 30)) : reglages.duree;
   const reglagesVideo = faire('div', { id: 'reglVideo' },
     groupe('camera', Object.entries(CAMERAS).map(([id, c]) => [id, c.nom])), ligneMono,
-    ligne('Durée', groupe('duree', [[15, '15 s'], [30, '30 s'], [60, '1 min'], [120, '2 min']])),
-    ligne('Autre', nombre, unite),
+    ligneRythme, ligneDuree, ligneAutre,
     ligne('Format', groupe('format', [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['carre', 'Carré']])),
     ligne('Fluidité', groupe('ips', [[60, '60 images/s'], [30, '30 images/s']])),
     ligne('Noms', groupe('noms', [[true, 'Avec'], [false, 'Sans']])),
@@ -6836,13 +7125,16 @@ const video = (() => {
   function montrer(saisie) {
     for (const [cle, rang] of groupes) for (const b of rang.children) b.classList.toggle('on', b.valeur === reglages[cle]);
     ligneMono.hidden = !CAMERAS[reglages.camera].viser;
+    ligneRythme.hidden = reglages.camera !== 'custom';
+    ligneDuree.hidden = ligneAutre.hidden = !ligneRythme.hidden && reglages.exact;
+    ligneDuree.firstChild.textContent = ligneRythme.hidden ? 'Durée' : '';
     if (!saisie) {
       const minutes = reglages.duree >= 60 && reglages.duree % 30 === 0;
       unite.value = minutes ? 60 : 1;
       nombre.value = minutes ? reglages.duree / 60 : reglages.duree;
     }
-    const d = reglages.duree, temps = d < 60 ? `${d} s` : `${Math.floor(d / 60)} min${d % 60 ? ` ${d % 60} s` : ''}`;
-    bilan.textContent = `${CAMERAS[reglages.camera].nom} : ${CAMERAS[reglages.camera].detail.toLowerCase()} · ${temps} (de ${MIN} s à ${MAX / 60} min) · ${Math.max(1, Math.round(debitVideo(reglages) * d / 8e6))} Mo au plus`;
+    const d = dureeVideo(), a = Math.round(d), temps = a < 60 ? `${a} s` : `${Math.floor(a / 60)} min${a % 60 ? ` ${a % 60} s` : ''}`;
+    bilan.textContent = `${CAMERAS[reglages.camera].nom} : ${CAMERAS[reglages.camera].detail.toLowerCase()} · ${temps} (${exacte() ? `${MAX / 60} min au plus` : `de ${MIN} s à ${MAX / 60} min`}) · ${Math.max(1, Math.round(debitVideo({ ...reglages, duree: d }) * d / 8e6))} Mo au plus`;
     const manque = reglages.camera === 'custom' && vues.lire().length < 2;
     if (manque) bilan.textContent = 'Enregistre d’abord au moins 2 vues : dans la 3D, touche Caméra, puis Custom.';
     creer.disabled = vide || manque;
@@ -6882,7 +7174,7 @@ const video = (() => {
   async function lancer() {
     document.activeElement?.blur();
     const arret = enCours = { oui: false }, cible = CAMERAS[reglages.camera].viser ? cinema.elements().find(s => s.cle === element) : undefined;
-    const demande = { ...reglages, cible, titre: titre.value.trim().toUpperCase() };
+    const demande = { ...reglages, duree: dureeVideo(), cible, titre: titre.value.trim().toUpperCase() };
     etape('filmer');
     barre.style.width = 0;
     let film = null, faute = null;
@@ -6911,7 +7203,7 @@ const video = (() => {
       return;
     }
     const base = carte.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'carte';
-    resultat = { fichier: new File([film.fichier], `${base}-${reglages.camera}-${reglages.duree}s.mp4`, { type: 'video/mp4' }) };
+    resultat = { fichier: new File([film.fichier], `${base}-${reglages.camera}-${Math.round(demande.duree)}s.mp4`, { type: 'video/mp4' }) };
     resultat.url = URL.createObjectURL(resultat.fichier);
     lecteur.src = resultat.url;
     lecteur.play().catch(() => {});
