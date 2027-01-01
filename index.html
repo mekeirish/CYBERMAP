@@ -7451,23 +7451,43 @@ async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, tit
       voiler(Math.max(1 - doux(t / OUVRE), 1 - doux((duree - 1 / ips - t) / FERME)));
       g.globalAlpha = 1;
     };
+    // Le grand titre, en bas de l'image : un bandeau sombre bordé de deux liserés, qui laisse voir la ville
     const ecrireTitre = t => {
-      const reste = Math.min(4.2, duree * .4), force = Math.min(doux((t - .5) / .9), doux((reste - t) / .9));
+      const reste = Math.min(4.2, duree * .4), force = Math.min(doux((t - .5) / .7), doux((reste - t) / .8));
       if (force <= 0) return;
-      let corps = Math.round(largeur * .09);
-      const police = () => { g.font = `900 ${corps}px CarteTitre, system-ui, sans-serif`; };
+      const place = largeur * .84 - largeur * .1, mots = titre.split(/\s+/);
+      let corps = Math.round(Math.min(largeur * .078, hauteur * .07)), lignes = [titre];
+      const regler = () => { g.font = `900 ${corps}px CarteTitre, system-ui, sans-serif`; };
+      const large = () => Math.max(...lignes.map(l => g.measureText(l).width));
       g.save();
+      regler();
+      if (large() > place * 1.25 && mots.length > 1) {       // un long titre : deux lignes équilibrées plutôt qu'un texte minuscule
+        const coupes = mots.slice(1).map((_, i) => [mots.slice(0, i + 1).join(' '), mots.slice(i + 1).join(' ')]);
+        lignes = coupes.reduce((a, b) => Math.max(b[0].length, b[1].length) < Math.max(a[0].length, a[1].length) ? b : a);
+      }
+      while (large() > place && corps > 12) { corps--; regler(); }
+      const interligne = corps * 1.3, l = large() + corps * 2.2, h = interligne * lignes.length + corps * .9;
+      const bas = hauteur * (hauteur > largeur ? .86 : .9), haut = bas - h, milieu = largeur / 2, ouvert = doux((t - .5) / 1.1);      // il s'ouvre depuis le centre
+      const demi = l / 2 * ouvert, coin = Math.min(corps * .5, demi), trait = Math.max(1.5, corps * .045);
       g.globalAlpha = force;
+      g.beginPath();                 // coins coupés, comme la plaque des images
+      g.moveTo(milieu - demi + coin, haut); g.lineTo(milieu + demi, haut); g.lineTo(milieu + demi, bas - coin);
+      g.lineTo(milieu + demi - coin, bas); g.lineTo(milieu - demi, bas); g.lineTo(milieu - demi, haut + coin);
+      g.closePath();
+      g.fillStyle = '#04070ec4';
+      g.fill();
+      g.save();
+      g.clip();                      // le texte apparaît avec l'ouverture du bandeau
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      for (police(); g.measureText(titre).width > largeur * .84 && corps > 20; police()) corps--;
-      const y = hauteur * .5, l = Math.min(largeur * .84, g.measureText(titre).width) * doux((t - .5) / 1.6);
-      g.fillStyle = '#00e5ff';
-      g.fillRect((largeur - l) / 2, y + corps * .85, l, Math.max(2, corps * .05));
-      g.shadowColor = '#000c';
-      g.shadowBlur = corps * .5;
       g.fillStyle = '#f4faff';
-      g.fillText(titre, largeur / 2, y);
+      lignes.forEach((ligne, i) => g.fillText(ligne, milieu, haut + corps * .5 + interligne * (i + .5)));
+      g.restore();
+      g.fillStyle = '#00e5ff';       // les deux liserés, avec un accent plus épais à un bout
+      g.fillRect(milieu - demi + coin, haut - trait / 2, demi * 2 - coin, trait);
+      g.fillRect(milieu - demi, bas - trait / 2, demi * 2 - coin, trait);
+      g.fillRect(milieu - demi + coin, haut - trait / 2, Math.min(corps * 1.6, demi), trait * 2.4);
+      g.fillRect(milieu + demi - coin - Math.min(corps * 1.6, demi), bas - trait * 1.9, Math.min(corps * 1.6, demi), trait * 2.4);
       g.restore();
     };
 
