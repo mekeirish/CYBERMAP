@@ -298,6 +298,21 @@ html.visite #btnExtra{display:none}
 #barreLibres button.on{background:var(--cyan);color:#03101a;font-weight:700}
 html.visite #barreLibres{display:none}
 #exTaille{flex:1}
+/* Peindre la zone au doigt */
+#exForme{position:absolute;left:8px;top:8px;z-index:4;display:flex;border-radius:9px;overflow:hidden;box-shadow:0 1px 6px #000a}
+#extra #exForme button{min-height:34px;border-radius:0;background:#0b111ef2;border-color:#ffb54799}
+#extra #exForme button.on{background:var(--orange);border-color:var(--orange)}
+#exPeinture{position:absolute;inset:0;width:100%;height:100%;z-index:3;opacity:.5;pointer-events:none;touch-action:none}
+#extra.pinceau #exPeinture{pointer-events:auto;cursor:crosshair}
+#extra:not(.pinceau) :is(#exPinceau,#exSens),#extra:not(.completer) #exSens{display:none}
+#extra.pinceau :is(#exCadre,#exVoisines,#exLibre){display:none}
+#extra.pinceau #exBilan{display:block}
+#exPinceau [data-taille]{width:36px;padding:0;display:grid;place-items:center}
+#exPinceau i{display:block;border-radius:50%;background:currentColor}
+#extra #exPinceau button:disabled{opacity:.4}
+#extra #exMoins.on,#extra.enlever #exGenerer{background:var(--rouge);border-color:var(--rouge);color:#220309}
+#exPrises .peinte{border:0;background:none}
+#exPrises .peinte canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.42;z-index:-1}
 #exEtages{height:36px;border-radius:9px;border:1px solid var(--ligne);background:#0b111e;color:var(--texte);padding:0 8px}
 #exRapport{margin:0;white-space:pre-line;max-height:24vh;overflow:auto;color:#8fa6c4;user-select:text}
 #extra #exGenerer{height:46px;font-size:15px;font-weight:700;background:var(--vert);border-color:var(--vert);color:#03140c}
@@ -5493,7 +5508,7 @@ async function ouvrir3D() {
     cadrer3d();
     Object.assign(monde.survol, monde.but, { d: monde.but.d * 1.5, inc: 1.3, az: monde.but.az - .5 });      // arrivée en douceur
   }
-  aide3d(cases.size ? 'Un doigt : tourner · Deux doigts : déplacer et zoomer · Touche un bâtiment' : 'Dessine d’abord quelques bâtiments sur le plan.');
+  aide3d(cases.size || libres.length ? 'Un doigt : tourner · Deux doigts : déplacer et zoomer · Touche un bâtiment' : 'Dessine d’abord quelques bâtiments sur le plan.');
 }
 async function photo3d() {           // l'image de l'écran, en plus grand
   const { rendu, T } = monde, taille = rendu.getSize(new T.Vector2()), ratio = rendu.getPixelRatio();
@@ -7835,6 +7850,389 @@ function installerInterface() {
   new MutationObserver(synchroRetour).observe(volet, { attributes: true, attributeFilter: ['class'] });
 }
 installerInterface();
+/* ---------- Extrapoler : peindre avec le doigt la zone à ajouter, ou à enlever ---------- */
+// Une zone est un carré { x, y, n } en carreaux. Peinte, elle a en plus sa forme exacte : « m », une ligne de texte
+// par rangée de carreaux, avec le début et la fin de chaque morceau.
+const peinture = (() => {
+  const TROP_LARGE = 3000;                 // carreaux de côté : au-delà, le téléphone n'a plus assez de mémoire
+  const long = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+  /* --- La forme d'une zone --- */
+  const formes = new WeakMap();
+  function forme(z) {                      // un point par carreau : 1, il est dans la zone
+    if (formes.has(z)) return formes.get(z);
+    const bits = new Uint8Array(z.n * z.n);
+    z.m.split(';').forEach((rangee, j) => {
+      for (const bout of rangee ? rangee.split(',') : []) {
+        const [a, b] = bout.split('-').map(v => parseInt(v, 36));
+        bits.fill(1, j * z.n + a, j * z.n + b);
+      }
+    });
+    formes.set(z, bits);
+    return bits;
+  }
+  function contient(z, i, j) {
+    const x = i - z.x, y = j - z.y;
+    return x >= 0 && y >= 0 && x < z.n && y < z.n && (!z.m || forme(z)[y * z.n + x] === 1);
+  }
+  function rangees(z, suivre) {            // chaque morceau de rangée : suivre(y, début, fin)
+    if (!z.m) { for (let j = 0; j < z.n; j++) suivre(z.y + j, z.x, z.x + z.n); return; }
+    z.m.split(';').forEach((rangee, j) => {
+      for (const bout of rangee ? rangee.split(',') : []) {
+        const [a, b] = bout.split('-').map(v => parseInt(v, 36));
+        suivre(z.y + j, z.x + a, z.x + b);
+      }
+    });
+  }
+  function zoneDepuis(bits, l, h, x0, y0) {          // la zone la plus petite qui contient tous les points ; null si elle est vide
+    let x1 = l, y1 = h, x2 = -1, y2 = -1;
+    for (let j = 0; j < h; j++) for (let i = 0; i < l; i++) if (bits[j * l + i]) {
+      x1 = Math.min(x1, i); x2 = Math.max(x2, i); y1 = Math.min(y1, j); y2 = j;
+    }
+    if (x2 < 0) return null;
+    const lignes = [];
+    for (let j = y1; j <= y2; j++) {
+      const bouts = [];
+      for (let i = x1; i <= x2; i++) {
+        if (!bits[j * l + i]) continue;
+        const debut = i;
+        while (i <= x2 && bits[j * l + i]) i++;
+        bouts.push(`${(debut - x1).toString(36)}-${(i - x1).toString(36)}`);
+      }
+      lignes.push(bouts.join(','));
+    }
+    return { x: x0 + x1, y: y0 + y1, n: Math.max(x2 - x1, y2 - y1) + 1, m: lignes.join(';') };
+  }
+  function etendue(zones) {                // les limites réelles d'un ensemble de zones
+    const r = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
+    for (const z of zones) rangees(z, (y, a, b) => {
+      r.x1 = Math.min(r.x1, a); r.x2 = Math.max(r.x2, b); r.y1 = Math.min(r.y1, y); r.y2 = Math.max(r.y2, y + 1);
+    });
+    return r;
+  }
+  function surface(zones) {                // carreaux couverts, les parties communes comptées une seule fois
+    let total = 0;
+    zones.forEach((z, no) => {
+      const avant = zones.slice(0, no).filter(q => q.x < z.x + z.n && z.x < q.x + q.n && q.y < z.y + z.n && z.y < q.y + q.n);
+      rangees(z, (y, a, b) => {
+        if (!avant.length) { total += b - a; return; }
+        for (let x = a; x < b; x++) if (!avant.some(q => contient(q, x, y))) total++;
+      });
+    });
+    return total;
+  }
+  function agrandir(z, cles) {             // la même zone, avec des carreaux en plus
+    if (!cles.size) return z;
+    const pts = [...cles].map(xy), x0 = pts.reduce((m, p) => Math.min(m, p[0]), z.x), y0 = pts.reduce((m, p) => Math.min(m, p[1]), z.y);
+    const l = pts.reduce((m, p) => Math.max(m, p[0] + 1), z.x + z.n) - x0, h = pts.reduce((m, p) => Math.max(m, p[1] + 1), z.y + z.n) - y0;
+    const bits = new Uint8Array(l * h);
+    rangees(z, (y, a, b) => bits.fill(1, (y - y0) * l + a - x0, (y - y0) * l + b - x0));
+    for (const [x, y] of pts) bits[(y - y0) * l + x - x0] = 1;
+    return zoneDepuis(bits, l, h, x0, y0);
+  }
+  function trouer(z, parti) {              // la même zone, sans les carreaux partis
+    const bits = new Uint8Array(z.n * z.n);
+    let change = false;
+    rangees(z, (y, a, b) => {
+      for (let x = a; x < b; x++) if (parti(x, y)) change = true; else bits[(y - z.y) * z.n + x - z.x] = 1;
+    });
+    return change ? zoneDepuis(bits, z.n, z.n, z.x, z.y) : z;
+  }
+
+  /* --- Couper une rue ou un jardin au bord de la peinture --- */
+  // Les morceaux d'une ligne à l'intérieur d'une zone, ou à l'extérieur. « net » : les petits allers-retours le long du bord sont ignorés
+  function trancher(points, z, dedans, net) {
+    const reperes = [0];
+    for (let i = 1; i < points.length; i++) reperes.push(reperes[i - 1] + long(points[i - 1], points[i]));
+    const total = reperes.at(-1);
+    let bouts = [];
+    const noter = (a, b) => { const d = bouts.at(-1); if (d && a - d[1] < 1e-6) d[1] = b; else bouts.push([a, b]); };
+    for (let i = 1; i < points.length; i++) {
+      const [ax, ay] = points[i - 1], [bx, by] = points[i], n = reperes[i] - reperes[i - 1], coupes = [0, 1];
+      if (!n) continue;
+      for (const [u, v] of [[ax, bx], [ay, by]]) for (let c = Math.ceil(Math.min(u, v)); c <= Math.max(u, v); c++) if (u !== v) coupes.push((c - u) / (v - u));
+      coupes.sort((a, b) => a - b);
+      for (let k = 1; k < coupes.length; k++) {
+        const s = coupes[k - 1], t = coupes[k], m = (s + t) / 2;
+        if (t - s > 1e-9 && contient(z, Math.floor(ax + (bx - ax) * m), Math.floor(ay + (by - ay) * m))) noter(reperes[i - 1] + s * n, reperes[i - 1] + t * n);
+      }
+    }
+    if (net) bouts = bouts.reduce((l, b) => { if (l.length && b[0] - l.at(-1)[1] < 4) l.at(-1)[1] = b[1]; else l.push([...b]); return l; }, []).filter(([a, b]) => b - a > 1.5 || b - a > total - .01);
+    if (!dedans) {
+      const dehors = [];
+      let fin = 0;
+      for (const [a, b] of bouts) { if (a - fin > .01) dehors.push([fin, a]); fin = b; }
+      if (total - fin > .01) dehors.push([fin, total]);
+      bouts = dehors.filter(([a, b]) => b - a > .8 || b - a > total - .01);
+    }
+    const en = s => {
+      let i = 1;
+      while (i < points.length - 1 && reperes[i] < s) i++;
+      const k = (s - reperes[i - 1]) / (reperes[i] - reperes[i - 1] || 1);
+      return [0, 1].map(c => points[i - 1][c] + (points[i][c] - points[i - 1][c]) * k);
+    };
+    return bouts.map(([a, b]) => [en(a), ...points.filter((_, i) => reperes[i] > a + .01 && reperes[i] < b - .01), en(b)]);
+  }
+  function decouper(anneaux, garder) {     // ce qui reste d'une surface lisse, avec des bords lisses
+    const xs = anneaux[0].map(p => p[0]), ys = anneaux[0].map(p => p[1]), x0 = Math.floor(Math.min(...xs)), y0 = Math.floor(Math.min(...ys));
+    const large = Math.max(...xs) - x0, haut = Math.max(...ys) - y0, fin = large * haut > 40000 ? 1 : large * haut > 6000 ? 2 : 4;
+    const l = Math.ceil(large * fin), h = Math.ceil(haut * fin), bits = new Uint8Array(l * h), points = [];
+    for (let j = 0; j < h; j++) for (let i = 0; i < l; i++) {
+      const x = x0 + (i + .5) / fin, y = y0 + (j + .5) / fin;
+      if (dansAnneaux(x, y, anneaux) && garder(Math.floor(x), Math.floor(y))) { bits[j * l + i] = 1; points.push([i, j]); }
+    }
+    const { contours, simplifier } = ilots.outils, plein = (i, j) => i >= 0 && j >= 0 && i < l && j < h && bits[j * l + i] === 1;
+    const boucles = contours(plein, points).map(b => b.map((a, i) => { const c = b[(i + 1) % b.length]; return [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]; }))
+      .map(b => simplifier(b, fin * .9).map(([x, y]) => [x0 + x / fin, y0 + y / fin].map(v => Math.round(v * 8) / 8))).filter(b => b.length > 2);
+    const dehors = boucles.filter(b => aire(b) > 2), trous = boucles.filter(b => aire(b) < -2);
+    return dehors.map(b => [b, ...trous.filter(t => dansAnneaux(t[0][0] + .01, t[0][1] + .01, [b]))]);
+  }
+
+  /* --- Les gestes : gardés sur le terrain, ils suivent la carte quand on la déplace ou la tourne --- */
+  let plan = null, prevenir = () => {}, actif = false, enlever = false, outilPeint = 'peint', taille = 1, gestes = [], courant = null, toile, doigts = new Map(), pince = null;
+  const TAILLES = [9, 18, 34];             // rayon du pinceau, en points d'écran
+  const parPixel = () => 40075016.686 * Math.cos(plan.getCenter().lat * Math.PI / 180) / (512 * 2 ** plan.getZoom());
+  const ecran = p => { const q = plan.project(p); return [q.x, q.y]; };
+
+  function boucle(points, rayon) {         // le doigt a-t-il entouré quelque chose ? La plus grande boucle presque fermée
+    const pas = Math.max(1, Math.ceil(points.length / 260)), p = points.filter((_, i) => !(i % pas) || i === points.length - 1), cumul = [0];
+    for (let i = 1; i < p.length; i++) cumul.push(cumul[i - 1] + long(p[i - 1], p[i]));
+    let mieux = null;
+    for (let i = 0; i < p.length; i++) for (let j = p.length - 1; j > i + 3; j--) {
+      const tour = cumul[j] - cumul[i];
+      if (tour < rayon * 6 || mieux && tour <= mieux.tour) break;
+      if (long(p[i], p[j]) > Math.max(26, rayon * 1.6)) continue;
+      const dedans = p.slice(i, j + 1);
+      if (Math.abs(aire(dedans)) > tour * rayon * .55) mieux = { tour, dedans };
+      break;
+    }
+    return mieux?.dedans || null;
+  }
+  function tracer(g, liste, placer, parMetre) {
+    g.lineCap = g.lineJoin = 'round';
+    for (const { mode, pts, r, plein } of liste) {
+      g.globalCompositeOperation = mode === 'gomme' ? 'destination-out' : 'source-over';
+      const p = pts.map(placer);
+      g.lineWidth = r * 2 * parMetre;
+      g.beginPath();
+      g.moveTo(...p[0]);
+      if (p.length === 1) g.lineTo(p[0][0] + .01, p[0][1]);
+      for (let i = 1; i < p.length; i++) g.lineTo(...p[i]);
+      g.stroke();
+      if (!plein) continue;
+      g.beginPath();
+      plein.map(placer).forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q));
+      g.fill('nonzero');
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
+  function dessiner() {
+    if (!toile || !plan) return;
+    const e = Math.min(2, devicePixelRatio || 1), l = Math.round(toile.clientWidth * e), h = Math.round(toile.clientHeight * e), g = toile.getContext('2d');
+    if (toile.width !== l || toile.height !== h) Object.assign(toile, { width: l, height: h });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, l, h);
+    if (!actif) return;
+    g.setTransform(e, 0, 0, e, 0, 0);
+    g.strokeStyle = g.fillStyle = enlever ? '#ff3d5a' : '#ff9d1f';
+    tracer(g, courant ? [...gestes, courant] : gestes, ecran, 1 / parPixel());
+  }
+  // La peinture en carreaux, dans le repère de la carte ; null si rien n'est peint
+  function zone(surGrille, pas) {
+    const peints = gestes.filter(q => q.mode === 'peint');
+    if (!peints.length) return null;
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (const { pts, r, plein } of peints) for (const p of [...pts, ...(plein || [])]) {
+      const [x, y] = surGrille(p), m = r / pas + 1;
+      x1 = Math.min(x1, x - m); x2 = Math.max(x2, x + m); y1 = Math.min(y1, y - m); y2 = Math.max(y2, y + m);
+    }
+    x1 = Math.floor(x1); y1 = Math.floor(y1);
+    const l = Math.ceil(x2) - x1, h = Math.ceil(y2) - y1;
+    if (Math.max(l, h) > TROP_LARGE) return { trop: true };
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    Object.assign(c, { width: l, height: h });
+    tracer(g, gestes, p => { const [x, y] = surGrille(p); return [x - x1, y - y1]; }, 1 / pas);
+    const image = g.getImageData(0, 0, l, h).data, bits = new Uint8Array(l * h);
+    for (let i = 0; i < bits.length; i++) bits[i] = image[i * 4 + 3] > 127 ? 1 : 0;
+    // Un petit oubli entre deux coups de pinceau se bouche ; une miette isolée disparaît
+    const vu = new Uint8Array(l * h);
+    for (let d = 0; d < bits.length; d++) {
+      if (vu[d]) continue;
+      const v = bits[d], pile = [d], tas = [];
+      let bord = false;
+      vu[d] = 1;
+      while (pile.length) {
+        const k = pile.pop(), i = k % l, j = (k - i) / l;
+        if (tas.length < 40) tas.push(k);
+        else if (tas.length === 40) tas.push(-1);
+        if (!i || !j || i === l - 1 || j === h - 1) bord = true;
+        for (const [q, bon] of [[k - 1, i > 0], [k + 1, i < l - 1], [k - l, j > 0], [k + l, j < h - 1]]) if (bon && !vu[q] && bits[q] === v) { vu[q] = 1; pile.push(q); }
+      }
+      if (v ? tas.length < 5 : !bord && tas.length < 30) for (const k of tas) bits[k] = 1 - v;
+    }
+    return zoneDepuis(bits, l, h, x1, y1);
+  }
+
+  /* --- Un doigt peint, deux doigts déplacent et zooment --- */
+  const ici = e => { const r = toile.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const terrain = ([x, y]) => { const q = plan.unproject([x, y]); return [q.lng, q.lat]; };
+  function poserDoigt(e) {
+    if (!plan || doigts.size > 1 || e.button > 0) return;
+    e.preventDefault();
+    toile.setPointerCapture?.(e.pointerId);
+    doigts.set(e.pointerId, ici(e));
+    if (doigts.size === 1) {
+      courant = { mode: outilPeint, r: TAILLES[taille] * parPixel(), pts: [terrain(ici(e))], vus: [ici(e)], debut: performance.now() };
+      return dessiner();
+    }
+    // Le second doigt arrive : si le premier venait juste de se poser, il ne voulait pas peindre
+    if (courant && performance.now() - courant.debut > 350 && courant.vus.length > 6) finirGeste(); else courant = null;
+    const [a, b] = [...doigts.values()], milieu = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    pince = { lieu: plan.unproject(milieu), ecart: Math.max(20, long(a, b)), zoom: plan.getZoom() };
+    dessiner();
+  }
+  function bougerDoigt(e) {
+    if (!doigts.has(e.pointerId)) return;
+    e.preventDefault();
+    doigts.set(e.pointerId, ici(e));
+    if (pince && doigts.size === 2) {
+      const [a, b] = [...doigts.values()], milieu = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      plan.jumpTo({ zoom: Math.max(11, Math.min(20, pince.zoom + Math.log2(Math.max(20, long(a, b)) / pince.ecart))) });
+      const p = plan.project(pince.lieu), c = plan.project(plan.getCenter());
+      plan.jumpTo({ center: plan.unproject([c.x + p.x - milieu[0], c.y + p.y - milieu[1]]) });
+      return;
+    }
+    if (!courant) return;
+    for (const q of e.getCoalescedEvents?.().map(ici) || []) ajouterPoint(q);
+    ajouterPoint(ici(e));
+    dessiner();
+  }
+  function ajouterPoint(q) {
+    if (long(courant.vus.at(-1), q) < 3) return;
+    courant.vus.push(q);
+    courant.pts.push(terrain(q));
+  }
+  function leverDoigt(e) {
+    if (!doigts.delete(e.pointerId)) return;
+    if (pince) { if (!doigts.size) { pince = null; prevenir(); } return; }
+    if (courant) finirGeste();
+  }
+  function finirGeste() {
+    const { vus, debut, ...geste } = courant, tour = boucle(vus, TAILLES[taille]);
+    courant = null;
+    gestes = [...gestes, { ...geste, plein: tour && tour.map(terrain) }];
+    maj();
+    prevenir();
+  }
+
+  /* --- Boutons --- */
+  function maj() {
+    const fiche = $('extra');
+    fiche.classList.toggle('pinceau', actif);
+    fiche.classList.toggle('enlever', actif && enlever);
+    $('exCarre').classList.toggle('on', !actif);
+    $('exDoigt').classList.toggle('on', actif);
+    for (const b of $('exPinceau').querySelectorAll('[data-pinceau]')) b.classList.toggle('on', b.dataset.pinceau === outilPeint);
+    for (const b of $('exPinceau').querySelectorAll('[data-taille]')) b.classList.toggle('on', +b.dataset.taille === taille);
+    $('exPlus').classList.toggle('on', !enlever);
+    $('exMoins').classList.toggle('on', enlever);
+    $('exRetour').disabled = $('exVider').disabled = !gestes.length;
+    dessiner();
+  }
+  function installer(fiche, rappel) {
+    prevenir = rappel;
+    const zoneCarte = fiche.querySelector('#exZone'), choix = document.createElement('div'), rang = document.createElement('div'), sens = document.createElement('div');
+    toile = document.createElement('canvas');
+    toile.id = 'exPeinture';
+    choix.id = 'exForme';
+    choix.innerHTML = '<button id="exCarre">Cadre</button><button id="exDoigt">Pinceau</button>';
+    zoneCarte.append(toile, choix);
+    sens.id = 'exSens';
+    sens.className = 'rang';
+    sens.innerHTML = '<button class="large" id="exPlus">Ajouter à ma carte</button><button class="large" id="exMoins">Enlever de ma carte</button>';
+    rang.id = 'exPinceau';
+    rang.className = 'rang';
+    rang.innerHTML = `<button class="large" data-pinceau="peint">Peindre</button><button class="large" data-pinceau="gomme">Gommer</button>${TAILLES.map((r, i) =>
+      `<button data-taille="${i}" aria-label="Pinceau ${['fin', 'moyen', 'large'][i]}"><i style="width:${7 + i * 6}px;height:${7 + i * 6}px"></i></button>`).join('')}<button id="exRetour" aria-label="Annuler le dernier geste">↶</button><button id="exVider">Vider</button>`;
+    zoneCarte.after(sens, rang);
+    const changer = suite => () => { suite(); maj(); prevenir(); };
+    $('exCarre').onclick = changer(() => { actif = false; });
+    $('exDoigt').onclick = changer(() => { actif = true; });
+    $('exPlus').onclick = changer(() => { enlever = false; });
+    $('exMoins').onclick = changer(() => { enlever = true; });
+    $('exRetour').onclick = changer(() => { gestes = gestes.slice(0, -1); });
+    $('exVider').onclick = changer(() => { gestes = []; outilPeint = 'peint'; });
+    rang.querySelectorAll('[data-pinceau]').forEach(b => b.onclick = changer(() => { outilPeint = b.dataset.pinceau; }));
+    rang.querySelectorAll('[data-taille]').forEach(b => b.onclick = changer(() => { taille = +b.dataset.taille; }));
+    toile.addEventListener('pointerdown', poserDoigt);
+    toile.addEventListener('pointermove', bougerDoigt);
+    for (const nom of ['pointerup', 'pointercancel']) toile.addEventListener(nom, leverDoigt);
+    toile.addEventListener('wheel', e => { e.preventDefault(); plan?.zoomTo(plan.getZoom() - e.deltaY / 400, { duration: 0, around: plan.unproject(ici(e)) }); }, { passive: false });
+    maj();
+  }
+
+  /* --- Enlever la zone peinte de la carte ouverte --- */
+  function retirer(z) {
+    const avant = instantane(), dans = (x, y) => contient(z, x, y), part = pts => pts.filter(p => dans(...p)).length / (pts.length || 1);
+    const vides = new Set(), gardes = new Set(), cles = new Set(), vus = new Set(), bilan = { batis: 0, rues: 0, verts: 0 };
+    const noter = (liste, pts) => pts.forEach(p => liste.add(p.join()));
+    // Un bâtiment part en entier s'il est peint à moitié ou plus ; sinon il reste en entier
+    rangees(z, (y, a, b) => {
+      for (let x = a; x < b; x++) {
+        const k = `${x},${y}`, type = cases.get(k);
+        if (!type || vus.has(k)) continue;
+        if (!estBati(type)) { cles.add(k); continue; }
+        const bloc = ensemble(k);
+        if (bloc.size > 80) { cles.add(k); continue; }
+        bloc.forEach(q => vus.add(q));
+        const pts = [...bloc].map(xy), parti = part(pts) >= .5;
+        noter(parti ? vides : gardes, pts);
+        if (parti) { bloc.forEach(q => cles.add(q)); bilan.batis++; }
+      }
+    });
+    let no = libres.reduce((m, f) => Math.max(m, f.id), -1) + 1;
+    const suite = [];
+    for (const f of libres) {
+      const pts = pointsDe(`l${f.id}`), p = part(pts);
+      if (estBatiLibre(f)) {
+        if (p >= .5) { noter(vides, pts); bilan.batis++; continue; }
+        if (p) noter(gardes, pts);
+        suite.push(f);
+      } else if (!p) suite.push(f);
+      else {
+        const restes = estVoie(f) ? trancher(f.p, z, false, true) : p === 1 ? [] : decouper(f.p, (x, y) => !dans(x, y));
+        estVoie(f) ? bilan.rues++ : bilan.verts++;
+        restes.forEach((q, i) => suite.push({ ...f, id: i ? no++ : f.id, p: q }));
+      }
+    }
+    effacer([...cles]);
+    libres = suite;
+    for (const mur of murs) {              // un mur sans rien de chaque côté n'a plus de raison d'être
+      const [a, b, sens] = mur.split(','), cotes = [[+a, +b], sens === 'h' ? [+a, b - 1] : [a - 1, +b]];
+      if (cotes.some(c => dans(...c)) && !cotes.some(c => cases.has(c.join()))) murs.delete(mur);
+    }
+    lieux = lieux.filter(l => l.cases.every(existe));
+    const parti = (x, y) => { const k = `${x},${y}`; return vides.has(k) || dans(x, y) && !gardes.has(k); };
+    const dejaRemplies = origine.ilots || 0, restantes = origine.zones.map((q, i) => ({ q: trouer(q, parti), rempli: i < dejaRemplies })).filter(r => r.q);
+    origine = { ...origine, zones: restantes.map(r => r.q), ...(origine.ilots && { ilots: restantes.filter(r => r.rempli).length }) };
+    if (origine.entiers) origine.entiers = origine.entiers.filter(({ f, c }) => {      // « Recoller » ne doit pas ramener un bloc enlevé
+      const pts = c ? c.map(xy) : carreauxDe(f).map(xy);
+      return pts.filter(p => parti(...p)).length < pts.length / 2;
+    });
+    memoriser(avant);
+    sauver();
+    afficher();
+    return { ...bilan, change: avant !== instantane() };
+  }
+
+  return {
+    installer, dessiner, maj, zone, contient, rangees, etendue, surface, agrandir, trancher, decouper, retirer, parPixel,
+    relier: carteDuMonde => { plan = carteDuMonde; dessiner(); },
+    vider: () => { gestes = []; outilPeint = 'peint'; maj(); },
+    ajouterSeulement: () => { enlever = false; maj(); },
+    get actif() { return actif; }, get enlever() { return enlever; }
+  };
+})();
 /* ---------- Extrapoler : convertit un vrai quartier (Overture Maps) en carte ---------- */
 const extrapoler = (() => {
   const PAS_M = 3.2;                       // un carreau, en mètres
@@ -7876,6 +8274,7 @@ const extrapoler = (() => {
       <button id="exGenerer">Générer la carte</button>
       <button id="exVoir" class="on">Voir ma carte</button>`;
     document.body.append(fiche);
+    peinture.installer(fiche, () => { if (plan && !occupe) regler(); });
     bouton.onclick = ouvrir;
     $('exFermer').onclick = $('exVoir').onclick = fermer;
     $('exChercher').onclick = chercher;
@@ -7939,6 +8338,8 @@ const extrapoler = (() => {
       });
     } catch (e) { return dire('La carte du monde ne s’affiche pas sur ce navigateur.'); }
     plan.on('move', placer);
+    plan.on('resize', peinture.dessiner);
+    peinture.relier(plan);
     plan.on('moveend', () => {
       if (completer) return void setTimeout(finDeplacement);         // une fois l'image de la carte terminée
       const c = plan.getCenter();
@@ -7950,6 +8351,13 @@ const extrapoler = (() => {
     $('exVoir').hidden = !completer;
     $('exGenerer').hidden = false;
     if (!plan) return;
+    if (peinture.actif) {
+      plan.resize();
+      placer();
+      dessinerZones();
+      return bilanPeint();
+    }
+    $('exGenerer').disabled = false;
     if (completer) {
       plan.resize();
       placer();
@@ -7975,6 +8383,7 @@ const extrapoler = (() => {
     $('exCompleter').disabled = !origine;
     $('exGenerer').textContent = completer ? 'Ajouter cette zone' : 'Générer la carte';
     $('exGenerer').disabled = false;
+    if (!completer) peinture.ajouterSeulement();
   }
   function choisirMode(oui) {
     if (occupe) return;
@@ -7986,9 +8395,11 @@ const extrapoler = (() => {
     plan.touchZoomRotate[completer ? 'disableRotation' : 'enableRotation']();      // toutes les zones gardent la même orientation
     if (completer) {
       const z = origine.zones.at(-1);
-      $('exTaille').value = Math.round(z.n * origine.pas / 10) * 10;
-      $('exMetres').textContent = `${cote()} m`;
-      plan.jumpTo({ center: surTerre(z.x + z.n / 2, z.y + z.n / 2), bearing: origine.cap });
+      if (z) {
+        $('exTaille').value = Math.round(z.n * origine.pas / 10) * 10;
+        $('exMetres').textContent = `${cote()} m`;
+      }
+      plan.jumpTo({ ...(z && { center: surTerre(z.x + z.n / 2, z.y + z.n / 2) }), bearing: origine.cap });
       dire('Touche une flèche, ou glisse la carte : le cadre orange se colle aux zones déjà prises.');
     }
     regler();
@@ -8015,6 +8426,7 @@ const extrapoler = (() => {
     return l > 0 && h > 0 ? { x, y, l, h } : null;
   };
   function surface(cadres) {               // carreaux couverts, les parties communes comptées une seule fois
+    if (cadres.some(z => z.m)) return peinture.surface(cadres);
     const xs = [...new Set(cadres.flatMap(z => [z.x, z.x + z.n]))].sort((a, b) => a - b), ys = [...new Set(cadres.flatMap(z => [z.y, z.y + z.n]))].sort((a, b) => a - b);
     let total = 0;
     for (let i = 1; i < xs.length; i++) for (let j = 1; j < ys.length; j++)
@@ -8033,9 +8445,15 @@ const extrapoler = (() => {
     const bords = (a, n) => voisines.flatMap(q => [q[a] - z.n + RECOUVRE, q[a] + q.n - RECOUVRE, q[a], q[a] + q.n - z.n]);
     return { ...z, x: pres(z.x, bords('x')), y: pres(z.y, bords('y')) };
   }
+  // Les limites de toute la carte, en mètres
+  function dimensions(zones, pas) {
+    const { x1, y1, x2, y2 } = peinture.etendue(zones);
+    return [x2 - x1, y2 - y1].map(v => Math.max(0, Math.round(v * pas / 10) * 10));
+  }
   const viser = (z, duree = 350) => plan.easeTo({ center: surTerre(z.x + z.n / 2, z.y + z.n / 2), bearing: origine.cap, duration: duree });
   function finDeplacement() {
     if (!completer || occupe || plan.isMoving()) return;
+    if (peinture.actif) return void dessinerZones();
     const z = cadreVise(), a = aimanter(z);
     if (a.x !== z.x || a.y !== z.y) return viser(a, 180);
     dessinerZones();
@@ -8043,6 +8461,7 @@ const extrapoler = (() => {
   }
   function allerVoisine(dx, dy) {          // la place libre la plus proche de ce côté de la dernière zone
     if (occupe || !completer || !plan) return;
+    if (!origine.zones.length) return;
     const q = origine.zones.at(-1), n = carreaux(), avant = surface(origine.zones);
     const z = { x: q.x, y: q.y, n }, pas = n - RECOUVRE;
     z.x += dx > 0 ? q.n - RECOUVRE : dx < 0 ? -pas : 0;
@@ -8062,14 +8481,56 @@ const extrapoler = (() => {
     };
     const vise = cadreVise();
     boite.replaceChildren(
-      ...origine.zones.map((z, i) => poser('prise', { ...z, l: z.n, h: z.n }, i + 1)),
-      ...origine.zones.map(z => commun(z, vise)).filter(Boolean).map(q => poser('commune', q)));
+      ...origine.zones.map((z, i) => {
+        const el = poser(z.m ? 'prise peinte' : 'prise', { ...z, l: z.n, h: z.n }, i + 1);
+        if (z.m) el.append(silhouette(z));
+        return el;
+      }),
+      ...(peinture.actif ? [] : origine.zones.filter(z => !z.m).map(z => commun(z, vise)).filter(Boolean).map(q => poser('commune', q))));
+  }
+  const silhouettes = new WeakMap();
+  function silhouette(z) {                 // la forme d'une zone peinte, dessinée une seule fois puis étirée par l'écran
+    let c = silhouettes.get(z);
+    if (c) return c;
+    const e = Math.max(1, Math.min(4, Math.floor(1400 / z.n))), g = (c = document.createElement('canvas')).getContext('2d');
+    c.width = c.height = z.n * e;
+    g.fillStyle = '#19d98a';
+    peinture.rangees(z, (y, a, b) => g.fillRect((a - z.x) * e, (y - z.y) * e, (b - a) * e, e));
+    silhouettes.set(z, c);
+    return c;
+  }
+  // La zone peinte, dans le repère de la carte ouverte, ou dans celui d'une nouvelle carte tournée comme l'écran
+  function zonePeinte() {
+    const c = plan.getCenter(), repere0 = completer ? origine : { lat: c.lat, lng: c.lng, cap: plan.getBearing(), pas: PAS_M, cx: 0, cy: 0 };
+    return { z: peinture.zone(p => surGrilleDe(p, repere0), repere0.pas), repere0 };
+  }
+  function bilanPeint() {
+    const { z, repere0 } = zonePeinte(), bouton = $('exGenerer'), lignes = [], m2 = v => { const s = v * repere0.pas ** 2; return s < 10000 ? `${Math.round(s / 100) * 100} m²` : `${(s / 10000).toFixed(1).replace('.', ',')} ha`; };
+    const enlever = completer && peinture.enlever;
+    bouton.disabled = true;
+    bouton.textContent = enlever ? 'Enlever cette zone' : completer ? 'Ajouter cette zone' : 'Générer la carte';
+    if (!z) lignes.push('Peins avec un doigt. Entoure un quartier : l’intérieur se remplit. Deux doigts déplacent la carte.');
+    else if (z.trop) lignes.push('Attention : cette zone est trop étendue. Peins un endroit plus petit.');
+    else {
+      const avant = completer ? surface(origine.zones) : 0, total = completer ? surface([...origine.zones, z]) : surface([z]), neuf = total - avant, peint = surface([z]), pris = peint - neuf;
+      if (enlever) {
+        lignes.push(pris ? `À enlever : ${m2(pris)}. Un bâtiment peint à moitié part en entier.` : 'Rien à enlever ici : peins sur une zone verte.');
+        bouton.disabled = !pris;
+      } else {
+        lignes.push(neuf ? `${completer ? 'À ajouter' : 'Zone peinte'} : ${m2(neuf)}${completer && pris ? ` · ${m2(pris)} déjà pris` : ''}` : 'Déjà pris');
+        if (neuf && total > TROP) lignes.push('Attention : à cette taille, la 3D risque de ramer sur ce téléphone.');
+        bouton.disabled = !neuf;
+      }
+    }
+    $('exBilan').textContent = lignes.join('\n');
+    $('exBilan').classList.toggle('alerte', lignes.some(l => l.startsWith('Attention')));
+    dire('');
   }
   function bilan(z) {
-    const avant = surface(origine.zones), total = surface([...origine.zones, z]), neuf = total - avant, vide = trou(z), tous = neuf ? [...origine.zones, z] : origine.zones;
-    const metres = a => Math.round((Math.max(...tous.map(q => q[a] + q.n)) - Math.min(...tous.map(q => q[a]))) * origine.pas / 10) * 10;
-    const lignes = neuf ? [`+ ${Math.max(1, Math.round(neuf / avant * 100))} % de surface · carte totale ${metres('x')} × ${metres('y')} m`]
-      : [`Déjà pris · carte actuelle ${metres('x')} × ${metres('y')} m`];
+    const avant = surface(origine.zones), total = surface([...origine.zones, z]), neuf = total - avant, vide = avant ? trou(z) : 0, tous = neuf ? [...origine.zones, z] : origine.zones;
+    const metres = dimensions(tous, origine.pas).join(' × ');
+    const lignes = neuf ? [`${avant ? `+ ${Math.max(1, Math.round(neuf / avant * 100))} % de surface · ` : ''}carte totale ${metres} m`]
+      : [`Déjà pris · carte actuelle ${metres} m`];
     if (neuf && vide) lignes.push(`Attention : il reste un trou de ${Math.round(vide * origine.pas)} m avec la zone la plus proche.`);
     if (neuf && total > TROP) lignes.push('Attention : à cette taille, la 3D risque de ramer sur ce téléphone.');
     $('exBilan').textContent = lignes.join('\n');
@@ -8085,6 +8546,7 @@ const extrapoler = (() => {
     const px = cote() / parPixel();
     Object.assign($('exCadre').style, { width: `${px}px`, height: `${px}px` });
     dessinerZones();
+    peinture.dessiner();
     const cap = Math.round(plan.getBearing());
     $('exNord').textContent = `N ${cap}°`;
   }
@@ -8363,6 +8825,7 @@ const extrapoler = (() => {
   }
   // Les morceaux d'une ligne qui passent dans un cadre (dedans), ou à côté
   function trier(points, z, dedans) {
+    if (z.m) return peinture.trancher(points, z, dedans, true);
     const morceaux = [];
     let courant = [];
     const ajouter = (a, b) => {
@@ -8407,11 +8870,11 @@ const extrapoler = (() => {
   /* --- Conversion --- */
   // Chaque forme est toujours convertie en entier, de la même façon : deux zones voisines se raccordent donc au carreau près.
   // On ne rend que ce qui est dans le cadre, hors des zones déjà prises, là où « deja » ne trouve rien.
-  function convertir({ vers, pas, cadre, zones = [], defaut, enGrille, batiments, voies, verts, deja = () => null }) {
-    const dans = (i, j, z) => i >= z.x && j >= z.y && i < z.x + z.n && j < z.y + z.n;
+  function convertir({ vers, pas, cadre, zones = [], defaut, enGrille, batiments, voies, verts, deja = () => null, couvert = () => false }) {
+    const dans = (i, j, z) => peinture.contient(z, i, j), enPlus = new Set();      // enPlus : la fin d'un bâtiment commencé au bord de la peinture
     const lu = { x: cadre.x - MARGE, y: cadre.y - MARGE, n: cadre.n + 2 * MARGE }, dansLu = (i, j) => dans(i, j, lu);
     const ancien = k => { const [i, j] = xy(k); return zones.some(z => dans(i, j, z)); };
-    const neuf = k => dans(...xy(k), cadre) && !ancien(k);
+    const neuf = k => (dans(...xy(k), cadre) || enPlus.has(k)) && !ancien(k);
     const carreauxDe = anneaux => { const l = []; remplir(anneaux, k => l.push(k)); return l; };
     const sol = new Map(), formes = [];
     let nbVoies = 0;
@@ -8425,16 +8888,26 @@ const extrapoler = (() => {
       const a = -angle * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
       return anneaux.map(r => redresser(r.map(([x, y]) => [cx + (x - cx) * co - (y - cy) * si, cy + (x - cx) * si + (y - cy) * co])));
     };
-    const entierDans = (anneau, z) => anneau.every(([x, y]) => x >= z.x && y >= z.y && x <= z.x + z.n && y <= z.y + z.n);
+    const entierDans = (anneau, z) => anneau.every(([x, y]) => x >= z.x && y >= z.y && x <= z.x + z.n && y <= z.y + z.n) && (!z.m || carreauxDe([anneau]).every(k => dans(...xy(k), z)));
+    // Zone peinte : un petit jardin vient en entier, un grand parc s'arrête au bord de la peinture
+    const jardinPeint = (f, i, anneaux) => {
+      const p = anneaux.map(a => lisser(a)).filter(a => a.length > 2), cles = p.length ? carreauxDe(p) : [], libre = k => neuf(k) && !couvert(k), pris = cles.filter(libre);
+      if (!pris.length) return;
+      const s = PELOUSES.test(f.properties.class) || PELOUSES.test(f.properties.subtype) ? { s: 1 } : {};
+      const entier = !cles.some(k => ancien(k) || couvert(k)) && (pris.length >= cles.length * .6 || pris.length >= cles.length * .25 && cles.length <= 400);
+      for (const q of entier ? [p] : peinture.decouper(p, (x, y) => libre(`${x},${y}`))) formes.push({ k: 'v', ...s, p: q });
+      jardins.add(f.properties.id || i);
+    };
     verts.forEach((f, i) => {
       for (const poly of polygones(f.geometry)) {
         const anneaux = poly.map(a => a.slice(0, -1).map(vers)).filter(a => a.length > 2);
         if (!anneaux.length || Math.abs(aire(anneaux[0])) < 1) continue;
-        const poser = k => { if (!dansLu(...xy(k))) return; sol.set(k, 'v'); if (neuf(k)) jardins.add(f.properties.id || i); };
+        if (cadre.m) { jardinPeint(f, i, anneaux); continue; }
+        const poser = k => { if (!dansLu(...xy(k)) || couvert(k)) return; sol.set(k, 'v'); if (neuf(k)) jardins.add(f.properties.id || i); };
         // Un stade ou un cimetière reste entier, dès la première zone qu'il touche
         if (PELOUSES.test(f.properties.class) || PELOUSES.test(f.properties.subtype)) {
           const p = anneaux.map(a => lisser(a)).filter(a => a.length > 2), cles = p.length ? carreauxDe(p) : [];
-          if (cles.some(neuf) && !cles.some(ancien)) formes.push({ k: 'v', s: 1, p });
+          if (cles.some(neuf) && !cles.some(k => ancien(k) || couvert(k))) formes.push({ k: 'v', s: 1, p });
           continue;
         }
         const droits = surGrille(anneaux), lisses = droits || anneaux.map(a => lisser(a)).filter(a => a.length > 2);
@@ -8539,6 +9012,7 @@ const extrapoler = (() => {
           if (restes.length) Object.assign(b, { type: courant(restes.map(v => v.type)), h: courant(restes.map(v => v.n)) });
           for (const k of libres) { proprio.set(k, no); b.cles.push(k); }
           liste.push(b);
+          if (cadre.m && b.cles.some(k => neuf(k) && !fils.has(k))) b.cles.forEach(k => { if (!fils.has(k) && !ancien(k)) enPlus.add(k); });      // jamais coupé en deux
           place ||= b.cles.some(k => neuf(k) && !fils.has(k));
         } else {
           const lisses = anneaux.map(a => lisser(a, devine)).filter(a => a.length > 2);
@@ -8562,7 +9036,7 @@ const extrapoler = (() => {
       if (b.h > 1) for (const k of b.cles) if (proprio.get(k) === no && ajouter(k)) e.push([k, b.h]);
     });
     formes.forEach((f, i) => { f.id = i; });
-    return { c: [...sol].filter(([k]) => ajouter(k)), m: [], e, li: formes, verts: jardins.size, batiments: total, obliques, estimes, habituel, enGrille, voies: nbVoies };
+    return { c: [...sol].filter(([k]) => ajouter(k)), m: [], e, li: formes, verts: jardins.size, batiments: total, obliques, estimes, habituel, enGrille, voies: nbVoies, cadre: cadre.m ? peinture.agrandir(cadre, enPlus) : cadre };
   }
 
   /* --- Alignement automatique --- */
@@ -8596,12 +9070,16 @@ const extrapoler = (() => {
 
   async function generer() {
     if (occupe || !plan) return;
+    const peinte = peinture.actif ? zonePeinte() : null;
+    if (peinte && (!peinte.z || peinte.z.trop)) return;
+    if (peinte && completer && peinture.enlever) return retirerZone(peinte.z);
     occupe = true;
-    const bouton = $('exGenerer'), ajout = completer, n = carreaux();
+    const bouton = $('exGenerer'), ajout = completer, n = peinte ? peinte.z.n : carreaux();
     // Une nouvelle carte fixe le repère ; les zones suivantes le gardent
-    const c = plan.getCenter(), neuve = ajout ? origine : { lat: c.lat, lng: c.lng, cap: plan.getBearing(), pas: cote() / n, cx: n / 2, cy: n / 2, etages: 0, zones: [] };
-    const cadre = ajout ? cadreVise() : { x: 0, y: 0, n }, zone = autour(cadre, neuve), id = carte.id;
-    const { pas } = neuve, metres = n * pas, vers = p => surGrilleDe(p, neuve);
+    const c = plan.getCenter(), neuve = ajout ? origine : peinte ? { ...peinte.repere0, cx: -peinte.z.x, cy: -peinte.z.y, etages: 0, zones: [] }
+      : { lat: c.lat, lng: c.lng, cap: plan.getBearing(), pas: cote() / n, cx: n / 2, cy: n / 2, etages: 0, zones: [] };
+    const cadre = peinte ? ajout ? peinte.z : { ...peinte.z, x: 0, y: 0 } : ajout ? cadreVise() : { x: 0, y: 0, n }, zone = autour(cadre, neuve), id = carte.id;
+    const { pas } = neuve, mesure = peinte ? dimensions([cadre], pas).join(' × ') : Math.round(n * pas), vers = p => surGrilleDe(p, neuve);
     // Les zones ajoutées suivent les choix de la première : étages par défaut et formes vues par satellite
     const defaut = ajout ? neuve.etages : Number($('exEtages').value), avecSatellite = ajout ? !!neuve.satellite : satellite, depart = Date.now(), avant = recu;
     bouton.disabled = true;
@@ -8615,7 +9093,7 @@ const extrapoler = (() => {
       const tous = await lire('buildings', ['building'], zone);
       const batiments = tous.filter(f => avecSatellite || surLaCarte(f));
       const ignores = new Set(tous.filter(f => !avecSatellite && !surLaCarte(f) && polygones(f.geometry).some(p => {
-        return p[0].map(vers).some(([x, y]) => x >= cadre.x && y >= cadre.y && x < cadre.x + n && y < cadre.y + n);
+        return p[0].map(vers).some(([x, y]) => peinture.contient(cadre, Math.floor(x), Math.floor(y)));
       })).map(f => f.properties.id)).size;
       dire('Lecture des rues et des jardins…');
       // Des rues ou de l'eau illisibles ne doivent pas faire perdre les bâtiments
@@ -8624,27 +9102,30 @@ const extrapoler = (() => {
       const verts = nature.filter(f => f.couche !== 'water' && [VERTS, PELOUSES].some(liste => liste.test(f.properties.class) || liste.test(f.properties.subtype)));
       etape = 'conversion';
       const deja = ajout ? k => cases.has(k) ? { type: cases.get(k), n: etagesDe(k) } : null : undefined;
-      const r = convertir({ vers, pas, cadre, zones: neuve.zones, defaut, enGrille: neuve.grille, batiments, voies, verts, deja });
+      const verdure = new Set(ajout ? libres.filter(f => f.k === 'v').flatMap(carreauxDe) : []);       // un parc déjà là ne revient pas une seconde fois
+      const r = convertir({ vers, pas, cadre, zones: neuve.zones, defaut, enGrille: neuve.grille, batiments, voies, verts, deja, couvert: k => verdure.has(k) });
       if (!r.batiments && ignores) rates.push(`Aucun bâtiment sur la carte ici, mais ${ignores} vus par satellite : mets l’option sur « Oui ».`);
       else if (ignores) rates.push(`Ignorées : ${ignores} forme(s) vue(s) par satellite, absentes de la carte`);
       if (!r.c.length && !r.li.length && !ignores) throw new Error('aucun bâtiment ni rue à cet endroit');
       etape = 'enregistrement';
-      const complete = { ...neuve, etages: neuve.etages || r.habituel, grille: r.enGrille, ...(avecSatellite && { satellite: true }), zones: [...neuve.zones, cadre] };
+      const complete = { ...neuve, etages: neuve.etages || r.habituel, grille: r.enGrille, ...(avecSatellite && { satellite: true }), zones: [...neuve.zones, r.cadre] };
       if (ajout) {
         if (carte.id !== id) throw new Error('la carte ouverte a changé pendant la lecture');
         fusionner(r, complete);
       } else {
         const nom = $('exLieu').value.trim() || `${neuve.lat.toFixed(4)}, ${neuve.lng.toFixed(4)}`;
-        await ouvrirCarte({ c: r.c, m: r.m, e: r.e, li: r.li, g: complete, nom: `${nom} (${Math.round(metres)} m)` });
+        await ouvrirCarte({ c: r.c, m: r.m, e: r.e, li: r.li, g: complete, nom: `${nom} (${mesure} m)` });
       }
       dire([
         ajout ? `Zone ${origine.zones.length} ajoutée. Annuler la retire d’un coup.` : 'Carte créée. Tes anciennes cartes sont intactes.',
         `Bâtiments : ${r.batiments} (${r.obliques} en oblique), dont ${r.estimes} à hauteur estimée (${r.habituel} étage(s))`,
         `Rues : ${r.voies} tronçon(s)${''} · espaces verts : ${r.verts}`,
-        `Cadre : ${Math.round(metres)} m · ${n} × ${n} carreaux de ${pas.toFixed(1)} m · carte tournée de ${Math.round(neuve.cap)}°`,
+        peinte ? `Zone peinte : ${mesure} m · carreaux de ${pas.toFixed(1)} m · carte tournée de ${Math.round(neuve.cap)}°`
+          : `Cadre : ${mesure} m · ${n} × ${n} carreaux de ${pas.toFixed(1)} m · carte tournée de ${Math.round(neuve.cap)}°`,
         `Téléchargé : ${((recu - avant) / 1048576).toFixed(2)} Mo en ${((Date.now() - depart) / 1000).toFixed(1)} s · version ${version}`,
         ...rates
       ].join('\n'));
+      if (peinte) peinture.vider();
       bouton.hidden = !ajout;
       $('exVoir').hidden = false;
     } catch (e) {
@@ -8653,6 +9134,25 @@ const extrapoler = (() => {
     occupe = false;
     majModes();
     if (ajout) finDeplacement();
+    if (peinte) apresPeinture();
+  }
+  function apresPeinture() {               // le compte rendu reste affiché, le bouton attend la prochaine zone
+    const texte = $('exRapport').textContent;
+    bilanPeint();
+    dire(texte);
+  }
+  function retirerZone(z) {
+    const { batis, rues, verts, change } = peinture.retirer(z);
+    renommer(origine);
+    peinture.vider();
+    dessinerZones();
+    apresPeinture();
+    dire(change ? `Zone enlevée : ${batis} bâtiment(s), ${rues} rue(s) coupée(s) ou retirée(s), ${verts} espace(s) vert(s).\nAnnuler remet tout d’un coup. Repeins cet endroit pour le reprendre.` : 'Rien n’a été enlevé.');
+    $('exVoir').hidden = false;
+  }
+  function renommer({ zones: toutes, pas }) {          // « Oran (400 × 250 m) » suit la taille de la carte
+    carte.nom = carte.nom.replace(/ \(\d+( × \d+)? m\)$/, ` (${dimensions(toutes, pas).join(' × ')} m)`);
+    if (toutes.length) sauver();
   }
   function fusionner(r, complete) {        // ajoute la zone à la carte ouverte, en une seule étape annulable
     const avant = instantane();
@@ -8662,8 +9162,7 @@ const extrapoler = (() => {
     const id = libres.reduce((m, f) => Math.max(m, f.id), -1) + 1;
     libres = [...libres, ...r.li.map((f, i) => ({ ...f, id: id + i }))];
     origine = complete;
-    const { zones: toutes, pas } = complete, taille = a => Math.round((Math.max(...toutes.map(z => z[a] + z.n)) - Math.min(...toutes.map(z => z[a]))) * pas / 10) * 10;
-    carte.nom = carte.nom.replace(/ \(\d+( × \d+)? m\)$/, ` (${taille('x')} × ${taille('y')} m)`);
+    renommer(complete);
     memoriser(avant);
     centrer();
     sauver();
@@ -8707,7 +9206,7 @@ const ilots = (() => {
   const TROTTOIR = .4;                     // carreaux entre la rue et la façade
   const PARCELLE = 34;                     // surface visée d'un immeuble, en carreaux
   const TROP_GRAND = 3000;                 // au-delà, ce n'est pas un îlot : une gare, un port, un terrain
-  const LIBRE = 0, RUE = 1, DEHORS = 2;
+  const LIBRE = 0, RUE = 1, DEHORS = 2, BORD = 3;      // BORD : au-delà d'une zone peinte
   const arrondi = v => Math.round(v * 8) / 8;
   const long = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const cotes = p => p.map((a, i) => [a, p[(i + 1) % p.length]]);
@@ -8723,13 +9222,13 @@ const ilots = (() => {
     const neuves = origine.zones.slice(faites), anciennes = origine.zones.slice(0, faites);
     const x0 = Math.min(...neuves.map(z => z.x)), y0 = Math.min(...neuves.map(z => z.y));
     const l = (Math.max(...neuves.map(z => z.x + z.n)) - x0) * FIN, h = (Math.max(...neuves.map(z => z.y + z.n)) - y0) * FIN;
-    const etat = new Uint8Array(l * h).fill(DEHORS);
+    const etat = new Uint8Array(l * h).fill(neuves.some(z => z.m) ? BORD : DEHORS);
     const peindre = (x1, y1, x2, y2, v) => {
       const a = Math.max(0, Math.round((x1 - x0) * FIN)), b = Math.min(l, Math.round((x2 - x0) * FIN));
       for (let j = Math.max(0, Math.round((y1 - y0) * FIN)); j < Math.min(h, Math.round((y2 - y0) * FIN)); j++) if (b > a) etat.fill(v, j * l + a, j * l + b);
     };
-    neuves.forEach(z => peindre(z.x, z.y, z.x + z.n, z.y + z.n, LIBRE));
-    anciennes.forEach(z => peindre(z.x, z.y, z.x + z.n, z.y + z.n, DEHORS));
+    neuves.forEach(z => peinture.rangees(z, (y, a, b) => peindre(a, y, b, y + 1, LIBRE)));
+    anciennes.forEach(z => peinture.rangees(z, (y, a, b) => peindre(a, y, b, y + 1, DEHORS)));
     for (const anneaux of reserves) for (let j = 0; j < h; j++) {        // stade, cimetière, école : ligne par ligne
       const y = y0 + (j + .5) / FIN, bords = [];
       for (const a of anneaux) for (const [p, q] of cotes(a)) if (p[1] > y !== q[1] > y) bords.push(p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]));
@@ -8913,14 +9412,14 @@ const ilots = (() => {
     };
     return suite(p, murs);
   }
-  function facade(p, lire) {               // longueur de façade sur rue
+  function facade(p, lire, quoi = RUE) {   // longueur de façade sur rue
     const sens = aire(p) > 0 ? 1 : -1;
     let total = 0;
     for (const [a, b] of cotes(p)) {
       const n = long(a, b), nx = (b[1] - a[1]) / n * sens * .5, ny = (a[0] - b[0]) / n * sens * .5, pas = Math.ceil(n * 3);
       for (let k = 0; k < pas; k++) {
         const s = (k + .5) / pas;
-        if (lire(a[0] + (b[0] - a[0]) * s + nx, a[1] + (b[1] - a[1]) * s + ny) === RUE) total += n / pas;
+        if (lire(a[0] + (b[0] - a[0]) * s + nx, a[1] + (b[1] - a[1]) * s + ny) === quoi) total += n / pas;
       }
     }
     return total;
@@ -8954,6 +9453,7 @@ const ilots = (() => {
         const p = nettoyer(brut.map(q => q.map(arrondi))), r = p.length > 2 && rectangle(p);
         if (!r || surface(p) < 5 || Math.min(r.ds, r.dt) < 1.4 || surface(p) < r.aire * .45) continue;
         if (facade(p, terrain.lire) < 1.5) continue;           // sans façade sur rue : c'est la cour
+        if (facade(p, terrain.lire, BORD) > 1) continue;       // coupé par le bord de la peinture : on n'invente pas une moitié d'immeuble
         const [cx, cy] = centre(p), base = origine.etages || 2;
         const h = Math.max(1, base + [0, 0, 1, 1, 0, -1, 2][Math.floor(hasard(cx, cy, 3) * 7)]);
         nouveaux.push({ k: 'b', h, i: 1, p: [p] });
@@ -9024,7 +9524,7 @@ const ilots = (() => {
     maj();
   }
   installer();
-  return { calculer, outils: { couper, rectangle, nettoyer, enlever, surface, boite, centre } };
+  return { calculer, outils: { couper, rectangle, nettoyer, enlever, surface, boite, centre, contours, simplifier } };
 })();
 /* ---------- Découper les grands blocs : un îlot entier dessiné comme un seul bâtiment devient des maisons ---------- */
 // Une maison porte d: 1 ; origine.entiers garde les blocs d'origine, pour pouvoir les recoller
