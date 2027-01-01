@@ -7392,9 +7392,35 @@ async function creerEncodeur({ largeur, hauteur, ips, debit }) {
 // Chaque image est calculée à son instant exact, puis encodée : la lenteur du téléphone ne se voit jamais dans la vidéo
 const FORMATS_VIDEO = { vertical: [9, 16], horizontal: [16, 9], carre: [1, 1] };
 const debitVideo = ({ duree, ips, cote = 1080, format }) => {
-  const [a, b] = FORMATS_VIDEO[format], base = (ips > 30 ? 13e6 : 9e6) * (cote / 1080) ** 2 * Math.max(a, b) / Math.min(a, b) / (16 / 9);
+  const [a, b] = FORMATS_VIDEO[format], base = (ips > 30 ? 20e6 : 14e6) * (cote / 1080) ** 2 * Math.max(a, b) / Math.min(a, b) / (16 / 9);
   return Math.min(base, 170e6 * 8 / duree);    // au-delà d'environ 170 Mo, un téléphone peine
 };
+// Un dégradé très sombre se découpe en bandes dans une vidéo : un grain invisible, mêlé au dégradé, les efface
+function creerVignette(largeur, hauteur) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  Object.assign(c, { width: largeur, height: hauteur });
+  const image = g.createImageData(largeur, hauteur), points = image.data;
+  for (let y = 0, i = 3; y < hauteur; y++) for (let x = 0; x < largeur; x++, i += 4) {
+    const loin = Math.hypot(x / largeur - .5, y / hauteur - .5) * Math.SQRT2;
+    points[i] = loin > .55 ? (loin - .55) / .45 * 170 + (Math.random() - .5) * 7 : 0;
+  }
+  g.putImageData(image, 0, 0);
+  return c;
+}
+// Pour la même raison, le ciel d'une vidéo est uni, exactement de la couleur du sol : plus aucune bande à l'horizon
+const COULEUR_FOND_VIDEO = '#091328';
+function unirCiel({ background: ciel, fog: brume }) {
+  const toile = ciel.image, g = toile.getContext('2d'), avant = g.getImageData(0, 0, toile.width, toile.height), couleur = brume.color.clone();
+  g.fillStyle = COULEUR_FOND_VIDEO;
+  g.fillRect(0, 0, toile.width, toile.height);
+  brume.color.set(COULEUR_FOND_VIDEO);
+  ciel.needsUpdate = true;
+  return () => {                     // à la fin, l'écran retrouve son ciel
+    g.putImageData(avant, 0, 0);
+    brume.color.copy(couleur);
+    ciel.needsUpdate = true;
+  };
+}
 async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, titre, vignette = true }, toile, suivre, arret) {
   const { rendu, scene, camera, noms: etiquettes } = monde, doux = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
   const [a, b] = FORMATS_VIDEO[format], largeur = Math.round(cote * a / Math.min(a, b)), hauteur = Math.round(cote * b / Math.min(a, b));
@@ -7413,6 +7439,7 @@ async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, tit
   };
   document.addEventListener('visibilitychange', veiller);
   $('c3d').addEventListener('webglcontextlost', perdre);
+  const rendreCiel = unirCiel(scene);
   try {
     monde.tournage = true;
     cancelAnimationFrame(monde.anime);
@@ -7433,9 +7460,7 @@ async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, tit
     film.segments = suites;
     film.reserve = titre ? finTitre : 0;         // pas de nom de lieu sous le grand titre du début
     g.imageSmoothingQuality = 'high';
-    const bords = g.createRadialGradient(0, 0, .55, 0, 0, 1);         // les coins un peu plus sombres, comme à l'écran
-    bords.addColorStop(0, '#0000');
-    bords.addColorStop(1, '#000a');
+    const bords = vignette && creerVignette(largeur, hauteur);        // les coins un peu plus sombres, comme à l'écran
 
     const dessiner = (s, t) => {     // place la caméra à l'instant t et rend la scène
       const dt = s.lance ? 1 / ips : 1000;     // à la première image, rien ne « rattrape »
@@ -7476,14 +7501,7 @@ async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, tit
         voiler(noir * force);
       });
       g.globalAlpha = 1;
-      if (vignette) {
-        g.save();
-        g.translate(largeur / 2, hauteur / 2);
-        g.scale(largeur / Math.SQRT2, hauteur / Math.SQRT2);
-        g.fillStyle = bords;
-        g.fillRect(-1, -1, 2, 2);
-        g.restore();
-      }
+      if (vignette) g.drawImage(bords, 0, 0);
       for (const carton of cartons.splice(0)) {
         g.globalAlpha = carton.force;
         dessinerCarton(g, largeur, hauteur, cote / 432, carton);
@@ -7566,6 +7584,7 @@ async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, tit
     return { fichier: await encodeur.finir(total), largeur, hauteur };
   } finally {
     encodeur?.fermer();
+    rendreCiel();
     document.removeEventListener('visibilitychange', veiller);
     $('c3d').removeEventListener('webglcontextlost', perdre);
     eveil?.release().catch(() => {});
