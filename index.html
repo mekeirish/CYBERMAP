@@ -2339,12 +2339,15 @@ function estDivise(element) {
   return [...cote].some(cle => passages(...xy(cle))
     .some(([voisin, cloison]) => murs.has(cloison) && cases.get(voisin) === 'b' && !cote.has(voisin)));
 }
-function sousTitre(zone) {
+function sousTitre(zone) {           // sous le nom : la catégorie et l'année ; sans la catégorie, la note monte à sa place
+  const annee = options.souvenirs && zone.annee || '';
+  if (options.categories === false) return annee;
   const elements = elementsZone(zone);
   const noms = [...new Set(elements.map(e => estDivise(e) ? 'Bloc' : CATEGORIES[e.type][0]))].join(' + ').toUpperCase();
   const quoi = elements.length > 1 ? `${noms} ×${elements.length}` : noms;
-  return options.souvenirs && zone.annee ? `${quoi} · ${zone.annee}` : quoi;
+  return annee ? `${quoi} · ${annee}` : quoi;
 }
+const hautNote = zone => sousTitre(zone) ? 1.6 : .9;       // la première ligne de la note, sous le trait
 function lignesNote(zone) {          // la note, coupée en lignes courtes
   if (!options.souvenirs || !zone.note) return [];
   const lignes = [''];
@@ -2378,7 +2381,7 @@ function composerLegende(zone, elements, hub, debut, sens, large) {
   return {
     zone, elements, hub, sens, large, ratio: RATIO,
     bout: [bout, y],
-    boite: [Math.min(debut, bout), y - RATIO * 1.7, Math.max(debut, bout), y + RATIO * (1.2 + .85 * lignesNote(zone).length)],
+    boite: [Math.min(debut, bout), y - RATIO * 1.7, Math.max(debut, bout), y + RATIO * (hautNote(zone) - .4 + .85 * lignesNote(zone).length)],
     traces: [...elements.map(e => chemin(e.a, hub)), [hub, [bout, y]]]
   };
 }
@@ -2529,7 +2532,7 @@ function legendesEcran() {           // recalculé seulement si la carte change
   if (geste?.mode === 'pinceau')                  // pendant le trait : placement figé
     return memoireLegendes.poses.filter(e => zones.includes(e.zone));
   if (!zonesVivantes().some(z => z.on)) return (memoireLegendes = { cle: '', poses: [] }).poses;      // rien à placer
-  const cle = instantane() + options.souvenirs + RATIO;
+  const cle = instantane() + options.souvenirs + options.categories + RATIO;
   if (cle !== memoireLegendes.cle || memoireLegendes.poses.some(e => !zones.includes(e.zone)))
     memoireLegendes = { cle, poses: placerLegendes() };   // zones recréées : on repart d'elles
   return memoireLegendes.poses;
@@ -2657,7 +2660,7 @@ function peindreLegendes(g, ox, oy, t, poses) {
     g.fillText(sousTitre(e.zone), x, cy + f * .8);
     g.fillStyle = '#b9c9e0';
     g.font = `${f * .64}px system-ui, sans-serif`;
-    lignesNote(e.zone).forEach((ligne, i) => g.fillText(ligne, x, cy + f * (1.6 + i * .85)));
+    lignesNote(e.zone).forEach((ligne, i) => g.fillText(ligne, x, cy + f * (hautNote(e.zone) + i * .85)));
     g.restore();
   }
 }
@@ -3254,6 +3257,11 @@ function ouvrirPanneau(titre) {
     .style.display = titre === 'LÉGENDES À AFFICHER' ? '' : 'none';
   option('optionSouvenirs', 'Années et souvenirs', options.souvenirs, v => {
     options.souvenirs = v;
+    try { localStorage.setItem('ma-carte-options', JSON.stringify(options)); } catch (e) {}
+    afficher();
+  });
+  option('optionCategories', 'Catégories (Café, Foyer…)', options.categories !== false, v => {
+    options.categories = v;
     try { localStorage.setItem('ma-carte-options', JSON.stringify(options)); } catch (e) {}
     afficher();
   });
@@ -9175,7 +9183,7 @@ async function lienVisite() {        // la structure, les noms et les légendes 
     c: [...cases], m: ecrireMurs(), e: ecrireEtages(),
     l: lieux.map(({ nom, type, niveau, face, decale, place, devanture, cases: cles }) => ({ nom, type, niveau, face, decale, place, devanture, cases: cles, annee: '', note: '' })),
     z: zonesVivantes().filter(legendeEn3d).map(z => ({ nom: z.nom, cases: cellules(z), on: true })),
-    o: { tex: options.tex, grille3d: options.grille3d !== false },
+    o: { tex: options.tex, grille3d: options.grille3d !== false, categories: options.categories !== false },
     li: libres
   };
   const octets = new Uint8Array(await passer(new TextEncoder().encode(JSON.stringify(donnees)), new CompressionStream('deflate-raw')));
@@ -9222,7 +9230,7 @@ function etapes() {                  // les lieux, puis les légendes : où rega
   });
   for (const zone of zones) {
     const [x, z] = centre3d(cellules(zone));
-    liste.push({ zone, titre: zone.nom, sous: CATEGORIES[typeDe(cellules(zone)[0])][0], x, z, d: cellules(zone).some(estCleLibre) ? 20 : 9, az: null });
+    liste.push({ zone, titre: zone.nom, sous: options.categories === false ? '' : CATEGORIES[typeDe(cellules(zone)[0])][0], x, z, d: cellules(zone).some(estCleLibre) ? 20 : 9, az: null });
   }
   return liste;
 }
