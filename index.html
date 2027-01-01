@@ -6077,13 +6077,24 @@ const cinema = (() => {
       film.plan = n;
       film.scene = plan.s ? choisirPlan(n, s, film.deja.get(s) || film.deja.set(s, []).get(s), plan.famille) : vueVille(plan.famille);
       const texte = textePlan(plan), dits = film.dits ||= new Map();       // un titre ne revient pas avant une minute
-      film.texte = texte && !(t - dits.get(texte.titre) < 60) ? texte : null;
-      if (film.texte) dits.set(texte.titre, t);
+      if (!n) film.affiche = null;
+      if (texte && !(t - dits.get(texte.titre) < 60)) {      // il reste le temps d'être lu, même si l'image change, tant qu'on est chez lui
+        let fin = debut + duree;
+        for (let k = n + 1; k < plans.length && plans[k].s === s; k++) fin = plans[k].debut + plans[k].duree;
+        const avant = film.affiche;
+        if (avant && avant.fin > t) avant.fin = min(avant.fin, max(t + .5, avant.debut + 1.6));       // le précédent finit d'abord
+        const depart = max(debut + .25, avant && avant.fin > t ? avant.fin : 0), jusqua = min(depart + tempsDeLecture(texte), fin - .1);
+        if (jusqua - depart > 1.2) {
+          film.suivante = { texte, debut: depart, fin: jusqua };
+          dits.set(texte.titre, t);
+        }
+      }
     }
+    if (film.suivante && t >= film.suivante.debut) { film.affiche = film.suivante; film.suivante = null; }
     // Dans un même bâtiment, un simple battement ; d'un bâtiment à l'autre, un vrai passage au noir
     const noir = (v, franc) => franc ? max(0, 1 - v / .55) : max(0, 1 - v / .2) * .45;
     $('fonduCam').style.opacity = max(n ? noir(u * duree, plan.premier || !s) : 0, n < plans.length - 1 || !film.segments ? noir(reste, plan.dernier || !s) : 0);
-    ecrireCarton(film, u * duree, duree);
+    film.carton = paraitre(film.affiche, t);
     return film.scene(u);
   }
   function vueVille(famille) {         // toute la ville : elle s'approche au début, elle s'éloigne à la fin
@@ -6102,8 +6113,13 @@ const cinema = (() => {
     return s.portes?.length && !porteVient ? souvenir(s.portes[0]) : null;
   }
   function ecrireCarton(ou, t, duree) {
-    const fin = min(duree - .15, 4.4);
-    ou.carton = ou.texte && { ...ou.texte, force: min(doux((t - .35) / .6), doux((fin - t) / .6)) };
+    ou.carton = ou.texte && paraitre({ texte: ou.texte, debut: min(.35, duree * .08), fin: min(duree - .1, 4.4) }, t);
+  }
+  const tempsDeLecture = ({ titre, sous }) => borner(1.5 + (titre.length + (sous || '').length) * .055, 2.6, 4.8);      // le temps de remarquer le titre, puis de le lire
+  function paraitre(titre, t) {        // un fondu court, jamais plus du quart du temps d'affichage
+    if (!titre || t < titre.debut || t > titre.fin) return null;
+    const fondu = min(.5, (titre.fin - titre.debut) * .22);
+    return { ...titre.texte, force: min(doux((t - titre.debut) / fondu), doux((titre.fin - t) / fondu)) };
   }
   function choisirPlan(n, s, deja, famille = 'moyen') {       // le plan de cette famille où l'élément est le mieux visible, sans rien heurter
     const recents = film.recents ||= [], sens = film.sujets.indexOf(s) % 2 ? 1 : -1;       // le mouvement garde son sens sur tout l'élément
@@ -6443,7 +6459,7 @@ const cinema = (() => {
     return t => camera.pose(t * allure, film);
   }
   let changement = () => {};         // prévenir les boutons
-  return { CAMERAS, filmer, monter, carton: () => film?.carton, outils: { mix, doux, borner, ecart, ecrireCarton }, lancer, arreter, angleNormal, elements, ordonner, enCours: () => !!film, prevenir: f => { changement = f; } };
+  return { CAMERAS, filmer, monter, carton: () => film?.carton, outils: { mix, doux, borner, ecart, paraitre, tempsDeLecture }, lancer, arreter, angleNormal, elements, ordonner, enCours: () => !!film, prevenir: f => { changement = f; } };
 })();
 /* ---------- Caméra Custom : tes vues, reliées par des transitions choisies selon la distance, ou par toi ---------- */
 // Une vue : { p: position, c: point visé, l: distance de ce qu'on regarde, m: 's' (survol) ou 'm' (marche) }
@@ -6452,7 +6468,7 @@ const cinema = (() => {
 //   sur place : h (secondes ; 0 : on passe sans s'arrêter), v (mouvement), n (son ampleur)
 //   cadrage : z (zoom), r (inclinaison en degrés) · titre : x (texte ; '' : aucun), y (deuxième ligne)
 const vues = (() => {
-  const { mix, doux, borner, ecart, ecrireCarton } = cinema.outils;
+  const { mix, doux, borner, ecart, paraitre, tempsDeLecture } = cinema.outils;
   const { sin, cos, tan, atan, tanh, atan2, hypot, abs, min, max, sign, log, PI } = Math;
   const STYLES = { glisse: 'Glissement', arc: 'Autour', survol: 'Toits', ciel: 'Ciel', plongee: 'Plongée', fondu: 'Fondu', coupe: 'Coupe nette' };
   const ALLURES = { reguliere: 'Régulière', vive: 'Vive', lente: 'Départ lent', freinee: 'Arrivée lente' };
@@ -6655,13 +6671,37 @@ const vues = (() => {
       }
       if (abs(film.total - T) > .001) film = assembler(k, k);
     }
-    let precedent = null;
-    for (const q of film.parties) if (q.v) {     // deux vues de suite du même endroit : un seul titre
-      const nom = q.v.x === undefined ? titre(q.v, tous) : q.v.x ? { titre: q.v.x, sous: q.v.y || '' } : null;
-      q.texte = nom && nom.titre === precedent && q.v.x === undefined ? null : nom;
-      precedent = nom?.titre;
-    }
     return { ...film, liens, boucle: boucle && n > 1, extrait };
+  }
+  // Les titres ont leur propre horaire : chacun arrive un peu avant sa vue et la quitte un peu après,
+  // pour rester lisible même quand la caméra ne s'arrête qu'un instant, ou passe sans s'arrêter.
+  function programmer({ parties, total, boucle }, reserve = 0) {       // reserve : le début, déjà pris par le grand titre de la vidéo
+    const tous = cinema.elements(), liste = [], long = q => q ? q.fin - q.debut : 0;
+    const marge = (q, maxi) => !q || q.v ? 0 : q.sorte === 'fondu' ? long(q) * .42 : min(maxi, long(q) * .5);      // jamais à cheval sur une coupe
+    const passages = [];
+    parties.forEach((q, i) => {
+      const avant = parties[i - 1], apres = parties[i + 1];
+      if (q.v) passages.push({ v: q.v, arrivee: q.debut, depart: q.fin, avant, apres });
+      else if (apres && !apres.v) passages.push({ v: q.b, arrivee: (q.fin + apres.debut) / 2, depart: (q.fin + apres.debut) / 2, avant: q, apres });
+    });
+    let precedent = null;
+    for (const { v, arrivee, depart, avant, apres } of passages) {
+      const nom = v.x === undefined ? titre(v, tous) : v.x ? { titre: v.x, sous: v.y || '' } : null;
+      const repete = nom && nom.titre === precedent && v.x === undefined;       // deux vues de suite du même endroit : un seul titre
+      precedent = nom?.titre;
+      if (!nom || repete) continue;
+      const voulu = tempsDeLecture(nom), plusTot = max(arrivee - marge(avant, 1.8), reserve ? reserve + .2 : .2), plusTard = min(depart + marge(apres, 2), boucle ? total : total - .8);
+      let debut = max(plusTot, min(arrivee - min(.5, marge(avant, .5)), plusTard - voulu));
+      liste.push({ texte: nom, debut, fin: min(plusTard, debut + voulu) });
+    }
+    for (let i = 1; i < liste.length; i++) {     // deux titres qui se suivent de près se partagent le temps
+      const a = liste[i - 1], b = liste[i], trop = a.fin + .12 - b.debut;
+      if (trop <= 0) continue;
+      const cede = borner(trop / 2, max(0, trop - max(0, b.fin - b.debut - 1.4)), max(0, a.fin - a.debut - 1.4));
+      a.fin -= cede;
+      b.debut = a.fin + .12;
+    }
+    return liste.filter(q => q.fin - q.debut > 1);
   }
   function titre({ c, l, p }, tous) {  // ce qu'on regarde vraiment a-t-il un nom ?
     for (const lieu of lieux) {
@@ -6691,11 +6731,10 @@ const vues = (() => {
     t = boucle ? t % total : min(t, total - 1e-4);
     const ici = parties.filter(q => t >= q.debut && t < q.fin), q = ici[0] || parties.at(-1);
     $('fonduCam').style.opacity = 0;
-    film.carton = null;
+    const horaire = film.montage.titres ||= programmer(film.montage, film.reserve);
+    film.carton = paraitre(horaire.find(q => t >= q.debut && t <= q.fin), t);
     let pose;
     if (q.v) {
-      film.texte = q.texte;
-      ecrireCarton(film, t - q.debut, q.H);
       pose = { ...vivante(q.v, t - q.debut - q.H / 2, q.H), zoom: q.v.zoom, r: q.v.penche };
     } else if (q.sorte === 'fondu') {
       const k = (t - q.debut) / (q.fin - q.debut), v = k < .5 ? q.a : q.b;
@@ -6704,7 +6743,7 @@ const vues = (() => {
     } else pose = ici[1]?.pose ? fondre(q, ici[1], t) : enRoute(q, t);
     return { p: [...pose.p], c: pose.c, f: angle(pose.zoom), r: pose.r };
   }
-  return { STYLES, ALLURES, MOUVEMENTS, lire, reste, monter, jouer, angle };
+  return { STYLES, ALLURES, MOUVEMENTS, lire, reste, monter, programmer, jouer, angle };
 })();
 function miniature(c) {              // petit plan de la carte, un point de couleur par carreau
   const image = document.createElement('canvas');
@@ -7379,6 +7418,7 @@ async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, tit
     cancelAnimationFrame(monde.anime);
     monde.anime = 0;
     await veiller();
+    const finTitre = Math.min(4.2, Math.max(3, duree * .4), duree - 1);      // assez long pour être lu, même dans une vidéo courte
     if (titre) await policeTitre;
     encodeur = await creerEncodeur({ largeur, hauteur, ips, debit: debitVideo({ duree, ips, cote, format }) });
     tailler(1);
@@ -7391,6 +7431,7 @@ async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, tit
     monde.vol = null;
     const film = monde.film, suites = cinema.monter(nom, duree).map(s => ({ ...s, ciel: 0, vus: new Map() }));
     film.segments = suites;
+    film.reserve = titre ? finTitre : 0;         // pas de nom de lieu sous le grand titre du début
     g.imageSmoothingQuality = 'high';
     const bords = g.createRadialGradient(0, 0, .55, 0, 0, 1);         // les coins un peu plus sombres, comme à l'écran
     bords.addColorStop(0, '#0000');
@@ -7422,7 +7463,7 @@ async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, tit
       }
       rendu.render(scene, camera);
       const carton = noms && cinema.carton();      // pas de titre par-dessus le grand titre du début
-      if (carton && carton.force > 0 && !s.large && !(titre && t < 4.4)) cartons.push(carton);
+      if (carton && carton.force > 0 && !s.large && !(titre && t < finTitre)) cartons.push(carton);
       return +$('fonduCam').style.opacity;
     };
     const cartons = [];
@@ -7453,7 +7494,7 @@ async function tourner({ camera: nom, cible, duree, format, ips, cote, noms, tit
     };
     // Le grand titre, en bas de l'image : un bandeau sombre bordé de deux liserés, qui laisse voir la ville
     const ecrireTitre = t => {
-      const reste = Math.min(4.2, duree * .4), force = Math.min(doux((t - .5) / .7), doux((reste - t) / .8));
+      const reste = finTitre, force = Math.min(doux((t - .5) / .7), doux((reste - t) / .8));
       if (force <= 0) return;
       const place = largeur * .84 - largeur * .1, mots = titre.split(/\s+/);
       let corps = Math.round(Math.min(largeur * .078, hauteur * .07)), lignes = [titre];
